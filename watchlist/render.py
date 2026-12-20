@@ -1,0 +1,224 @@
+"""產生單檔 HTML 觀察清單頁（離線可開，無外部 CDN）。
+
+版面：右下角清單在前、候選訊號在後（美股趨勢16檔最後）；精簡卡片整卡可點；
+詳情 K 線可縮放/平移，輔助畫線開關顏色與線對應；返回還原位置。
+"""
+import json
+
+CSS = """
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,'PingFang TC','Microsoft JhengHei',sans-serif;background:#f6f7f9;color:#1a1d21}
+.wrap{max-width:860px;margin:0 auto;padding:12px}
+h1{font-size:20px;margin:8px 0 2px}h2{font-size:17px;margin:20px 0 8px}
+.sub{color:#666;font-size:13px}.warn{background:#fff4e0;border:1px solid #f0c36d;border-radius:8px;padding:8px 10px;font-size:13px;margin:10px 0}
+.idx{display:flex;gap:8px;flex-wrap:wrap}.idxcard{flex:1;min-width:150px;background:#fff;border-radius:10px;padding:10px;cursor:pointer;border:1px solid #e3e6ea}
+.card{background:#fff;border:1px solid #e3e6ea;border-radius:10px;padding:10px 12px;margin:8px 0;cursor:pointer}
+.card.dual{border:2px solid #d32f2f}.badge{display:inline-block;background:#d32f2f;color:#fff;border-radius:6px;padding:1px 7px;font-size:12px;margin-left:6px}
+.tag{display:inline-block;background:#eef1f5;border-radius:6px;padding:1px 7px;font-size:12px;margin:2px 2px 0 0;color:#444}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin-top:8px;font-size:13px}
+.grid b{display:block;font-size:15px}.muted{color:#777;font-size:12px}
+.up{color:#d32f2f}.down{color:#1e8e3e}
+input,select{padding:8px;border:1px solid #ccc;border-radius:8px;font-size:14px}
+details{background:#fff;border:1px solid #e3e6ea;border-radius:10px;padding:8px 12px;margin:10px 0;font-size:13px}
+button{padding:6px 10px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer;font-size:13px}
+button.off{opacity:.35}.sw{display:inline-block;width:12px;height:4px;vertical-align:middle;margin-right:5px;border-radius:2px}
+canvas{width:100%;background:#fff;border:1px solid #e3e6ea;border-radius:10px;touch-action:none}
+.hl{outline:3px solid #ffb300}
+@media(prefers-color-scheme:dark){body{background:#14161a;color:#e8eaed}.card,.idxcard,details,canvas{background:#1e2126;border-color:#333}.tag{background:#2a2e35;color:#ccc}input,select,button{background:#1e2126;color:#e8eaed;border-color:#444}}
+"""
+
+JS = r"""
+const D=window.DATA;let view={start:0,end:0};let toggles={support:true,resistance:true,supply:true,trend:true,fib:true,ema9:true};
+const COLORS={support:'#3b6fe0',resistance:'#f08c1e',supply:'#a855f7',trend:'#0ea8c7',fib:'#93a5bc',ema9:'#888'};
+function fmt(x,d=2){return x==null||isNaN(x)?'—':Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})}
+function pct(x){return x==null||isNaN(x)?'—':(x>=0?'+':'')+x.toFixed(2)+'%'}
+function cls(x){return x>=0?'up':'down'}
+function cardHTML(s,kind){
+  const dual=s.dual?'<span class="badge">★ 強進場提示（雙策略同時訊號）</span>':'';
+  let body='';
+  if(kind==='rev'){
+    body=`<div class="grid">
+      <div>收盤<b>${fmt(s.close)}</b></div><div>評分<b>${s.score.toFixed(0)}</b></div>
+      <div>參考進場（頸線）<b>${fmt(s.entry)}</b></div><div>止損<b>${fmt(s.stop)}</b></div>
+      <div>目標 1R/1.5R/2R<b>${fmt(s.t1)} / ${fmt(s.t15)} / ${fmt(s.t2)}</b></div>
+      <div>狀態<b>${s.status}</b></div></div>
+      <div class="muted">${s.reasons||''}${s.exclusion?'｜未列入：'+s.exclusion:''}</div>`;
+  }else if(kind==='cand'){
+    body=`<div class="grid">
+      <div>訊號日收盤<b>${fmt(s.close)}</b></div><div>指標分數<b>${s.indicator_score}</b></div>
+      <div>放棄門檻（開盤高於）<b>${fmt(s.abandon)}</b></div>
+      <div>指示止盈/止損<b>${fmt(s.tp)} / ${fmt(s.sl)}</b></div>
+      <div>狀態<b>${s.status_zh}</b></div><div>策略<b>${s.strategy}</b></div></div>
+      <div class="muted">${s.reason}｜${s.tags}</div>`;
+  }else{
+    body=`<div class="grid"><div>收盤<b>${fmt(s.close)}</b></div>
+      <div>漲跌<b class="${cls(s.gain_pct)}">${pct(s.gain_pct)}</b></div>
+      <div>趨勢分<b>${s.trend_score}</b></div><div>RSI14<b>${fmt(s.rsi14,1)}</b></div></div>`;
+  }
+  return `<div class="card${s.dual?' dual':''}" id="card-${s.code}" onclick="openStock('${s.code}')">
+    <b>${s.code} ${s.name}</b>${dual}<br><span class="tag">${s.industry}</span>${body}</div>`;
+}
+function renderList(){
+  const q=(document.getElementById('q').value||'').toLowerCase();
+  const ind=document.getElementById('ind').value;
+  const match=s=>(!q||(s.code+' '+s.name+' '+s.industry).toLowerCase().includes(q))&&(!ind||s.industry.includes(ind));
+  const rev=D.reversal.filter(match), cand=D.candidates.filter(match);
+  document.getElementById('rev').innerHTML=
+    (rev.length?rev.map(s=>cardHTML(s,'rev')).join(''):'<p class="muted">符合條件 0 檔（誠實顯示，不硬湊）</p>')
+    +'<h3>分數最高（未列入原因）</h3>'+D.top_scores.filter(match).map(s=>cardHTML(s,'rev')).join('');
+  document.getElementById('cand').innerHTML=
+    (cand.length?cand.map(s=>cardHTML(s,'cand')).join(''):'<p class="muted">最新候選訊號 0 檔</p>')
+    +(D.candidates_unpassed.length?'<h3>未通過分數門檻（不列正式清單）</h3>'+D.candidates_unpassed.filter(match).map(s=>cardHTML(s,'cand')).join(''):'')
+    +(D.recent.length?'<h3>近30日紙上紀錄（已進場者不是新進場點）</h3>'+D.recent.filter(match).map(s=>cardHTML(s,'cand')).join(''):'');
+  if(D.trend16.length)document.getElementById('trend').innerHTML=D.trend16.filter(match).map(s=>cardHTML(s,'trend')).join('');
+}
+function openStock(code){
+  sessionStorage.setItem('scrollY',window.scrollY);sessionStorage.setItem('lastCode',code);
+  location.hash='stock='+encodeURIComponent(code);showDetail(code);
+}
+function back(){
+  location.hash='';document.getElementById('detail').style.display='none';
+  document.getElementById('list').style.display='block';
+  const y=+sessionStorage.getItem('scrollY')||0;window.scrollTo(0,y);
+  const el=document.getElementById('card-'+sessionStorage.getItem('lastCode'));
+  if(el){el.classList.add('hl');setTimeout(()=>el.classList.remove('hl'),1600)}
+}
+function showDetail(code){
+  const s=D.stocks[code];if(!s)return;
+  document.getElementById('list').style.display='none';
+  const el=document.getElementById('detail');el.style.display='block';window.scrollTo(0,0);
+  const a=s.aux;let auxTxt=`<p><b>市場結構：</b>${a.structure}</p>`;
+  if(a.support)auxTxt+=`<p><span class="sw" style="background:${COLORS.support}"></span>支撐 ${fmt(a.support.price)}（碰${a.support.touches}次，距現價 ${pct(a.support.dist_pct)}）</p>`;
+  if(a.resistance)auxTxt+=`<p><span class="sw" style="background:${COLORS.resistance}"></span>壓力 ${fmt(a.resistance.price)}（距現價 ${pct(a.resistance.dist_pct)}）</p>`;
+  if(a.supply)auxTxt+=`<p><span class="sw" style="background:${COLORS.supply}"></span>供給區 ${fmt(a.supply.low)}–${fmt(a.supply.high)}（下緣距現價 ${pct(a.supply.dist_pct)}）</p>`;
+  if(a.fib)auxTxt+=`<p><span class="sw" style="background:${COLORS.fib}"></span>Fib（${a.fib.direction}，錨點 ${fmt(a.fib.low)}–${fmt(a.fib.high)}）：`+
+    Object.entries(a.fib.levels).map(([k,v])=>k+'% '+fmt(v)).join('｜')+'</p>';
+  auxTxt+='<p class="muted">輔助畫線為固定規則自動計算，未回測驗證，不作進場依據。</p>';
+  const btn=(k,label)=>`<button id="tg-${k}" class="${toggles[k]?'':'off'}" onclick="toggle('${k}','${code}')" style="border-color:${COLORS[k]}"><span class="sw" style="background:${COLORS[k]}"></span>${label}</button>`;
+  el.innerHTML=`<button onclick="back()">← 返回清單</button>
+    <h2>${s.code} ${s.name}</h2><span class="tag">${s.industry}</span>
+    <p>${s.desc}</p><p class="muted">資料日期 ${s.last_date}｜收盤 ${fmt(s.close)}｜EMA9 ${fmt(s.ema9)}｜RSI14 ${fmt(s.rsi14,1)}｜KD ${fmt(s.k,1)}/${fmt(s.d,1)}</p>
+    <div>${['1M','3M','6M','1Y','全部'].map(p=>`<button onclick="setRange('${p}','${code}')">${p}</button>`).join(' ')}
+    <button onclick="setRange('全部','${code}')">重置檢視</button></div>
+    <div style="margin:6px 0">${btn('support','支撐')}${btn('resistance','壓力')}${btn('supply','供給區')}${btn('trend','趨勢線')}${btn('fib','Fib')}${btn('ema9','EMA9')}</div>
+    <canvas id="cv" height="420"></canvas>
+    <p class="muted">手機雙指捏合縮放、單指拖曳平移；桌機滾輪縮放、拖曳平移。</p>${auxTxt}`;
+  view={start:Math.max(0,s.ohlc.length-120),end:s.ohlc.length};
+  draw(code);bindChart(code);
+}
+function toggle(k,code){toggles[k]=!toggles[k];document.getElementById('tg-'+k).classList.toggle('off',!toggles[k]);draw(code)}
+function setRange(p,code){const n=D.stocks[code].ohlc.length;const m={'1M':22,'3M':66,'6M':132,'1Y':260,'全部':n}[p];
+  view={start:Math.max(0,n-m),end:n};draw(code)}
+function bindChart(code){
+  const cv=document.getElementById('cv');let drag=null,pinch=null;
+  const clamp=()=>{const n=D.stocks[code].ohlc.length;let w=view.end-view.start;
+    w=Math.max(15,Math.min(n,w));view.start=Math.max(0,Math.min(n-w,view.start));view.end=view.start+w};
+  cv.onwheel=e=>{e.preventDefault();const w=view.end-view.start;const f=e.deltaY>0?1.15:0.87;
+    const c=view.start+w/2;view.start=c-w*f/2;view.end=c+w*f/2;clamp();draw(code)};
+  cv.onpointerdown=e=>{drag={x:e.clientX,start:view.start}};
+  cv.onpointermove=e=>{if(!drag)return;const w=view.end-view.start;
+    view.start=drag.start-(e.clientX-drag.x)/cv.clientWidth*w;view.end=view.start+w;clamp();draw(code)};
+  cv.onpointerup=cv.onpointerleave=()=>drag=null;
+  cv.ontouchmove=e=>{if(e.touches.length===2){e.preventDefault();
+    const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    if(pinch){const w=view.end-view.start;const f=pinch/d;const c=view.start+w/2;
+      view.start=c-w*f/2;view.end=c+w*f/2;clamp();draw(code)}pinch=d}};
+  cv.ontouchend=()=>pinch=null;
+}
+function draw(code){
+  const s=D.stocks[code],cv=document.getElementById('cv');if(!cv)return;
+  const dpr=window.devicePixelRatio||1;cv.width=cv.clientWidth*dpr;cv.height=420*dpr;
+  const ctx=cv.getContext('2d');ctx.scale(dpr,dpr);
+  const W=cv.clientWidth,H=420,padR=64,padB=22,volH=60,priceH=H-padB-volH;
+  const rows=s.ohlc.slice(view.start,view.end);if(!rows.length)return;
+  let hi=Math.max(...rows.map(r=>r[2])),lo=Math.min(...rows.map(r=>r[3]));
+  const a=s.aux;
+  if(toggles.supply&&a.supply){hi=Math.max(hi,a.supply.high)}
+  const pad=(hi-lo)*0.06||1;hi+=pad;lo-=pad;
+  const X=i=>i/(rows.length-1||1)*(W-padR),Y=p=>priceH-(p-lo)/(hi-lo)*priceH;
+  ctx.font='11px sans-serif';
+  // 供給區
+  if(toggles.supply&&a.supply){ctx.fillStyle='rgba(168,85,247,.18)';
+    ctx.fillRect(0,Y(a.supply.high),W-padR,Y(a.supply.low)-Y(a.supply.high));
+    ctx.fillStyle=COLORS.supply;ctx.fillText('供給區',4,Y(a.supply.high)-3)}
+  // Fib
+  if(toggles.fib&&a.fib){ctx.strokeStyle=COLORS.fib;ctx.setLineDash([4,4]);
+    for(const[k,v]of Object.entries(a.fib.levels)){if(v<lo||v>hi)continue;
+      ctx.beginPath();ctx.moveTo(0,Y(v));ctx.lineTo(W-padR,Y(v));ctx.stroke();
+      ctx.fillStyle=COLORS.fib;ctx.fillText('Fib '+k+'%',4,Y(v)-3)}ctx.setLineDash([])}
+  // EMA9
+  if(toggles.ema9){ctx.strokeStyle=COLORS.ema9;ctx.beginPath();let started=false;
+    rows.forEach((r,i)=>{if(r[6]==null)return;const x=X(i),y=Y(r[6]);
+      started?ctx.lineTo(x,y):ctx.moveTo(x,y);started=true});ctx.stroke()}
+  // 趨勢線（aux index 為全長座標，ohlc 為尾段，offset=s.offset）
+  if(toggles.trend){ctx.strokeStyle=COLORS.trend;ctx.lineWidth=1.6;
+    for(const t of[a.trend_up,a.trend_down]){if(!t)continue;
+      const x1=t.x1-s.offset,x2=t.x2-s.offset;
+      const slope=(t.y2-t.y1)/Math.max(1,x2-x1);
+      const xa=view.start,xb=view.end-1;
+      ctx.beginPath();ctx.moveTo(X(xa-view.start),Y(t.y1+slope*(xa-x1)));
+      ctx.lineTo(X(xb-view.start),Y(t.y1+slope*(xb-x1)));ctx.stroke()}ctx.lineWidth=1}
+  // 支撐/壓力
+  const hline=(p,color,label)=>{if(p==null||p<lo||p>hi)return;ctx.strokeStyle=color;
+    ctx.beginPath();ctx.moveTo(0,Y(p));ctx.lineTo(W-padR,Y(p));ctx.stroke();
+    ctx.fillStyle=color;ctx.fillText(label+' '+fmt(p),W-padR+4,Y(p)+4)};
+  if(toggles.support&&a.support)hline(a.support.price,COLORS.support,'支撐');
+  if(toggles.resistance&&a.resistance)hline(a.resistance.price,COLORS.resistance,'壓力');
+  // K線（紅漲綠跌，台股慣例）+ 量
+  const bw=Math.max(1,(W-padR)/rows.length*0.7);
+  const vmax=Math.max(...rows.map(r=>r[5]))||1;
+  rows.forEach((r,i)=>{const up=r[4]>=r[1];ctx.strokeStyle=ctx.fillStyle=up?'#d32f2f':'#1e8e3e';
+    ctx.beginPath();ctx.moveTo(X(i),Y(r[2]));ctx.lineTo(X(i),Y(r[3]));ctx.stroke();
+    const y1=Y(Math.max(r[1],r[4])),y2=Y(Math.min(r[1],r[4]));
+    ctx.fillRect(X(i)-bw/2,y1,bw,Math.max(1,y2-y1));
+    ctx.globalAlpha=.45;ctx.fillRect(X(i)-bw/2,H-padB-r[5]/vmax*volH,bw,r[5]/vmax*volH);ctx.globalAlpha=1});
+  // 軸標籤
+  ctx.fillStyle='#888';
+  for(let g=0;g<=4;g++){const p=lo+(hi-lo)*g/4;ctx.fillText(fmt(p),W-padR+4,Y(p)+4)}
+  ctx.fillText(rows[0][0],2,H-6);ctx.fillText(rows[rows.length-1][0],W-padR-70,H-6);
+}
+window.addEventListener('hashchange',()=>{const m=location.hash.match(/stock=([^&]+)/);
+  if(m)showDetail(decodeURIComponent(m[1]))});
+renderList();
+const _m=location.hash.match(/stock=([^&]+)/);if(_m)showDetail(decodeURIComponent(_m[1]));
+"""
+
+
+def render_page(payload):
+    data_json = json.dumps(payload, ensure_ascii=False)
+    idx_cards = "".join(
+        f'<div class="idxcard" onclick="openStock(\'{x["code"]}\')">'
+        f'<b>{x["name"]}</b><br>{x["close"]:,.2f} '
+        f'<span class="{"up" if x["gain_pct"] >= 0 else "down"}">{x["gain_pct"]:+.2f}%</span>'
+        f'<br><span class="muted">{x["note"]}</span></div>'
+        for x in payload["indices"])
+    industries = sorted({s["industry"].split("｜")[0]
+                         for s in payload["reversal"] + payload["top_scores"]
+                         + payload["candidates"] + payload["trend16"]})
+    ind_opts = "".join(f'<option value="{i}">{i}</option>' for i in industries)
+    trend_section = ("<h2>趨勢股 16 檔</h2><div id='trend'></div>"
+                     if payload["trend16"] else "")
+    return f"""<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{payload['title']}</title><style>{CSS}</style></head>
+<body><div class="wrap">
+<div id="list">
+<h1>{payload['title']}</h1>
+<div class="sub">資料日期 {payload['data_date']}｜產生時間 {payload['generated_at']}</div>
+<div class="warn">紙上觀察，不是買進推薦，也不預測漲跌。右下角策略回測勝率未達 50% 標準；候選策略證據不足以投入真實資金。參考進場價是判斷基準線，不是保證買得到的價格；開盤遠高於基準就不要追。</div>
+<div class="idx">{idx_cards}</div>
+<p class="sub">{payload['market_note']}</p>
+<input id="q" placeholder="搜尋代號／名稱／產業" oninput="renderList()">
+<select id="ind" onchange="renderList()"><option value="">全部產業</option>{ind_opts}</select>
+<h2>右下角開盤觀察清單</h2><div id="rev"></div>
+<h2>候選策略訊號（紙上觀察）</h2>
+<p class="sub">{payload['candidate_note']}</p>
+<div id="cand"></div>
+{trend_section}
+<details><summary>說明：策略與風險</summary><p>{payload['method_note']}</p></details>
+</div>
+<div id="detail" style="display:none"></div>
+</div>
+<script>window.DATA={data_json};</script>
+<script>{JS}</script>
+</body></html>"""
