@@ -1,0 +1,100 @@
+# 台股／美股觀察清單：GitHub Actions 自動跑 + GitHub Pages 免費網站
+# 紙上觀察用，不是買進推薦。
+#
+# 排程（GitHub cron 一律 UTC，下表換算台北時間 UTC+8）：
+#   台股收盤後：台北週一至週五 20:54  = UTC 12:54 Mon-Fri
+#   美股收盤後：台北週二至週六 08:23  = UTC 00:23 Tue-Sat
+# 排程每次都跑 --market all：兩頁一起重建，另一市場不會消失；
+# 未收盤市場的盤中 K 棒會被程式剔除，頁面誠實標示實際資料日期。
+# 手動執行（workflow_dispatch）可選 tw / us / all；只跑單一市場時，
+# 另一頁由 cache 還原上次產生的頁面，入口頁會標示它的資料日期。
+name: 每日更新觀察清單網站
+
+on:
+  schedule:
+    - cron: "54 12 * * 1-5"   # 台北週一至週五 20:54（台股收盤後）
+    - cron: "23 0 * * 2-6"    # 台北週二至週六 08:23（美股收盤後）
+  workflow_dispatch:
+    inputs:
+      market:
+        description: "要更新哪個市場（排程一律跑 all）"
+        type: choice
+        options: [all, tw, us]
+        default: all
+
+permissions:
+  contents: read
+
+# 同一時間只跑一個發布，避免兩次排程互相覆蓋
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 下載程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 快取下載資料與上次產生的頁面：加速，且手動只跑單一市場時保留另一頁。
+      # 快取只是加速用；抓不到新資料時頁面標示的仍是實際資料日期，不會冒充新資料。
+      - name: 還原快取
+        uses: actions/cache@v4
+        with:
+          path: |
+            cache
+            output
+          key: watchlist-${{ github.run_id }}
+          restore-keys: |
+            watchlist-
+
+      - name: 決定要跑的市場
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_MARKET: ${{ inputs.market }}
+        run: |
+          if [ "$EVENT" = "schedule" ]; then
+            echo "market=all" >> "$GITHUB_OUTPUT"
+          else
+            echo "market=${INPUT_MARKET:-all}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 抓資料並產生網頁
+        run: python run_daily.py --market "${{ steps.pick.outputs.market }}"
+
+      - name: 檢查產出
+        run: |
+          ls -lh output/
+          test -f output/index.html
+          # 排程跑 all 時三頁都必須存在；手動單一市場至少要有該市場頁
+          if [ "${{ steps.pick.outputs.market }}" = "all" ]; then
+            test -f output/tw.html && test -f output/us.html
+          else
+            test -f "output/${{ steps.pick.outputs.market }}.html"
+          fi
+
+      - name: 上傳網站檔案
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: output
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 發布到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
