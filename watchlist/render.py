@@ -62,7 +62,10 @@ function renderList(){
   const ind=document.getElementById('ind').value;
   const match=s=>(!q||(s.code+' '+s.name+' '+s.industry).toLowerCase().includes(q))&&(!ind||s.industry.includes(ind));
   const rev=D.reversal.filter(match), cand=D.candidates.filter(match);
+  const formal=rev.filter(s=>!s.status_zh.includes('擱置')).length;
+  const shelved=rev.length-formal;
   document.getElementById('rev').innerHTML=
+    '<p style="font-size:1.2em">正式符合 '+format+' 檔｜擱置 '+shelved+' 檔 | 候選訊號 '+cand.length+' 檔</b></p>'
     (rev.length?rev.map(s=>cardHTML(s,'rev')).join(''):'<p class="muted">符合條件 0 檔（誠實顯示，不硬湊）</p>')
     +'<h3>分數最高（未列入原因）</h3>'+D.top_scores.filter(match).map(s=>cardHTML(s,'rev')).join('');
   document.getElementById('cand').innerHTML=
