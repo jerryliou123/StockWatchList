@@ -65,7 +65,7 @@ function renderList(){
   const formal=D.reversal.filter(s=>s.status==='符合條件').length;
   const shelved=D.reversal.filter(s=>s.held_back).length;
   document.getElementById('rev').innerHTML=
-    '<p style="font-size:1.2em"><b>正式符合 '+format+' 檔｜擱置 '+shelved+' 檔 | 候選訊號 '+D.candidates.length+' 檔</b></p>'
+    '<p style="font-size:1.2em"><b>正式符合 '+formal+' 檔｜擱置 '+shelved+' 檔 | 候選訊號 '+D.candidates.length+' 檔</b></p>'
     +
     (rev.length?rev.map(s=>cardHTML(s,'rev')).join(''):'<p class="muted">符合條件 0 檔（誠實顯示，不硬湊）</p>')
     +'<h3>分數最高（未列入原因）</h3>'+D.top_scores.filter(match).map(s=>cardHTML(s,'rev')).join('');
