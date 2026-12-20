@@ -23,7 +23,7 @@ button{padding:6px 10px;border:1px solid #ccc;border-radius:8px;background:#fff;
 button.off{opacity:.35}.sw{display:inline-block;width:12px;height:4px;vertical-align:middle;margin-right:5px;border-radius:2px}
 canvas{width:100%;background:#fff;border:1px solid #e3e6ea;border-radius:10px;touch-action:none}
 .hl{outline:3px solid #ffb300}
-@media(prefers-color-scheme:dark){body{background:#14161a;color:#e8eaed}.card,.idxcard,details,canvas{background:#1e2126;border-color:#333}.tag{background:#2a2e35;color:#ccc}input,select,button{background:#1e2126;color:#e8eaed;border-color:#444}}
+@media(prefers-color-scheme:dark){body{background:#14161a;color:#e8eaed}.card,.idxcard,details,canvas{background:#1e2126;border-color:#333}.tag{background:#2a2e35;color:#ccc}input,select,button{background:#1e2126;color:#e8eaed;border-color:#444}.warn{background:#3a2f14;border-color:#f5d78a;border-color:#8a6d2f}.sub{color:#9aa0a6}}
 """
 
 JS = r"""
