@@ -70,6 +70,8 @@ function renderList(){
     +(D.candidates_unpassed.length?'<h3>未通過分數門檻（不列正式清單）</h3>'+D.candidates_unpassed.filter(match).map(s=>cardHTML(s,'cand')).join(''):'')
     +(D.recent.length?'<h3>近30日紙上紀錄（已進場者不是新進場點）</h3>'+D.recent.filter(match).map(s=>cardHTML(s,'cand')).join(''):'');
   if(D.trend16.length)document.getElementById('trend').innerHTML=D.trend16.filter(match).map(s=>cardHTML(s,'trend')).join('');
+  const hint=document.getElementById('qhint');
+  if(hint)hint.textContent=q?('搜尋「'+q+'」· 右下角 '+rev.length+' 檔 · 候選 '+cand.length+' 檔 · 按 Enter 跳到下方結果'):'';
 }
 function openStock(code){
   sessionStorage.setItem('scrollY',window.scrollY);sessionStorage.setItem('lastCode',code);
@@ -203,12 +205,13 @@ def render_page(payload):
 <title>{payload['title']}</title><style>{CSS}</style></head>
 <body><div class="wrap">
 <div id="list">
+<input id="q" placeholder="搜尋代號／名稱／產業" oninput="renderList()" onkeydown="if(event.key==='Enter')document.getElementById('rev').scrollIntoView({{behavior:'smooth'}})" style="width:100%">
+<div id="qhint" class="muted"></div>
 <h1>{payload['title']}</h1>
 <div class="sub">資料日期 {payload['data_date']}｜產生時間 {payload['generated_at']}</div>
 <div class="warn">紙上觀察，不是買進推薦，也不預測漲跌。右下角策略回測勝率未達 50% 標準；候選策略證據不足以投入真實資金。參考進場價是判斷基準線，不是保證買得到的價格；開盤遠高於基準就不要追。</div>
 <div class="idx">{idx_cards}</div>
 <p class="sub">{payload['market_note']}</p>
-<input id="q" placeholder="搜尋代號／名稱／產業" oninput="renderList()">
 <select id="ind" onchange="renderList()"><option value="">全部產業</option>{ind_opts}</select>
 <h2>右下角開盤觀察清單</h2><div id="rev"></div>
 <h2>候選策略訊號（紙上觀察）</h2>
