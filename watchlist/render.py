@@ -160,7 +160,7 @@ function draw(code){
     for(const t of[a.trend_up,a.trend_down]){if(!t)continue;
       const x1=t.x1-s.offset,x2=t.x2-s.offset;
       const slope=(t.y2-t.y1)/Math.max(1,x2-x1);
-      const xa=view.start,xb=view.end-1;
+      const xa=Math.max(view.start,x1),xb=view.end-1;
       ctx.beginPath();ctx.moveTo(X(xa-view.start),Y(t.y1+slope*(xa-x1)));
       ctx.lineTo(X(xb-view.start),Y(t.y1+slope*(xb-x1)));ctx.stroke()}ctx.lineWidth=1}
   // 支撐/壓力
