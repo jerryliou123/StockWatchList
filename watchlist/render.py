@@ -23,7 +23,7 @@ button{padding:6px 10px;border:1px solid #ccc;border-radius:8px;background:#fff;
 button.off{opacity:.35}.sw{display:inline-block;width:12px;height:4px;vertical-align:middle;margin-right:5px;border-radius:2px}
 canvas{width:100%;background:#fff;border:1px solid #e3e6ea;border-radius:10px;touch-action:none}
 .hl{outline:3px solid #ffb300}
-@media(prefers-color-scheme:dark){body{background:#14161a;color:#e8eaed}.card,.idxcard,details,canvas{background:#1e2126;border-color:#333}.tag{background:#2a2e35;color:#ccc}input,select,button{background:#1e2126;color:#e8eaed;border-color:#444}.warn{background:#3a2f14;border-color:#f5d78a;border-color:#8a6d2f}.sub{color:#9aa0a6}}
+@media(prefers-color-scheme:dark){body{background:#14161a;color:#e8eaed}.card,.idxcard,details,canvas{background:#1e2126;border-color:#333}.tag{background:#2a2e35;color:#ccc}input,select,button{background:#1e2126;color:#e8eaed;border-color:#444}.warn{background:#3a2f14;color:#f5d78a;border-color:#8a6d2f}.sub{color:#9aa0a6}}
 """
 
 JS = r"""
@@ -65,9 +65,8 @@ function renderList(){
   const formal=D.reversal.filter(s=>s.status==='符合條件').length;
   const shelved=D.reversal.filter(s=>s.held_back).length;
   document.getElementById('rev').innerHTML=
-    '<p style="font-size:1.2em"><b>正式符合 '+formal+' 檔｜擱置 '+shelved+' 檔 | 候選訊號 '+D.candidates.length+' 檔</b></p>'
-    +
-    (rev.length?rev.map(s=>cardHTML(s,'rev')).join(''):'<p class="muted">符合條件 0 檔（誠實顯示，不硬湊）</p>')
+    '<p style="font-size:1.2em"><b>正式符合 '+formal+' 檔｜擱置 '+shelved+' 檔｜候選訊號 '+D.candidates.length+' 檔</b></p>'
+    +(rev.length?rev.map(s=>cardHTML(s,'rev')).join(''):'<p class="muted">符合條件 0 檔（誠實顯示，不硬湊）</p>')
     +'<h3>分數最高（未列入原因）</h3>'+D.top_scores.filter(match).map(s=>cardHTML(s,'rev')).join('');
   document.getElementById('cand').innerHTML=
     (cand.length?cand.map(s=>cardHTML(s,'cand')).join(''):'<p class="muted">最新候選訊號 0 檔</p>')
@@ -155,6 +154,12 @@ function draw(code){
   if(toggles.ema9){ctx.strokeStyle=COLORS.ema9;ctx.beginPath();let started=false;
     rows.forEach((r,i)=>{if(r[6]==null)return;const x=X(i),y=Y(r[6]);
       started?ctx.lineTo(x,y):ctx.moveTo(x,y);started=true});ctx.stroke()}
+  // 均線 MA5/10/20/60（避開紅綠）
+  const maCols=[[7,'#f59e0b','MA5'],[8,'#06b6d4','MA10'],[9,'#a855f7','MA20'],[10,'#64748b','MA60']];
+  maCols.forEach(([idx,col,label])=>{ctx.strokeStyle=col;ctx.beginPath();let st=false;
+    rows.forEach((r,i)=>{if(r[idx]==null||isNaN(r[idx]))return;const x=X(i),y=Y(r[idx]);
+      st?ctx.lineTo(x,y):ctx.moveTo(x,y);st=true});ctx.stroke();
+    ctx.fillStyle=col;ctx.fillText(label,4+maCols.findIndex(m=>m[0]===idx)*42,12)});
   // 趨勢線（aux index 為全長座標，ohlc 為尾段，offset=s.offset）
   if(toggles.trend){ctx.strokeStyle=COLORS.trend;ctx.lineWidth=1.6;
     for(const t of[a.trend_up,a.trend_down]){if(!t)continue;
