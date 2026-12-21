@@ -61,7 +61,9 @@ def stock_payload(code, name, industry, desc, rows):
         "k": last["k"], "d": last["d"], "offset": offset,
         "ohlc": [[str(r["date"]), round(r["open"], 4), round(r["high"], 4),
                   round(r["low"], 4), round(r["close"], 4),
-                  float(r["volume"]), round(r["ema9"], 4)] for r in tail],
+                  float(r["volume"]), round(r["ema9"], 4),
+                  round(r["ma5"], 4), round(r["ma10"], 4),
+                  round(r["ma20"], 4), round(r["ma60"], 4)] for r in tail],
         "aux": aux_levels(rows),
     }
 
