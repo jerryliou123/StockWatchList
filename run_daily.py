@@ -58,6 +58,7 @@ def stock_payload(code, name, industry, desc, rows):
         "code": code, "name": name, "industry": industry, "desc": desc,
         "last_date": str(last["date"]), "close": round(last["close"], 4),
         "ema9": round(last["ema9"], 4), "rsi14": last["rsi14"],
+        "gain_pct": round(last["gain"] * 100, 2) if "gain" in last and not math.isnan(last["gain"]) else None,
         "k": last["k"], "d": last["d"], "offset": offset,
         "ohlc": [[str(r["date"]), round(r["open"], 4), round(r["high"], 4),
                   round(r["low"], 4), round(r["close"], 4),
@@ -73,6 +74,30 @@ def index_card(code, name, rows, note):
     return {"code": code, "name": name, "close": round(last["close"], 2),
             "gain_pct": round((last["close"] / prev["close"] - 1) * 100, 2),
             "note": note}
+
+
+US_THEME_RULES = [
+    ("半導體／AI晶片", ("半導體", "晶片", "記憶體", "EDA", "CPU", "GPU", "MCU", "晶圓", "光通訊", "儲存")),
+    ("軟體／雲端／AI", ("軟體", "雲端", "AI模型", "AI數據", "資料庫", "資安", "企業IT", "資訊服務", "搜尋", "社群")),
+    ("網通／伺服器／硬體", ("網通", "伺服器", "消費電子")),
+    ("金融", ("銀行", "金融", "支付", "保險", "投資", "資產管理")),
+    ("醫療生技", ("製藥", "生技", "醫療", "健康")),
+    ("電信", ("電信",)),
+    ("工業／航太／運輸", ("航太", "國防", "工業", "工程機械", "鐵路", "貨運", "汽車", "電動車", "太空", "農機")),
+    ("能源／公用事業", ("石油", "天然氣", "能源", "電力", "公用")),
+    ("消費／零售／平台", ("零售", "量販", "電商", "飲料", "食品", "速食", "咖啡", "居家", "叫車", "旅遊", "串流", "影視", "遊戲", "廣告", "比特幣")),
+]
+
+
+def theme_category(market, industry):
+    """題材輪動分組：台股用產業主分類；美股標籤太細，歸併成大題材。"""
+    main = industry.split("｜")[0]
+    if market == "tw":
+        return main
+    for theme, keys in US_THEME_RULES:
+        if any(k in industry for k in keys):
+            return theme
+    return main
 
 
 def build(market, refresh=True):
@@ -135,8 +160,8 @@ def build(market, refresh=True):
         data_date = max(data_date or rows[-1]["date"], rows[-1]["date"])
         industry, desc = u["industry_tag_zh"], u["company_desc_zh"]
         stocks[code] = stock_payload(code, u["name"], industry, desc, rows)
-        if market == "tw" and not math.isnan(rows[-1]["gain"]):
-            rotation_rows.append((code, u["name"], industry.split("｜")[0],
+        if not math.isnan(rows[-1]["gain"]):
+            rotation_rows.append((code, u["name"], theme_category(market, industry),
                                   rows[-1]["date"], rows[-1]["gain"] * 100))
         i = len(rows) - 1
         r = rows[i]
@@ -235,9 +260,9 @@ def build(market, refresh=True):
         avg = sum(x["net_return_pct"] for x in settled) / len(settled)
         paper_note = (f"近30日已結算 {len(settled)} 筆，勝率 {len(wins)/len(settled)*100:.1f}%，"
                       f"平均 {avg:+.2f}%/筆（紙上紀錄，樣本小）。")
-    # 今日題材輪動（台股）：依產業主分類統計當日漲跌，平均漲幅排序
+    # 今日題材輪動（台股＋美股）：依題材分組統計當日漲跌，平均漲幅排序
     rotation, rotation_note = [], ""
-    if market == "tw" and rotation_rows:
+    if rotation_rows:
         fresh = [x for x in rotation_rows if x[3] == data_date]
         stale = len(rotation_rows) - len(fresh)
         groups = {}
@@ -254,21 +279,25 @@ def build(market, refresh=True):
                 "limit_up": sum(1 for g in gains if g >= 9.5),
                 "top_code": top[0], "top_name": top[1],
                 "top_gain_pct": round(top[2], 2),
+                "members": [c for c, _n, _g in sorted(items, key=lambda x: -x[2])],
             })
         rotation.sort(key=lambda x: -x["avg_pct"])
+        big_label = "漲停以漲幅≥9.5%計" if market == "tw" else "大漲以漲幅≥9.5%計（美股無漲跌停）"
+        group_label = "產業主分類" if market == "tw" else "大題材分組（美股產業標籤太細，已歸併）"
         rotation_note = (
-            f"統計範圍：觀察池 {len(fresh)} 檔（資料日期 {data_date}），依產業主分類平均漲跌排序；"
-            "漲停以漲幅≥9.5%計。1 檔的類別只代表個股、不是題材。"
+            f"統計範圍：觀察池 {len(fresh)} 檔（資料日期 {data_date}），依{group_label}平均漲跌排序；"
+            f"{big_label}。1 檔的類別只代表個股、不是題材。"
             + (f"另有 {stale} 檔資料日期較舊、未計入。" if stale else "")
-            + "點類別列可篩選下方清單。僅供看資金輪動方向，不是買進依據，"
+            + "點題材列進入該題材股票頁，看全部成分股。僅供看資金輪動方向，不是買進依據，"
               "題材強不代表隔日續強。")
     payload = {
-        "rotation": rotation, "rotation_note": rotation_note,
+        "rotation": rotation, "rotation_note": rotation_note, "market": market,
         "title": "台股右下角反轉觀察清單" if market == "tw" else "美股右下角反轉觀察清單",
         "data_date": str(data_date),
         "generated_at": datetime.now(ZoneInfo("Asia/Taipei")).strftime("%Y-%m-%d %H:%M"),
         "indices": indices, "market_note": market_note,
-        "reversal": reversal_list, "top_scores": reversal_all[:10],
+        "reversal": reversal_list,
+        "top_scores": [x for x in reversal_all if not x["qualifies"]][:10],
         "candidates": candidates, "candidates_b": candidates_b,
         "candidates_unpassed": unpassed, "graded": market == "tw",
         "recent": recent[:30], "trend16": sorted(
