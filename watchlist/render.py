@@ -2,7 +2,7 @@
 
 版面（量身訂製 GUI）：搜尋框置頂、接著大盤狀態卡（含大盤小走勢圖）先看大盤；
 台股與美股一致來源分級，A級候選、B級觀察、右下角依序；美股趨勢16檔在右下角之後。
-今日題材輪動有熱力色塊＋長條圖；清單卡片帶迷你走勢線（近30日 sparkline）。
+今日題材輪動為 treemap 熱力圖（依題材分區、每檔一格、大小依今日成交額、紅漲綠跌）；清單卡片帶迷你走勢線（近30日 sparkline）。
 響應式：手機單欄、電腦多欄卡片牆；清單卡片精簡只留關鍵數字，點進詳情才看
 公司介紹與完整指標；深淺色跟隨系統。介面六語切換（繁中預設、英/越/泰/西/德），
 公司介紹繁中＋英文（其他語言顯示英文版）。精簡卡片整卡可點；
@@ -49,22 +49,19 @@ button.off{opacity:.35}.sw{display:inline-block;width:12px;height:4px;vertical-a
 canvas{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;touch-action:none}
 .hl{outline:3px solid #ffb300}
 .statsline{font-size:1.15em;margin:10px 0 2px}
-.heat{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px;margin:8px 0}
-.heattile{border-radius:10px;padding:10px 12px;cursor:pointer;border:1px solid var(--line);min-height:64px}
-.heattile:hover{outline:2px solid var(--accent)}
-.heattile .ht-name{font-weight:700;font-size:13px;line-height:1.3}
-.heattile .ht-avg{font-size:18px;font-weight:800}
-.heattile .ht-meta{font-size:11px;opacity:.85}
-.rot{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;display:grid;grid-template-columns:1fr;gap:2px 28px}
-.rotrow{display:grid;grid-template-columns:86px 1fr 118px;gap:8px;align-items:center;padding:3px 0;cursor:pointer;font-size:13px}
-.rotbar{position:relative;height:14px;background:var(--tag);border-radius:4px}
-.rotbar i{position:absolute;top:0;height:100%;border-radius:4px}
-.rotbar .zero{position:absolute;left:50%;top:-2px;width:1px;height:18px;background:#bbb}
-.rotmeta{color:var(--muted);font-size:12px;text-align:right}
+.treemap{position:relative;width:100%;background:#101216;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:8px 0}
+.tm-theme{position:absolute;overflow:hidden}
+.tm-head{height:20px;line-height:20px;padding:0 6px;font-size:11px;font-weight:700;color:#fff;background:rgba(0,0,0,.62);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.tm-head:hover{background:rgba(0,0,0,.85);text-decoration:underline}
+.tm-cell{position:absolute;border:1px solid rgba(0,0,0,.38);color:#fff;cursor:pointer;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.18;padding:1px}
+.tm-cell:hover{box-shadow:inset 0 0 0 2px #fff;z-index:3}
+.tm-code{font-weight:800;white-space:nowrap}
+.tm-name{opacity:.92;white-space:nowrap;overflow:hidden;max-width:100%}
+.tm-pct{font-weight:700;white-space:nowrap}
 .detail-grid{display:grid;grid-template-columns:1fr;gap:14px;align-items:start}
 .detail-side{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 @media(min-width:700px){.cards{grid-template-columns:repeat(2,1fr)}}
-@media(min-width:900px){.rot{grid-template-columns:1fr 1fr}.detail-grid{grid-template-columns:minmax(0,1fr) 320px}}
+@media(min-width:900px){.detail-grid{grid-template-columns:minmax(0,1fr) 320px}}
 @media(min-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}}
 @media(min-width:1500px){.cards{grid-template-columns:repeat(4,1fr)}}
 @media(min-width:1900px){.cards{grid-template-columns:repeat(5,1fr)}}
@@ -181,37 +178,100 @@ function renderList(){
   const hint=document.getElementById('qhint');
   if(hint)hint.textContent=q?('「'+q+'」· '+t('stats_a')+' '+cand.length+' · '+t('stats_b')+' '+candB.length+' · '+t('stats_rev')+' '+rev.length+' · '+t('search_hint')):'';
 }
-let rotAll=false;
-function heatColor(avg,max){
-  const a=Math.min(0.85,0.12+Math.abs(avg)/max*0.73);
-  return avg>=0?`rgba(211,47,47,${a})`:`rgba(30,142,62,${a})`;
+// ---- 今日題材輪動 treemap 熱力圖（取代熱力色塊＋長條圖，只留一張圖） ----
+// 依題材分區、每檔一格；格子大小依今日成交額（無市值資料以成交額代替，
+// 平方根縮放避免單檔占滿）；紅漲綠跌、顏色深淺依漲跌幅（台美一致）。
+// 點股票格進個股詳情，點題材標題進題材股票頁。
+function esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function cellColor(gain){
+  // 中性灰 -> 紅（漲）/綠（跌），|漲跌|>=4% 達最深
+  const t=Math.min(1,Math.abs(gain||0)/4);
+  const base=[58,68,77], target=(gain||0)>=0?[211,47,47]:[24,128,58];
+  const rgb=base.map((b,i)=>Math.round(b+(target[i]-b)*t));
+  return `rgb(${rgb.join(',')})`;
+}
+function fmtAmount(a){
+  if(!a||isNaN(a))return '';
+  if(D.market==='tw')return (a/1e8).toFixed(a>=1e10?0:1)+'億';
+  return a>=1e9?'$'+(a/1e9).toFixed(1)+'B':'$'+(a/1e6).toFixed(0)+'M';
+}
+// squarified treemap：items 需含 weight，回傳 [{item,x,y,w,h}]
+function squarify(items,x,y,w,h){
+  const out=[];const list=items.filter(i=>i.weight>0).sort((a,b)=>b.weight-a.weight);
+  const total=list.reduce((s,i)=>s+i.weight,0);
+  if(!list.length||total<=0||w<=0||h<=0)return out;
+  const scale=w*h/total;let cx=x,cy=y,cw=w,ch=h,row=[];
+  const worst=(r,side)=>{const sum=r.reduce((s,i)=>s+i.weight*scale,0);
+    return Math.max(...r.map(i=>{const a=i.weight*scale;
+      return Math.max(side*side*a/(sum*sum),sum*sum/(side*side*a))}))};
+  const layoutRow=()=>{
+    const sum=row.reduce((s,i)=>s+i.weight*scale,0);
+    if(cw>=ch){const rw=sum/ch;let ry=cy;
+      for(const i of row){const rh=i.weight*scale/rw;out.push({item:i,x:cx,y:ry,w:rw,h:rh});ry+=rh}
+      cx+=rw;cw-=rw;
+    }else{const rh=sum/cw;let rx=cx;
+      for(const i of row){const rw=i.weight*scale/rh;out.push({item:i,x:rx,y:cy,w:rw,h:rh});rx+=rw}
+      cy+=rh;ch-=rh;}
+    row=[];
+  };
+  for(const i of list){
+    const side=Math.min(cw,ch);
+    if(row.length&&worst([...row,i],side)>worst(row,side))layoutRow();
+    row.push(i);
+  }
+  if(row.length)layoutRow();
+  return out;
 }
 function renderRotation(){
   const el=document.getElementById('rotation');if(!el||!D.rotation||!D.rotation.length)return;
-  const rows=rotAll?D.rotation:D.rotation.slice(0,12);
-  const max=Math.max(1,...D.rotation.map(r=>Math.abs(r.avg_pct)));
   const name=r=>LANG==='zh-Hant'?r.industry:(r.industry_en||r.industry);
-  // 熱力色塊：顏色深淺=今日平均漲跌大小，點色塊進題材股票頁
-  const heat='<div class="heat">'+rows.map(r=>{
-    const dark=Math.abs(r.avg_pct)/max>0.45;
-    return `<div class="heattile" style="background:${heatColor(r.avg_pct,max)};color:${dark?'#fff':'var(--ink)'};${r.n===1?'opacity:.65':''}"
-      onclick="openTheme(decodeURIComponent('${encodeURIComponent(r.industry)}'))" title="${t('theme_click')}">
-      <div class="ht-name">${name(r)}${r.n===1?t('one_stock'):''}</div>
-      <div class="ht-avg">${pct(r.avg_pct)}</div>
-      <div class="ht-meta">${t('advancers')} ${r.up}/${r.n}${r.limit_up?'｜'+(D.market==='tw'?t('limit_up'):t('big_up'))+' '+r.limit_up:''}</div></div>`;
-  }).join('')+'</div>';
-  const bars='<div class="rot">'+rows.map(r=>{
-    const w=Math.abs(r.avg_pct)/max*50, up=r.avg_pct>=0;
-    const bar=`<i style="${up?'left:50%':'right:50%'};width:${w}%;background:${up?'#d32f2f':'#1e8e3e'}"></i>`;
-    const lu=r.limit_up?`｜${D.market==='tw'?t('limit_up'):t('big_up')} ${r.limit_up}`:'';
-    return `<div class="rotrow" style="${r.n===1?'opacity:.6':''}" onclick="openTheme(decodeURIComponent('${encodeURIComponent(r.industry)}'))" title="${t('theme_click')}">
-      <b>${name(r)}${r.n===1?t('one_stock'):''}</b><div class="rotbar"><span class="zero"></span>${bar}</div>
-      <div class="rotmeta"><span class="${cls(r.avg_pct)}"><b>${pct(r.avg_pct)}</b></span>｜${t('advancers')} ${r.up}/${r.n}${lu}<br>${t('strongest')} ${r.top_name} ${pct(r.top_gain_pct)}</div></div>`;
-  }).join('')
-  +(D.rotation.length>12?`<button style="grid-column:1/-1" onclick="rotAll=!rotAll;renderRotation()">${rotAll?t('collapse12'):t('expand_all')+' '+D.rotation.length+' '+t('categories')}</button>`:'')
-  +'</div>';
-  el.innerHTML=heat+bars;
+  // 每檔權重：sqrt(今日成交額)，加下限避免小額股格子消失
+  const allRows=D.rotation.flatMap(r=>r.member_rows||(r.members||[]).map(c=>{
+    const st=D.stocks[c]||{};return{code:c,name:st.name||c,gain_pct:st.gain_pct,amount:0}}));
+  const roots=allRows.map(m=>Math.sqrt(Math.max(0,m.amount||0))).filter(v=>v>0).sort((a,b)=>a-b);
+  const median=roots.length?roots[Math.floor(roots.length/2)]:1;
+  const floor=median*0.22;
+  const themes=D.rotation.map(r=>{
+    const members=(r.member_rows||(r.members||[]).map(c=>{
+      const st=D.stocks[c]||{};return{code:c,name:st.name||c,gain_pct:st.gain_pct,amount:0}}))
+      .map(m=>({...m,weight:Math.sqrt(Math.max(0,m.amount||0))+floor}));
+    return{...r,members,weight:members.reduce((s,m)=>s+m.weight,0)};
+  }).filter(r=>r.members.length);
+  const W=el.clientWidth||Math.min(1560,window.innerWidth-40);
+  const H=W<640?1180:(W<1100?900:780);
+  const themeRects=squarify(themes,0,0,W,H);
+  let html=`<div class="treemap" style="height:${H}px">`;
+  for(const tr of themeRects){
+    const r=tr.item,headH=tr.h>42?20:16;
+    html+=`<div class="tm-theme" style="left:${tr.x}px;top:${tr.y}px;width:${tr.w}px;height:${tr.h}px">`
+      +`<div class="tm-head" style="height:${headH}px;line-height:${headH}px" `
+      +`onclick="openTheme(decodeURIComponent('${encodeURIComponent(r.industry)}'))" `
+      +`title="${esc(t('theme_click'))}">${esc(name(r))}${r.n===1?esc(t('one_stock')):''} `
+      +`<span class="${cls(r.avg_pct)}" style="color:${r.avg_pct>=0?'#ff8a80':'#69f0ae'}">${pct(r.avg_pct)}</span> `
+      +`${t('advancers')} ${r.up}/${r.n}</div>`;
+    const cells=squarify(r.members,0,headH,tr.w,Math.max(0,tr.h-headH));
+    for(const c of cells){
+      const m=c.item,big=c.w>=86&&c.h>=62,mid=c.w>=52&&c.h>=40,small=c.w>=34&&c.h>=26;
+      const codeFs=big?Math.min(30,Math.max(16,c.w/4.6)):mid?14:small?10:8;
+      const inner=big?`<span class="tm-code" style="font-size:${codeFs}px">${esc(m.code)}</span>`
+          +`<span class="tm-name" style="font-size:12px">${esc(m.name)}</span>`
+          +`<span class="tm-pct" style="font-size:14px">${pct(m.gain_pct)}</span>`
+        :mid?`<span class="tm-code" style="font-size:${codeFs}px">${esc(m.code)}</span>`
+          +`<span class="tm-pct" style="font-size:11px">${pct(m.gain_pct)}</span>`
+        :small?`<span class="tm-pct" style="font-size:9px">${pct(m.gain_pct)}</span>`
+        :`<span class="tm-pct" style="font-size:7px">${m.gain_pct==null?'':m.gain_pct.toFixed(0)}</span>`;
+      html+=`<div class="tm-cell" style="left:${c.x}px;top:${c.y}px;width:${c.w}px;height:${c.h}px;background:${cellColor(m.gain_pct)}" `
+        +`onclick="openStock('${esc(m.code)}')" `
+        +`title="${esc(m.code)} ${esc(m.name)} ${pct(m.gain_pct)}${m.amount?'｜'+fmtAmount(m.amount):''}">${inner}</div>`;
+    }
+    html+='</div>';
+  }
+  html+='</div>';
+  el.innerHTML=html;
 }
+let rotResizeTimer=null;
+window.addEventListener('resize',()=>{clearTimeout(rotResizeTimer);
+  rotResizeTimer=setTimeout(()=>{if(document.getElementById('list').style.display!=='none')renderRotation()},200)});
 let currentTheme=null,detailFrom='list',currentCode=null;
 function openTheme(cat){
   sessionStorage.setItem('scrollY',window.scrollY);
