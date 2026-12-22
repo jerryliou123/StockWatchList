@@ -60,12 +60,12 @@ def load_universe(market):
         return list(csv.DictReader(f))
 
 
-def stock_payload(code, name, industry, desc, rows, industry_en='', desc_en='', foreign=None):
+def stock_payload(code, name, industry, desc, rows, industry_en='', desc_en='', foreign=None, yahoo=''):
     tail = rows[-CHART_DAYS:]
     offset = len(rows) - len(tail)
     last = rows[-1]
     return {
-        "code": code, "name": name, "industry": industry, "desc": desc,
+        "code": code, "name": name, "industry": industry, "desc": desc, "yahoo": yahoo,
         "industry_en": industry_en or translate_industry(industry),
         "desc_en": desc_en or company_desc_en(name, industry),
         "spark": [round(r["close"], 2) for r in rows[-30:]],
@@ -265,8 +265,10 @@ def build(market, refresh=True):
                     "net5_lots": (round(rows[-1]["foreign_5d"] / 1000)
                                   if rows[-1]["foreign_5d"] == rows[-1]["foreign_5d"] else None),
                 }
-        stocks[code] = stock_payload(code, u["name"], industry, desc, rows,
-                                     industry_en, desc_en, foreign_tag)
+        stocks[code] = stock_payload(
+            code, u["name"], industry, desc, rows, industry_en, desc_en,
+            foreign_tag,
+            yahoo=(u["yahoo"] if market == "tw" else u["yahoo_ticker"]))
         stocks[code]["theme"] = theme_category(market, industry)
         if not math.isnan(rows[-1]["gain"]):
             amount = rows[-1]["close"] * float(rows[-1]["volume"] or 0)
@@ -411,7 +413,8 @@ def build(market, refresh=True):
     # 指數也放進 stocks 供點開看圖
     for sym, label in index_defs:
         rows = index_rows[sym]
-        stocks[sym] = stock_payload(sym, label, "指數", f"{label} 指數走勢。", rows)
+        stocks[sym] = stock_payload(sym, label, "指數", f"{label} 指數走勢。", rows,
+                                    yahoo=sym)
 
     for _x in reversal_all:
         _x.pop("desc", None); _x.pop("desc_en", None)
