@@ -5,8 +5,11 @@
 候選：台股 A級 TW-GAP15（跳空>5%收黑、隔日開盤、再跳空>5%放棄、+15%止盈、
 ATR止損5-12%、最長20日，分數僅顯示）；B級觀察（跳空4-5%收黑增量、
 低檔放量長紅漲幅>=7%，同出場，歷史勝率約50-55%，不與A級混算）；
-美股 US-E06W（60日漲>20%且RSI2<20
-且指標分數>=40、+10%/-10%、最長60日）＋ US-A17 對照。
+美股 A級 US-E06W（60日漲>20%且RSI2<20
+且指標分數>=40、+10%/-10%、最長60日，歷史勝率67.6%、樣本外65.3%）；
+B級觀察（US-E06分數<40，歷史勝率57.1%、樣本外53.1%；US-A17對照組，
+勝率70.0%但小賺出場、期望值僅+0.70%，不與A級混算）。
+美股低檔放量長紅尚未回測，不列入，避免套用台股數字。
 全部紙上觀察，不是買進推薦。
 """
 import math
@@ -356,6 +359,118 @@ def scan_candidates(rows, market, lookback_days=200):
         else:
             last[s["strategy"]] = s["_i"] + s["max_hold"]
     return deduped
+
+
+def settle_reversal(rows, sig_i, market):
+    """右下角紙上結算（同回測基準）：隔日開盤進場、跳空>5%放棄、
+    止損距離 clip(max(1.5ATR, 進場-築底低點),3%,10%)、目標2R、
+    第5日收盤未高於進場則隔日開盤時間出場、最長20日、同日雙觸止損優先、扣成本。"""
+    n = len(rows)
+    sig_close = rows[sig_i]["close"]
+    if sig_i + 1 >= n:
+        return {"status": "pending_entry", "entry_date": "", "entry_price": None,
+                "exit_date": "", "exit_price": None, "result": "待進場",
+                "net_return_pct": None, "hold_days": None,
+                "stop": None, "target": None}
+    entry_i = sig_i + 1
+    entry = rows[entry_i]["open"]
+    if entry > sig_close * 1.05:
+        return {"status": "abandoned_gap_up",
+                "entry_date": str(rows[entry_i]["date"]),
+                "entry_price": round(entry, 4), "exit_date": "",
+                "exit_price": None, "result": "放棄（隔日跳空高開>5%）",
+                "net_return_pct": None, "hold_days": None,
+                "stop": None, "target": None}
+    sd = min(max(max(1.5 * rows[sig_i]["atr14"], entry - rows[sig_i]["base_low"]),
+                 0.03 * entry), 0.10 * entry)
+    stop, target = entry - sd, entry + 2 * sd
+    last_i = min(entry_i + 19, n - 1)
+    exit_price = exit_i = exit_reason = None
+    for j in range(entry_i, last_i + 1):
+        r = rows[j]
+        hold = j - entry_i + 1
+        if r["open"] <= stop:
+            exit_price, exit_i, exit_reason = r["open"], j, "跳空止損"; break
+        if r["low"] <= stop:
+            exit_price, exit_i, exit_reason = stop, j, "止損"; break
+        if r["high"] >= target:
+            exit_price, exit_i, exit_reason = target, j, "止盈（2R）"; break
+        if hold == 5 and r["close"] <= entry:
+            if j + 1 < n and j + 1 <= entry_i + 19:
+                exit_price = rows[j + 1]["open"]; exit_i = j + 1
+                exit_reason = "時間出場（5日未轉強）"; break
+            if j == n - 1:
+                break  # 待隔日開盤時間出場，仍持有中
+        if j == entry_i + 19:
+            exit_price, exit_i, exit_reason = r["close"], j, "時間出場（滿20日）"; break
+    if exit_price is None:
+        return {"status": "open", "entry_date": str(rows[entry_i]["date"]),
+                "entry_price": round(entry, 4), "exit_date": "",
+                "exit_price": None, "result": "持有中",
+                "net_return_pct": None, "hold_days": int(last_i - entry_i + 1),
+                "stop": round(stop, 4), "target": round(target, 4)}
+    if market == "TW":
+        fee, tax, slip = 0.001425 * 0.6, 0.003, 0.001
+        net = exit_price * (1 - slip) * (1 - fee - tax) / (entry * (1 + slip) * (1 + fee)) - 1
+    else:
+        net = (exit_price * (1 - 0.0005) * (1 - 0.0002 - 0.0000278)
+               / (entry * (1 + 0.0005) * (1 + 0.0002)) - 1)
+    return {"status": "closed", "entry_date": str(rows[entry_i]["date"]),
+            "entry_price": round(entry, 4),
+            "exit_date": str(rows[exit_i]["date"]),
+            "exit_price": round(exit_price, 4), "result": exit_reason,
+            "net_return_pct": round(net * 100, 3),
+            "hold_days": int(exit_i - entry_i + 1),
+            "stop": round(stop, 4), "target": round(target, 4)}
+
+
+def scan_reversal_paper(rows, market, market_ok_by_date, lookback_days=140):
+    """掃描右下角合格訊號（評分>=70且型態成立）供近30日紙上紀錄。
+
+    大盤強（market_ok）才紙上進場結算；大盤偏弱只記擱置未進場、不計損益。
+    同股同型態20交易日冷卻（同回測）；擱置／放棄重複訊號亦20日去重，
+    但擱置不阻擋之後大盤轉強的正式進場。回傳含 _i 的 dict list。"""
+    out = []
+    last_taken, last_shelved, last_abandoned = {}, {}, {}
+    start = max(60, len(rows) - lookback_days)
+    for i in range(start, len(rows)):
+        r = rows[i]
+        sig_type = reversal_signal_type(r)
+        if not sig_type:
+            continue
+        score, _comp = reversal_score(rows, i, market)
+        if score < 70:
+            continue
+        if i - last_taken.get(sig_type, -10 ** 9) <= 20:
+            continue
+        ref = reference_prices(r)
+        base_row = {"_i": i, "signal_type": sig_type, "score": score,
+                    "close": round(r["close"], 4),
+                    "entry_ref": round(ref["entry"], 4),
+                    "reasons": reversal_reasons(r, market)}
+        if not market_ok_by_date.get(r["date"], False):
+            if i - last_shelved.get(sig_type, -10 ** 9) <= 20:
+                continue
+            last_shelved[sig_type] = i
+            out.append({**base_row, "status": "shelved",
+                        "entry_date": "", "entry_price": None,
+                        "exit_date": "", "exit_price": None,
+                        "result": "擱置未進場（大盤偏弱）",
+                        "net_return_pct": None, "hold_days": None,
+                        "stop": round(ref["stop"], 4),
+                        "target": round(ref["t2"], 4)})
+            continue
+        st = settle_reversal(rows, i, market)
+        if st["status"] == "abandoned_gap_up":
+            if i - last_abandoned.get(sig_type, -10 ** 9) <= 20:
+                continue
+            last_abandoned[sig_type] = i
+            st = {**st, "stop": round(ref["stop"], 4),
+                  "target": round(ref["t2"], 4)}
+        else:
+            last_taken[sig_type] = i
+        out.append({**base_row, **st})
+    return out
 
 
 def trend_score(r):
