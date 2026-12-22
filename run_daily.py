@@ -16,8 +16,10 @@ import math
 import os
 import re
 import sys
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta, timezone
+
+# 台北固定 UTC+8（無夏令時間），不依賴 tzdata 套件（Windows 預設沒有）
+TAIPEI = timezone(timedelta(hours=8))
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from watchlist.aux import aux_levels
@@ -58,7 +60,7 @@ def load_universe(market):
         return list(csv.DictReader(f))
 
 
-def stock_payload(code, name, industry, desc, rows, industry_en='', desc_en=''):
+def stock_payload(code, name, industry, desc, rows, industry_en='', desc_en='', foreign=None):
     tail = rows[-CHART_DAYS:]
     offset = len(rows) - len(tail)
     last = rows[-1]
@@ -66,16 +68,22 @@ def stock_payload(code, name, industry, desc, rows, industry_en='', desc_en=''):
         "code": code, "name": name, "industry": industry, "desc": desc,
         "industry_en": industry_en or translate_industry(industry),
         "desc_en": desc_en or company_desc_en(name, industry),
-        "spark": [round(r["close"], 4) for r in rows[-30:]],
-        "last_date": str(last["date"]), "close": round(last["close"], 4),
-        "ema9": round(last["ema9"], 4), "rsi14": last["rsi14"],
+        "spark": [round(r["close"], 2) for r in rows[-30:]],
+        "last_date": str(last["date"]), "close": round(last["close"], 2),
+        "ema9": round(last["ema9"], 2),
+        "rsi14": round(last["rsi14"], 1) if last["rsi14"] == last["rsi14"] else None,
+        # 台股外資小標（FinMind，單位：張）；美股/指數為 None，卡片不顯示
+        "foreign": foreign,
         "gain_pct": round(last["gain"] * 100, 2) if "gain" in last and not math.isnan(last["gain"]) else None,
-        "k": last["k"], "d": last["d"], "offset": offset,
-        "ohlc": [[str(r["date"]), round(r["open"], 4), round(r["high"], 4),
-                  round(r["low"], 4), round(r["close"], 4),
-                  float(r["volume"]), round(r["ema9"], 4),
-                  round(r["ma5"], 4), round(r["ma10"], 4),
-                  round(r["ma20"], 4), round(r["ma60"], 4)] for r in tail],
+        "k": round(last["k"], 1) if last["k"] == last["k"] else None,
+        "d": round(last["d"], 1) if last["d"] == last["d"] else None,
+        "offset": offset,
+        # 價格取 2 位小數、量取整數：頁面檔案明顯變小、載入更快，圖表精度不受影響
+        "ohlc": [[str(r["date"]), round(r["open"], 2), round(r["high"], 2),
+                  round(r["low"], 2), round(r["close"], 2),
+                  int(r["volume"] or 0), round(r["ema9"], 2),
+                  round(r["ma5"], 2), round(r["ma10"], 2),
+                  round(r["ma20"], 2), round(r["ma60"], 2)] for r in tail],
         "aux": aux_levels(rows),
     }
 
@@ -215,7 +223,7 @@ def build(market, refresh=True):
                              if not math.isnan(r["ma50"])
                              and not math.isnan(r["ma200"])}
     stocks, reversal_all, candidates, candidates_b, unpassed, recent, recent_b, recent_rev, trend16 = {}, [], [], [], [], [], [], [], []
-    rotation_rows = []  # (code, name, industry, last_date, gain_pct, amount) 題材輪動 treemap 用；amount=今日成交額約值（收盤×量）
+    rotation_rows = []  # (code,name,industry,last_date,gain,amount,gain5,gain20) treemap 用；amount=今日成交額（收盤×量），gain5/20=近5/20日漲跌%
     failures = []
     data_date = None
     # 平行抓取（6 路）縮短每日運行；失敗退回快取，仍失敗記錄不編造
@@ -245,16 +253,31 @@ def build(market, refresh=True):
         industry_en = u.get("industry_tag_en") or translate_industry(industry)
         desc_en = u.get("company_desc_en") or company_desc_en(
             u["name"], industry, industry_en)
+        foreign_tag = None
+        if market == "tw" and foreign:
+            fdates = [d for d in foreign if d <= rows[-1]["date"]]
+            if fdates:
+                fd = max(fdates)
+                foreign_tag = {
+                    "date": str(fd),
+                    "net_lots": round(foreign[fd] / 1000),
+                    "streak": int(rows[-1]["foreign_streak"]),
+                    "net5_lots": (round(rows[-1]["foreign_5d"] / 1000)
+                                  if rows[-1]["foreign_5d"] == rows[-1]["foreign_5d"] else None),
+                }
         stocks[code] = stock_payload(code, u["name"], industry, desc, rows,
-                                     industry_en, desc_en)
+                                     industry_en, desc_en, foreign_tag)
         stocks[code]["theme"] = theme_category(market, industry)
         if not math.isnan(rows[-1]["gain"]):
             amount = rows[-1]["close"] * float(rows[-1]["volume"] or 0)
             if not amount or math.isnan(amount):
                 amount = rows[-1].get("turnover20") or 0
+            def _gain_n(n):
+                return (round((rows[-1]["close"] / rows[-1 - n]["close"] - 1) * 100, 2)
+                        if len(rows) > n and rows[-1 - n]["close"] else None)
             rotation_rows.append((code, u["name"], theme_category(market, industry),
                                   rows[-1]["date"], rows[-1]["gain"] * 100,
-                                  float(amount)))
+                                  float(amount), _gain_n(5), _gain_n(20)))
         i = len(rows) - 1
         r = rows[i]
         score, comp = reversal_score(rows, i, market.upper())
@@ -390,6 +413,8 @@ def build(market, refresh=True):
         rows = index_rows[sym]
         stocks[sym] = stock_payload(sym, label, "指數", f"{label} 指數走勢。", rows)
 
+    for _x in reversal_all:
+        _x.pop("desc", None); _x.pop("desc_en", None)
     reversal_all.sort(key=lambda x: -x["score"])
     qualifying = [x for x in reversal_all if x["status"] == "符合條件"]
     held = [x for x in reversal_all if x["held_back"]]
@@ -421,11 +446,11 @@ def build(market, refresh=True):
         fresh = [x for x in rotation_rows if x[3] == data_date]
         stale = len(rotation_rows) - len(fresh)
         groups = {}
-        for code, name, cat, _d, gain, amount in fresh:
-            groups.setdefault(cat, []).append((code, name, gain, amount))
+        for code, name, cat, _d, gain, amount, gain5, gain20 in fresh:
+            groups.setdefault(cat, []).append((code, name, gain, amount, gain5, gain20))
         prio = {c: i for i, c in enumerate(LARGE_CAP_PRIORITY[market])}
         for cat, items in groups.items():
-            gains = [g for _c, _n, g, _a in items]
+            gains = [g for _c, _n, g, _a, _g5, _g20 in items]
             top = max(items, key=lambda x: x[2])
             rotation.append({
                 "industry": cat, "industry_en": translate_industry(cat),
@@ -436,17 +461,18 @@ def build(market, refresh=True):
                 "limit_up": sum(1 for g in gains if g >= 9.5),
                 "top_code": top[0], "top_name": top[1],
                 "top_gain_pct": round(top[2], 2),
-                "members": [c for c, _n, _g, _a in sorted(items, key=lambda x: -x[2])],
+                "members": [c for c, _n, _g, _a, _g5, _g20 in sorted(items, key=lambda x: -x[2])],
                 # treemap 格子：大小依今日成交額（無市值資料，以成交額代替）；
                 # 排序大型權值股優先（靠左靠上），其餘依成交額
                 "member_rows": [{"code": c, "name": n,
                                  "gain_pct": round(g, 2),
-                                 "amount": round(a, 2),
+                                 "gain5_pct": g5, "gain20_pct": g20,
+                                 "amount": round(a),
                                  "priority": prio.get(c, 999)}
-                                for c, n, g, a in sorted(
+                                for c, n, g, a, g5, g20 in sorted(
                                     items, key=lambda x: (prio.get(x[0], 999), -x[3]))],
-                "amount": round(sum(a for _c, _n, _g, a in items), 2),
-                "priority_rank": min((prio.get(c, 999) for c, _n, _g, _a in items),
+                "amount": round(sum(a for _c, _n, _g, a, _g5, _g20 in items)),
+                "priority_rank": min((prio.get(c, 999) for c, _n, _g, _a, _g5, _g20 in items),
                                      default=999),
             })
         # 題材區排序：含前三名權值股的題材靠左上，其餘依題材總成交額；
@@ -466,14 +492,21 @@ def build(market, refresh=True):
               "（無市值資料以成交額代替，經平方根縮放避免單檔占滿），紅漲綠跌、"
               "顏色越深漲跌幅越大（台股美股一致）。大型權值股排在靠左、靠上"
               "（台股如台積電、聯發科、聯電；美股如 NVDA、TSM、TSLA），"
-              "格子大小仍依成交額。點股票格看個股詳情，"
+              "格子大小仍依成交額。可用「今日／5日／20日」切換看不同期間的漲跌"
+              "（格子大小不變、只換顏色與數字）。點股票格看個股詳情，"
               "點題材標題進入該題材股票頁。僅供看資金輪動方向，不是買進依據，"
               "題材強不代表隔日續強。")
+    # 載入速度：清單項目不再重複帶公司介紹（stocks 裡有一份，卡片/搜尋改查 stocks）
+    for _lst in (reversal_list, candidates, candidates_b, recent, recent_b,
+                 recent_rev, trend16):
+        for _x in _lst:
+            _x.pop("desc", None)
+            _x.pop("desc_en", None)
     payload = {
         "rotation": rotation, "rotation_note": rotation_note, "market": market,
         "title": "台股右下角反轉觀察清單" if market == "tw" else "美股右下角反轉觀察清單",
         "data_date": str(data_date),
-        "generated_at": datetime.now(ZoneInfo("Asia/Taipei")).strftime("%Y-%m-%d %H:%M"),
+        "generated_at": datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M"),
         "indices": indices, "market_note": market_note, "market_ok": market_ok,
         "reversal": reversal_list,
         "top_scores": [x for x in reversal_all if not x["qualifies"]][:10],
@@ -551,7 +584,7 @@ def write_index(out_dir, dates):
                 f'<p class="desc">{desc}</p>'
                 f'<p class="date">尚未產生，請先跑一次 '
                 f'python run_daily.py --market {market}</p></div>')
-    generated = datetime.now(ZoneInfo("Asia/Taipei")).strftime("%Y-%m-%d %H:%M")
+    generated = datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M")
     html = f"""<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
