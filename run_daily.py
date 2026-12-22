@@ -507,7 +507,7 @@ def build(market, refresh=True):
             _x.pop("desc_en", None)
     payload = {
         "rotation": rotation, "rotation_note": rotation_note, "market": market,
-        "title": "台股右下角反轉觀察清單" if market == "tw" else "美股右下角反轉觀察清單",
+        "title": "台股技術分析" if market == "tw" else "美股技術分析",
         "data_date": str(data_date),
         "generated_at": datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M"),
         "indices": indices, "market_note": market_note, "market_ok": market_ok,
@@ -568,8 +568,8 @@ def write_index(out_dir, dates):
     """產生 output/index.html 入口頁，連結台股／美股頁並標示各自資料日期。"""
     cards = []
     for market, label, desc in (
-            ("tw", "台股觀察清單", "趨勢股 16 檔＋A級候選＋B級觀察＋右下角反轉（來源分級）"),
-            ("us", "美股觀察清單", "趨勢股 16 檔＋A級候選＋B級觀察＋右下角反轉（來源分級）")):
+            ("tw", "台股技術分析", "趨勢股 16 檔＋A級候選＋B級觀察＋右下角反轉（來源分級）"),
+            ("us", "美股技術分析", "趨勢股 16 檔＋A級候選＋B級觀察＋右下角反轉（來源分級）")):
         date = dates.get(market) or _existing_data_date(
             os.path.join(out_dir, f"{market}.html"))
         if date:
@@ -588,7 +588,7 @@ def write_index(out_dir, dates):
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>台股／美股觀察清單</title>
+<title>台股／美股技術分析</title>
 <style>
 body{{font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
 margin:0;padding:24px 16px;background:#f6f7f9;color:#1a1d21}}
@@ -603,7 +603,7 @@ padding:18px;text-decoration:none;color:inherit}}
 .card{{background:#1d2126;border-color:#2c323a}}.card .date{{color:#e8ebee}}}}
 </style></head><body><main>
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-<h1 id="h1">台股／美股觀察清單</h1>
+<h1 id="h1">台股／美股技術分析</h1>
 <select id="lang" aria-label="Language" onchange="setLang(this.value)">
 <option value="zh-Hant">繁體中文</option><option value="en">English</option>
 <option value="vi">Tiếng Việt</option><option value="th">ไทย</option>
@@ -616,12 +616,12 @@ padding:18px;text-decoration:none;color:inherit}}
 <script>
 const GEN="{generated}";
 const L={{
-"zh-Hant":{{h1:"台股／美股觀察清單",sub:"入口頁產生時間 "+GEN+"（台北時間）｜各頁資料日期如下",tw:"台股觀察清單",usd:"美股觀察清單",twd:"趨勢股 16 檔＋A級候選＋B級觀察＋右下角反轉（來源分級）",usdd:"趨勢股 16 檔＋A級候選＋B級觀察＋右下角反轉（來源分級）",date:"資料日期 ",note:"紙上觀察用，不是買進推薦，也不預測漲跌。策略回測證據不足以投入真實資金，先累積紙上紀錄再評估。參考進場／止損／止盈為規則計算的參考價格，不是保證成交價。"}},
-en:{{h1:"Taiwan / US Watchlists",sub:"Index generated "+GEN+" (Taipei) | Data dates below",tw:"Taiwan Watchlist",usd:"US Watchlist",twd:"16 Trend Stocks + Grade A + Grade B + Reversal",usdd:"16 Trend Stocks + Grade A + Grade B + Reversal",date:"Data date ",note:"Paper observation only — not a buy recommendation, no price prediction. Evidence is insufficient for real money; accumulate paper records first. Reference entry/stop/target are rule-based reference prices, not guaranteed fills."}},
-vi:{{h1:"Danh sách theo dõi Đài Loan / Mỹ",sub:"Trang mục lục tạo lúc "+GEN+" (Đài Bắc) | Ngày dữ liệu bên dưới",tw:"Danh sách Đài Loan",usd:"Danh sách Mỹ",twd:"16 cổ phiếu xu hướng + Hạng A + Hạng B + Đảo chiều",usdd:"16 cổ phiếu xu hướng + Hạng A + Hạng B + Đảo chiều",date:"Ngày dữ liệu ",note:"Chỉ quan sát trên giấy — không phải khuyến nghị mua. Bằng chứng chưa đủ cho tiền thật; hãy tích lũy hồ sơ giấy trước."}},
-th:{{h1:"รายการเฝ้าดูไต้หวัน / สหรัฐ",sub:"สร้างหน้าแรก "+GEN+" (ไทเป) | วันที่ข้อมูลด้านล่าง",tw:"รายการไต้หวัน",usd:"รายการสหรัฐ",twd:"หุ้นแนวโน้ม 16 ตัว + เกรด A + เกรด B + กลับตัว",usdd:"หุ้นแนวโน้ม 16 ตัว + เกรด A + เกรด B + กลับตัว",date:"วันที่ข้อมูล ",note:"สังเกตบนกระดาษเท่านั้น ไม่ใช่คำแนะนำซื้อ หลักฐานไม่พอสำหรับเงินจริง สะสมบันทึกกระดาษก่อน"}},
-es:{{h1:"Listas de Taiwán / EE. UU.",sub:"Índice generado "+GEN+" ( Taipéi) | Fechas abajo",tw:"Lista de Taiwán",usd:"Lista de EE. UU.",twd:"16 en tendencia + Grado A + Grado B + Reversión",usdd:"16 en tendencia + Grado A + Grado B + Reversión",date:"Fecha de datos ",note:"Solo papel: no es recomendación de compra. Evidencia insuficiente para dinero real; acumula registros en papel primero."}},
-de:{{h1:"Taiwan / US Watchlists",sub:"Index erstellt "+GEN+" (Taipeh) | Datendaten unten",tw:"Taiwan Watchlist",usd:"US Watchlist",twd:"16 Trendaktien + Stufe A + Stufe B + Umkehr",usdd:"16 Trendaktien + Stufe A + Stufe B + Umkehr",date:"Datendatum ",note:"Nur Papierbeobachtung, keine Kaufempfehlung. Evidenz für echtes Geld unzureichend; erst Papierbilanz sammeln."}}
+"zh-Hant":{{h1:"台股／美股技術分析",sub:"入口頁產生時間 "+GEN+"（台北時間）｜各頁資料日期如下",tw:"台股技術分析",usd:"美股技術分析",twd:"趨勢股 16 檔＋A級候選＋B級觀察＋右下角反轉（來源分級）",usdd:"趨勢股 16 檔＋A級候選＋B級觀察＋右下角反轉（來源分級）",date:"資料日期 ",note:"紙上觀察用，不是買進推薦，也不預測漲跌。策略回測證據不足以投入真實資金，先累積紙上紀錄再評估。參考進場／止損／止盈為規則計算的參考價格，不是保證成交價。"}},
+en:{{h1:"Taiwan / US Technical Analysis",sub:"Index generated "+GEN+" (Taipei) | Data dates below",tw:"Taiwan Technical Analysis",usd:"US Technical Analysis",twd:"16 Trend Stocks + Grade A + Grade B + Reversal",usdd:"16 Trend Stocks + Grade A + Grade B + Reversal",date:"Data date ",note:"Paper observation only — not a buy recommendation, no price prediction. Evidence is insufficient for real money; accumulate paper records first. Reference entry/stop/target are rule-based reference prices, not guaranteed fills."}},
+vi:{{h1:"Phân tích kỹ thuật Đài Loan / Mỹ",sub:"Trang mục lục tạo lúc "+GEN+" (Đài Bắc) | Ngày dữ liệu bên dưới",tw:"Phân tích kỹ thuật Đài Loan",usd:"Phân tích kỹ thuật Mỹ",twd:"16 cổ phiếu xu hướng + Hạng A + Hạng B + Đảo chiều",usdd:"16 cổ phiếu xu hướng + Hạng A + Hạng B + Đảo chiều",date:"Ngày dữ liệu ",note:"Chỉ quan sát trên giấy — không phải khuyến nghị mua. Bằng chứng chưa đủ cho tiền thật; hãy tích lũy hồ sơ giấy trước."}},
+th:{{h1:"วิเคราะห์เทคนิคไต้หวัน / สหรัฐ",sub:"สร้างหน้าแรก "+GEN+" (ไทเป) | วันที่ข้อมูลด้านล่าง",tw:"วิเคราะห์เทคนิคไต้หวัน",usd:"วิเคราะห์เทคนิคสหรัฐ",twd:"หุ้นแนวโน้ม 16 ตัว + เกรด A + เกรด B + กลับตัว",usdd:"หุ้นแนวโน้ม 16 ตัว + เกรด A + เกรด B + กลับตัว",date:"วันที่ข้อมูล ",note:"สังเกตบนกระดาษเท่านั้น ไม่ใช่คำแนะนำซื้อ หลักฐานไม่พอสำหรับเงินจริง สะสมบันทึกกระดาษก่อน"}},
+es:{{h1:"Análisis técnico de Taiwán / EE. UU.",sub:"Índice generado "+GEN+" ( Taipéi) | Fechas abajo",tw:"Análisis técnico de Taiwán",usd:"Análisis técnico de EE. UU.",twd:"16 en tendencia + Grado A + Grado B + Reversión",usdd:"16 en tendencia + Grado A + Grado B + Reversión",date:"Fecha de datos ",note:"Solo papel: no es recomendación de compra. Evidencia insuficiente para dinero real; acumula registros en papel primero."}},
+de:{{h1:"Taiwan / US Technische Analyse",sub:"Index erstellt "+GEN+" (Taipeh) | Datendaten unten",tw:"Taiwan Technische Analyse",usd:"US Technische Analyse",twd:"16 Trendaktien + Stufe A + Stufe B + Umkehr",usdd:"16 Trendaktien + Stufe A + Stufe B + Umkehr",date:"Datendatum ",note:"Nur Papierbeobachtung, keine Kaufempfehlung. Evidenz für echtes Geld unzureichend; erst Papierbilanz sammeln."}}
 }};
 function setLang(l){{if(!L[l])l="zh-Hant";localStorage.setItem("wl-lang",l);
 document.documentElement.lang=l;document.getElementById("lang").value=l;
