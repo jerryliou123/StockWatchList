@@ -106,7 +106,8 @@ def build(market, refresh=True):
         market_note = ("S&P 500 站上 50 日與 200 日均線。" if market_ok else
                        "大盤偏弱（S&P 500 未同時站上 50/200 日均線），符合條件者先擱置。")
 
-    stocks, reversal_all, candidates, unpassed, recent, trend16 = {}, [], [], [], [], []
+    stocks, reversal_all, candidates, candidates_b, unpassed, recent, trend16 = {}, [], [], [], [], [], []
+    rotation_rows = []  # (code, name, industry, last_date, gain_pct) 題材輪動統計用
     failures = []
     data_date = None
     # 平行抓取（6 路）縮短每日運行；失敗退回快取，仍失敗記錄不編造
@@ -134,6 +135,9 @@ def build(market, refresh=True):
         data_date = max(data_date or rows[-1]["date"], rows[-1]["date"])
         industry, desc = u["industry_tag_zh"], u["company_desc_zh"]
         stocks[code] = stock_payload(code, u["name"], industry, desc, rows)
+        if market == "tw" and not math.isnan(rows[-1]["gain"]):
+            rotation_rows.append((code, u["name"], industry.split("｜")[0],
+                                  rows[-1]["date"], rows[-1]["gain"] * 100))
         i = len(rows) - 1
         r = rows[i]
         score, comp = reversal_score(rows, i, market.upper())
@@ -143,7 +147,7 @@ def build(market, refresh=True):
                   "符合條件，但大盤偏弱先擱置" if qualifies else "未列入")
         ref = reference_prices(r)
         reversal_all.append({
-            "code": code, "name": u["name"], "industry": industry,
+            "code": code, "name": u["name"], "industry": industry, "desc": desc,
             "score": score, "score_detail": comp, "signal_type": sig_type,
             "close": round(r["close"], 4), "status": status,
             "qualifies": qualifies, "held_back": qualifies and not market_ok,
@@ -177,7 +181,9 @@ def build(market, refresh=True):
                 status_zh = f"已結算：{st['result']} {st['net_return_pct']:+.2f}%"
             entry_price = st["entry_price"] or ref_close
             row = {
-                "code": code, "name": u["name"], "industry": industry,
+                "code": code, "name": u["name"], "industry": industry, "desc": desc,
+                "grade": s.get("grade", ""), "source_zh": s.get("source_zh", ""),
+                "hist_win": s.get("hist_win", ""),
                 "strategy": s["strategy"] + ("W" if s["strategy"] == "US-E06" and passed else ""),
                 "signal_date": str(sig_date), "close": round(ref_close, 4),
                 "abandon": round(ref_close * 1.05, 4),
@@ -190,12 +196,16 @@ def build(market, refresh=True):
                 "net_return_pct": st["net_return_pct"],
             }
             if sig_date == rows[-1]["date"]:
-                (candidates if passed else unpassed).append(row)
-            elif sig_date >= rows[-1]["date"] - timedelta(days=30) and passed:
+                if s.get("grade") == "B":
+                    candidates_b.append(row)
+                else:
+                    (candidates if passed else unpassed).append(row)
+            elif (sig_date >= rows[-1]["date"] - timedelta(days=30) and passed
+                    and s.get("grade") != "B"):
                 recent.append(row)
         if market == "us" and code in FORCED16:
             trend16.append({
-                "code": code, "name": u["name"], "industry": industry,
+                "code": code, "name": u["name"], "industry": industry, "desc": desc,
                 "close": round(r["close"], 4), "gain_pct": round(r["gain"] * 100, 2),
                 "trend_score": trend_score(r), "rsi14": round(r["rsi14"], 1),
                 "dual": False,
@@ -225,20 +235,54 @@ def build(market, refresh=True):
         avg = sum(x["net_return_pct"] for x in settled) / len(settled)
         paper_note = (f"近30日已結算 {len(settled)} 筆，勝率 {len(wins)/len(settled)*100:.1f}%，"
                       f"平均 {avg:+.2f}%/筆（紙上紀錄，樣本小）。")
+    # 今日題材輪動（台股）：依產業主分類統計當日漲跌，平均漲幅排序
+    rotation, rotation_note = [], ""
+    if market == "tw" and rotation_rows:
+        fresh = [x for x in rotation_rows if x[3] == data_date]
+        stale = len(rotation_rows) - len(fresh)
+        groups = {}
+        for code, name, cat, _d, gain in fresh:
+            groups.setdefault(cat, []).append((code, name, gain))
+        for cat, items in groups.items():
+            gains = [g for _c, _n, g in items]
+            top = max(items, key=lambda x: x[2])
+            rotation.append({
+                "industry": cat, "n": len(items),
+                "avg_pct": round(sum(gains) / len(gains), 2),
+                "up": sum(1 for g in gains if g > 0),
+                "down": sum(1 for g in gains if g < 0),
+                "limit_up": sum(1 for g in gains if g >= 9.5),
+                "top_code": top[0], "top_name": top[1],
+                "top_gain_pct": round(top[2], 2),
+            })
+        rotation.sort(key=lambda x: -x["avg_pct"])
+        rotation_note = (
+            f"統計範圍：觀察池 {len(fresh)} 檔（資料日期 {data_date}），依產業主分類平均漲跌排序；"
+            "漲停以漲幅≥9.5%計。1 檔的類別只代表個股、不是題材。"
+            + (f"另有 {stale} 檔資料日期較舊、未計入。" if stale else "")
+            + "點類別列可篩選下方清單。僅供看資金輪動方向，不是買進依據，"
+              "題材強不代表隔日續強。")
     payload = {
+        "rotation": rotation, "rotation_note": rotation_note,
         "title": "台股右下角反轉觀察清單" if market == "tw" else "美股右下角反轉觀察清單",
         "data_date": str(data_date),
         "generated_at": datetime.now(ZoneInfo("Asia/Taipei")).strftime("%Y-%m-%d %H:%M"),
         "indices": indices, "market_note": market_note,
         "reversal": reversal_list, "top_scores": reversal_all[:10],
-        "candidates": candidates, "candidates_unpassed": unpassed,
+        "candidates": candidates, "candidates_b": candidates_b,
+        "candidates_unpassed": unpassed, "graded": market == "tw",
         "recent": recent[:30], "trend16": sorted(
             trend16, key=lambda x: FORCED16.index(x["code"])),
         "stocks": stocks,
         "candidate_note": (
-            "TW-GAP15：跳空上漲>5%收黑，隔日開盤進場（再跳空>5%放棄），+15%止盈、ATR止損、最長20日；指標分數僅參考、不設門檻。" + paper_note
+"A級 TW-GAP15：跳空上漲>5%收黑（歷史勝率62.8%、樣本外64.6%），隔日開盤進場（再跳空>5%放棄），+15%止盈、ATR止損、最長20日；指標分數僅參考、不設門檻。" + paper_note
             if market == "tw" else
             "US-E06W：60日漲>20%且RSI2<20且指標分數≥40，+10%/-10%、最長60日；US-A17為對照組。" + paper_note),
+        "grade_b_note": (
+            "B級觀察（不與A級混算）：跳空4-5%收黑增量歷史勝率54.5%；"
+            "低檔放量長紅7%歷史勝率50.6%。同出場（隔日開盤、跳空>5%放棄、"
+            "+15%止盈、ATR止損、最長20日），品質低於A級，紙上觀察累積紀錄。"
+            if market == "tw" else ""),
         "method_note": (
             "右下角反轉：築底結構、量能、均線、外資（台股）、KD/RSI、相對強度評分，門檻70，"
             "防追高過濾（單日漲幅、距月線、量能）在評分後；參考進場為近30日頸線，止損依ATR/築底低點，目標1R/1.5R/2R。"
@@ -265,7 +309,7 @@ def write_index(out_dir, dates):
     """產生 output/index.html 入口頁，連結台股／美股頁並標示各自資料日期。"""
     cards = []
     for market, label, desc in (
-            ("tw", "台股觀察清單", "右下角反轉＋候選策略 TW-GAP15"),
+            ("tw", "台股觀察清單", "A級候選＋B級觀察＋右下角反轉（來源分級）"),
             ("us", "美股觀察清單", "右下角反轉＋候選策略 US-E06W＋趨勢股 16 檔")):
         date = dates.get(market) or _existing_data_date(
             os.path.join(out_dir, f"{market}.html"))
@@ -328,7 +372,7 @@ def main():
         with open(path, "w", encoding="utf-8") as f:
             f.write(html)
         print(f"資料日期 {payload['data_date']}｜右下角 {len(payload['reversal'])} 檔｜"
-              f"候選新訊號 {len(payload['candidates'])} 檔｜"
+              f"A級 {len(payload['candidates'])} 檔｜B級 {len(payload.get('candidates_b', []))} 檔｜"
               f"雙訊號 {sum(1 for x in payload['reversal'] if x['dual'])} 檔")
         if failures:
             print(f"失敗 {len(failures)} 檔：{failures}", file=sys.stderr)
