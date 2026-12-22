@@ -32,8 +32,15 @@ from watchlist.strategies import (candidate_indicators, exclusion_reasons,
                                   scan_reversal_paper, settle, trend_score)
 
 PKG = os.path.dirname(os.path.abspath(__file__))
-FORCED16 = ["NVDA", "SPCX", "ANT", "MU", "TSM", "GOOGL", "MSFT", "AAPL",
-            "AMZN", "META", "AVGO", "AMD", "TSLA", "BRK.B", "JPM", "LLY"]
+# 趨勢股 16 檔（台美一致，放在題材輪動與 A級之間）：大型權值股趨勢強弱參考，
+# 趨勢分與右下角評分不同（見 strategies.trend_score），不是進場訊號。
+# 美股為最早指定的 16 檔；台股為權值股（半導體/AI/金融/電信/航運代表）。
+TREND16 = {
+    "tw": ["2330", "2454", "2317", "2308", "2303", "3711", "2382", "3231",
+           "2345", "3008", "2891", "2881", "2412", "2603", "2376", "6669"],
+    "us": ["NVDA", "SPCX", "ANT", "MU", "TSM", "GOOGL", "MSFT", "AAPL",
+           "AMZN", "META", "AVGO", "AMD", "TSLA", "BRK.B", "JPM", "LLY"],
+}
 CHART_DAYS = 260
 
 
@@ -283,7 +290,7 @@ def build(market, refresh=True):
             elif s["status"] == "open":
                 unreal = (latest_close / s["entry_price"] - 1) * 100
                 status_zh = (f"持有中第{s['hold_days']}日，紙上進場 {s['entry_price']}，"
-                             f"最新收盤 {latest_close:.2f}（{unreal:+.1f}%），不是新進場點")
+                             f"最新收盤 {latest_close:.2f}（{unreal:+.1f}%）")
             elif s["status"] == "closed":
                 status_zh = f"已結算：{s['result']} {s['net_return_pct']:+.2f}%"
             else:
@@ -333,10 +340,17 @@ def build(market, refresh=True):
             elif st["status"] == "open":
                 unreal = (latest_close / st["entry_price"] - 1) * 100
                 status_zh = (f"持有中第{st['hold_days']}日，紙上進場 {st['entry_price']}，"
-                             f"最新收盤 {latest_close:.2f}（{unreal:+.1f}%），不是新進場點")
+                             f"最新收盤 {latest_close:.2f}（{unreal:+.1f}%）")
             else:
                 status_zh = f"已結算：{st['result']} {st['net_return_pct']:+.2f}%"
-            entry_price = st["entry_price"] or ref_close
+            # 止盈/止損是進場後才看的出場價，與進場前的放棄門檻分開：
+            # 待進場以訊號日收盤預估，進場後依實際進場價；已放棄未進場不列（None）。
+            if st["status"] == "abandoned_gap_up":
+                tp_price = sl_price = None
+            else:
+                base_price = st["entry_price"] or ref_close
+                tp_price = round(base_price * (1 + s["tp_pct"]), 4)
+                sl_price = round(base_price * (1 - s["sl_dist"]), 4)
             row = {
                 "code": code, "name": u["name"], "industry": industry, "desc": desc,
             "industry_en": industry_en, "desc_en": desc_en,
@@ -345,8 +359,8 @@ def build(market, refresh=True):
                 "strategy": s["strategy"] + ("W" if s["strategy"] == "US-E06" and passed else ""),
                 "signal_date": str(sig_date), "close": round(ref_close, 4),
                 "abandon": round(ref_close * 1.05, 4),
-                "tp": round(entry_price * (1 + s["tp_pct"]), 4),
-                "sl": round(entry_price * (1 - s["sl_dist"]), 4),
+                "tp": tp_price, "sl": sl_price,
+                "entry_date": st["entry_date"], "entry_price": st["entry_price"],
                 "indicator_score": iscore, "indicator_score_detail": idetail,
                 "tags": "、".join(ind["tags_zh"]), "reason": s["reason"],
                 "status_zh": status_zh, "status": st["status"],
@@ -361,7 +375,7 @@ def build(market, refresh=True):
             elif sig_date >= rows[-1]["date"] - timedelta(days=30):
                 # 近30日紙上紀錄 A/B 分開列，不混算；最新訊號已在上方清單，不重複
                 (recent_b if grade == "B" else recent).append(row)
-        if market == "us" and code in FORCED16:
+        if code in TREND16[market]:
             trend16.append({
                 "code": code, "name": u["name"], "industry": industry, "desc": desc,
             "industry_en": industry_en, "desc_en": desc_en,
@@ -472,12 +486,20 @@ def build(market, refresh=True):
         "recent": recent[:30], "recent_b": recent_b[:30],
         "recent_rev": recent_rev[:30],
         "reversal_paper_note": reversal_paper_note, "trend16": sorted(
-            trend16, key=lambda x: FORCED16.index(x["code"])),
+            trend16, key=lambda x: TREND16[market].index(x["code"])),
+        "trend_note": (
+            "台股權值股 16 檔（台積電、聯發科、鴻海、台達電、聯電、日月光投控、廣達、緯創、智邦、大立光、中信金、富邦金、中華電、長榮、技嘉、緯穎）。"
+            "趨勢分看均線排列／斜率、價格相對均線、RSI/MACD、量能、相對大盤強弱（滿分100），"
+            "與右下角評分（低檔反轉結構）不同，只是大型股趨勢強弱參考，不是進場訊號。"
+            if market == "tw" else
+            "美股大型股 16 檔（NVDA、SpaceX、Anthropic、美光、台積電ADR、Google、Microsoft 等）。"
+            "趨勢分看均線排列／斜率、價格相對均線、RSI/MACD、量能、相對大盤強弱（滿分100），"
+            "與右下角評分（低檔反轉結構）不同，只是大型股趨勢強弱參考，不是進場訊號。"),
         "stocks": stocks,
         "candidate_note": (
-"A級 TW-GAP15：跳空上漲>5%收黑（歷史勝率62.8%、樣本外64.6%），隔日開盤進場（再跳空>5%放棄），+15%止盈、ATR止損、最長20日；指標分數僅參考、不設門檻。" + paper_note
+"A級 TW-GAP15：跳空上漲>5%收黑（歷史勝率62.8%、樣本外64.6%），隔日開盤進場，+15%止盈、ATR止損、最長20日；指標分數僅參考、不設門檻。" + paper_note
             if market == "tw" else
-            "A級 US-E06W：60日漲>20%且RSI2<20且指標分數≥40（歷史勝率67.6%、樣本外65.3%），隔日開盤進場（跳空>5%放棄），+10%止盈/-10%止損、最長60日。" + paper_note),
+            "A級 US-E06W：60日漲>20%且RSI2<20且指標分數≥40（歷史勝率67.6%、樣本外65.3%），隔日開盤進場，+10%止盈/-10%止損、最長60日。" + paper_note),
         "grade_b_note": (
             "B級觀察（不與A級混算）：跳空4-5%收黑增量歷史勝率54.5%；"
             "低檔放量長紅7%歷史勝率50.6%。同出場（隔日開盤、跳空>5%放棄、"
@@ -514,8 +536,8 @@ def write_index(out_dir, dates):
     """產生 output/index.html 入口頁，連結台股／美股頁並標示各自資料日期。"""
     cards = []
     for market, label, desc in (
-            ("tw", "台股觀察清單", "A級候選＋B級觀察＋右下角反轉（來源分級）"),
-            ("us", "美股觀察清單", "A級候選＋B級觀察＋右下角反轉＋趨勢股 16 檔（來源分級）")):
+            ("tw", "台股觀察清單", "趨勢股 16 檔＋A級候選＋B級觀察＋右下角反轉（來源分級）"),
+            ("us", "美股觀察清單", "趨勢股 16 檔＋A級候選＋B級觀察＋右下角反轉（來源分級）")):
         date = dates.get(market) or _existing_data_date(
             os.path.join(out_dir, f"{market}.html"))
         if date:
@@ -562,12 +584,12 @@ padding:18px;text-decoration:none;color:inherit}}
 <script>
 const GEN="{generated}";
 const L={{
-"zh-Hant":{{h1:"台股／美股觀察清單",sub:"入口頁產生時間 "+GEN+"（台北時間）｜各頁資料日期如下",tw:"台股觀察清單",usd:"美股觀察清單",twd:"A級候選＋B級觀察＋右下角反轉（來源分級）",usdd:"A級候選＋B級觀察＋右下角反轉＋趨勢股 16 檔（來源分級）",date:"資料日期 ",note:"紙上觀察用，不是買進推薦，也不預測漲跌。策略回測證據不足以投入真實資金，先累積紙上紀錄再評估。參考進場／止損／止盈為規則計算的參考價格，不是保證成交價。"}},
-en:{{h1:"Taiwan / US Watchlists",sub:"Index generated "+GEN+" (Taipei) | Data dates below",tw:"Taiwan Watchlist",usd:"US Watchlist",twd:"Grade A + Grade B + Reversal (source-graded)",usdd:"Grade A + Grade B + Reversal + 16 Trend Stocks",date:"Data date ",note:"Paper observation only — not a buy recommendation, no price prediction. Evidence is insufficient for real money; accumulate paper records first. Reference entry/stop/target are rule-based reference prices, not guaranteed fills."}},
-vi:{{h1:"Danh sách theo dõi Đài Loan / Mỹ",sub:"Trang mục lục tạo lúc "+GEN+" (Đài Bắc) | Ngày dữ liệu bên dưới",tw:"Danh sách Đài Loan",usd:"Danh sách Mỹ",twd:"Hạng A + Hạng B + Đảo chiều (phân hạng nguồn)",usdd:"Hạng A + Hạng B + Đảo chiều + 16 cổ phiếu xu hướng",date:"Ngày dữ liệu ",note:"Chỉ quan sát trên giấy — không phải khuyến nghị mua. Bằng chứng chưa đủ cho tiền thật; hãy tích lũy hồ sơ giấy trước."}},
-th:{{h1:"รายการเฝ้าดูไต้หวัน / สหรัฐ",sub:"สร้างหน้าแรก "+GEN+" (ไทเป) | วันที่ข้อมูลด้านล่าง",tw:"รายการไต้หวัน",usd:"รายการสหรัฐ",twd:"เกรด A + เกรด B + กลับตัว (แยกตามแหล่ง)",usdd:"เกรด A + เกรด B + กลับตัว + หุ้นแนวโน้ม 16 ตัว",date:"วันที่ข้อมูล ",note:"สังเกตบนกระดาษเท่านั้น ไม่ใช่คำแนะนำซื้อ หลักฐานไม่พอสำหรับเงินจริง สะสมบันทึกกระดาษก่อน"}},
-es:{{h1:"Listas de Taiwán / EE. UU.",sub:"Índice generado "+GEN+" ( Taipéi) | Fechas abajo",tw:"Lista de Taiwán",usd:"Lista de EE. UU.",twd:"Grado A + Grado B + Reversión",usdd:"Grado A + Grado B + Reversión + 16 en tendencia",date:"Fecha de datos ",note:"Solo papel: no es recomendación de compra. Evidencia insuficiente para dinero real; acumula registros en papel primero."}},
-de:{{h1:"Taiwan / US Watchlists",sub:"Index erstellt "+GEN+" (Taipeh) | Datendaten unten",tw:"Taiwan Watchlist",usd:"US Watchlist",twd:"Stufe A + Stufe B + Umkehr",usdd:"Stufe A + Stufe B + Umkehr + 16 Trendaktien",date:"Datendatum ",note:"Nur Papierbeobachtung, keine Kaufempfehlung. Evidenz für echtes Geld unzureichend; erst Papierbilanz sammeln."}}
+"zh-Hant":{{h1:"台股／美股觀察清單",sub:"入口頁產生時間 "+GEN+"（台北時間）｜各頁資料日期如下",tw:"台股觀察清單",usd:"美股觀察清單",twd:"趨勢股 16 檔＋A級候選＋B級觀察＋右下角反轉（來源分級）",usdd:"趨勢股 16 檔＋A級候選＋B級觀察＋右下角反轉（來源分級）",date:"資料日期 ",note:"紙上觀察用，不是買進推薦，也不預測漲跌。策略回測證據不足以投入真實資金，先累積紙上紀錄再評估。參考進場／止損／止盈為規則計算的參考價格，不是保證成交價。"}},
+en:{{h1:"Taiwan / US Watchlists",sub:"Index generated "+GEN+" (Taipei) | Data dates below",tw:"Taiwan Watchlist",usd:"US Watchlist",twd:"16 Trend Stocks + Grade A + Grade B + Reversal",usdd:"16 Trend Stocks + Grade A + Grade B + Reversal",date:"Data date ",note:"Paper observation only — not a buy recommendation, no price prediction. Evidence is insufficient for real money; accumulate paper records first. Reference entry/stop/target are rule-based reference prices, not guaranteed fills."}},
+vi:{{h1:"Danh sách theo dõi Đài Loan / Mỹ",sub:"Trang mục lục tạo lúc "+GEN+" (Đài Bắc) | Ngày dữ liệu bên dưới",tw:"Danh sách Đài Loan",usd:"Danh sách Mỹ",twd:"16 cổ phiếu xu hướng + Hạng A + Hạng B + Đảo chiều",usdd:"16 cổ phiếu xu hướng + Hạng A + Hạng B + Đảo chiều",date:"Ngày dữ liệu ",note:"Chỉ quan sát trên giấy — không phải khuyến nghị mua. Bằng chứng chưa đủ cho tiền thật; hãy tích lũy hồ sơ giấy trước."}},
+th:{{h1:"รายการเฝ้าดูไต้หวัน / สหรัฐ",sub:"สร้างหน้าแรก "+GEN+" (ไทเป) | วันที่ข้อมูลด้านล่าง",tw:"รายการไต้หวัน",usd:"รายการสหรัฐ",twd:"หุ้นแนวโน้ม 16 ตัว + เกรด A + เกรด B + กลับตัว",usdd:"หุ้นแนวโน้ม 16 ตัว + เกรด A + เกรด B + กลับตัว",date:"วันที่ข้อมูล ",note:"สังเกตบนกระดาษเท่านั้น ไม่ใช่คำแนะนำซื้อ หลักฐานไม่พอสำหรับเงินจริง สะสมบันทึกกระดาษก่อน"}},
+es:{{h1:"Listas de Taiwán / EE. UU.",sub:"Índice generado "+GEN+" ( Taipéi) | Fechas abajo",tw:"Lista de Taiwán",usd:"Lista de EE. UU.",twd:"16 en tendencia + Grado A + Grado B + Reversión",usdd:"16 en tendencia + Grado A + Grado B + Reversión",date:"Fecha de datos ",note:"Solo papel: no es recomendación de compra. Evidencia insuficiente para dinero real; acumula registros en papel primero."}},
+de:{{h1:"Taiwan / US Watchlists",sub:"Index erstellt "+GEN+" (Taipeh) | Datendaten unten",tw:"Taiwan Watchlist",usd:"US Watchlist",twd:"16 Trendaktien + Stufe A + Stufe B + Umkehr",usdd:"16 Trendaktien + Stufe A + Stufe B + Umkehr",date:"Datendatum ",note:"Nur Papierbeobachtung, keine Kaufempfehlung. Evidenz für echtes Geld unzureichend; erst Papierbilanz sammeln."}}
 }};
 function setLang(l){{if(!L[l])l="zh-Hant";localStorage.setItem("wl-lang",l);
 document.documentElement.lang=l;document.getElementById("lang").value=l;
