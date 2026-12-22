@@ -383,6 +383,6 @@ NOTES_COMMON = {
  "th":"พูลจัดกลุ่มตามธีม แดงขึ้น เขียวลง ขนาดช่องตามมูลค่าซื้อขายวันนี้ แตะหุ้นดูรายละเอียด แตะธีมดูทั้งหมด ดูทิศทางการหมุนเท่านั้น ไม่ใช่เหตุผลซื้อ",
  "es":"Lista por temas; rojo sube / verde baja, tamaño según importe de hoy. Toca una acción para detalle, un tema para ver miembros. Solo dirección de rotación, no base de compra.",
  "de":"Watchlist nach Themen; rot hoch / grün runter, Größe nach heutigem Umsatz. Aktie für Details, Thema für alle Mitglieder antippen. Nur Rotationsrichtung, keine Kaufgrundlage."},
- "title_tw": {"en":"Taiwan Reversal Watchlist","vi":"Danh sách đảo chiều Đài Loan","th":"รายการกลับตัวไต้หวัน","es":"Lista de reversión de Taiwán","de":"Taiwan Umkehr-Watchlist"},
- "title_us": {"en":"US Reversal Watchlist","vi":"Danh sách đảo chiều Mỹ","th":"รายการกลับตัวสหรัฐ","es":"Lista de reversión de EE. UU.","de":"US Umkehr-Watchlist"},
+ "title_tw": {"en":"Taiwan Technical Analysis","vi":"Phân tích kỹ thuật Đài Loan","th":"วิเคราะห์เทคนิคไต้หวัน","es":"Análisis técnico de Taiwán","de":"Taiwan Technische Analyse"},
+ "title_us": {"en":"US Technical Analysis","vi":"Phân tích kỹ thuật Mỹ","th":"วิเคราะห์เทคนิคสหรัฐ","es":"Análisis técnico de EE. UU.","de":"US Technische Analyse"},
 }
