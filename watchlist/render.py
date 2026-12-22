@@ -5,7 +5,7 @@
 今日題材輪動為 treemap 熱力圖（相近產業合併成大題材分區、每檔一格、大小依今日成交額、紅漲綠跌、大型權值股靠左靠上）；清單卡片帶迷你走勢線（近30日 sparkline）。
 響應式：手機單欄、電腦多欄卡片牆；清單卡片精簡只留關鍵數字，點進詳情才看
 公司介紹與完整指標；深淺色跟隨系統。介面六語切換（繁中預設、英/越/泰/西/德），
-公司介紹繁中＋英文（其他語言顯示英文版）。精簡卡片整卡可點；
+公司介紹繁中＋英文（其他語言顯示英文版）。錨點導航快速跳區、近30日紙上紀錄預設摺疊（點開才渲染）、熱力圖可切今日/5日/20日漲跌、台股卡片帶外資買賣超小標。精簡卡片整卡可點；
 詳情 K 線可縮放/平移，輔助畫線開關顏色與線對應；返回還原位置。
 """
 import json
@@ -49,6 +49,25 @@ button.off{opacity:.35}.sw{display:inline-block;width:12px;height:4px;vertical-a
 canvas{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;touch-action:none}
 .hl{outline:3px solid #ffb300}
 .statsline{font-size:1.15em;margin:10px 0 2px}
+.anchornav{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;scrollbar-width:none}
+.anchornav::-webkit-scrollbar{display:none}
+.anchornav button{flex:0 0 auto;border-radius:999px;padding:6px 14px;font-weight:600}
+.anchornav button:active{background:var(--accent);color:#fff}
+h2[id],section[id]{scroll-margin-top:118px}
+.heatperiod{display:flex;gap:6px;align-items:center;margin:8px 0 2px;flex-wrap:wrap}
+.heatperiod button{border-radius:999px;padding:5px 14px}
+.heatperiod button.on{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+details.paperfold{padding:0;overflow:hidden}
+details.paperfold>summary{cursor:pointer;padding:10px 12px;font-weight:700;font-size:15px;list-style:none}
+details.paperfold>summary::-webkit-details-marker{display:none}
+details.paperfold>summary::after{content:'▸';float:right;color:var(--muted)}
+details.paperfold[open]>summary::after{content:'▾'}
+details.paperfold .paperbody{padding:0 12px 12px}
+.card{content-visibility:auto;contain-intrinsic-size:auto 150px}
+.ftag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;margin:2px 2px 0 0;font-weight:700}
+.ftag.buy{background:rgba(211,47,47,.14);color:#d32f2f}
+.ftag.sell{background:rgba(30,142,62,.14);color:#1e8e3e}
+.ftag.flat{background:var(--tag);color:var(--tagink)}
 .treemap{position:relative;width:100%;background:#101216;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:8px 0}
 .tm-theme{position:absolute;overflow:hidden}
 .tm-head{height:20px;line-height:20px;padding:0 6px;font-size:11px;font-weight:700;color:#fff;background:rgba(0,0,0,.62);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
@@ -87,8 +106,8 @@ function trDyn(s){ // 狀態/原因等動態字串逐段翻譯
   for(const [zh,tr] of window.I18N.phrases){const v=tr[LANG]||tr.en;if(v)out=out.split(zh).join(v)}
   return out;
 }
-function indOf(s){return LANG==='zh-Hant'?s.industry:(s.industry_en||s.industry)}
-function descOf(s){return LANG==='zh-Hant'?s.desc:(s.desc_en||s.desc)}
+function indOf(s){const st=D.stocks[s.code]||{};return LANG==='zh-Hant'?(s.industry||st.industry):(s.industry_en||st.industry_en||s.industry||st.industry)}
+function descOf(s){const st=D.stocks[s.code]||{};return LANG==='zh-Hant'?(s.desc||st.desc):(s.desc_en||st.desc_en||s.desc||st.desc)}
 function fmt(x,d=2){return x==null||isNaN(x)?'—':Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})}
 function pct(x){return x==null||isNaN(x)?'—':(x>=0?'+':'')+x.toFixed(2)+'%'}
 function cls(x){return x>=0?'up':'down'}
@@ -108,6 +127,16 @@ function sparkSVG(pts,w,h){
     +`<span class="sparklab">${t('last30')} <span class="${cls(chg)}">${pct(chg)}</span></span>`;
 }
 function cardSpark(code){const s=D.stocks[code];return s&&s.spark?`<div class="spark">${sparkSVG(s.spark,96,28)}</div>`:''}
+// 台股外資買賣超小標（FinMind，張）；美股無此資料不顯示
+function foreignTag(code){
+  const f=(D.stocks[code]||{}).foreign;if(!f||f.net_lots==null)return '';
+  const lots=Math.abs(f.net_lots).toLocaleString('en-US');
+  const kind=f.net_lots>0?'buy':f.net_lots<0?'sell':'flat';
+  const label=f.net_lots>0?t('foreign_buy'):f.net_lots<0?t('foreign_sell'):t('foreign_flat');
+  const streak=f.streak>=2?'｜'+t('foreign_streak').replace('{n}',f.streak):'';
+  const net5=f.net5_lots!=null?'｜'+t('foreign_5d')+' '+(f.net5_lots>=0?'+':'')+f.net5_lots.toLocaleString('en-US')+' '+t('foreign_lots'):'';
+  return `<span class="ftag ${kind}" title="${t('foreign_asof')} ${f.date}">${label} ${lots} ${t('foreign_lots')}${streak}${net5}</span>`;
+}
 function cardHTML(s,kind){
   // 清單卡片精簡：只留關鍵數字與標籤；公司介紹與完整指標點進詳情再看
   const dual=s.dual?`<span class="badge">${t('dual_badge')}</span>`:'';
@@ -147,17 +176,32 @@ function cardHTML(s,kind){
     grade=`<span class="tag">${trDyn(s.source_zh)}｜${trDyn(s.hist_win)}</span>`;
   }
   return `<div class="card${s.dual?' dual':''}" id="card-${s.code}" onclick="openStock('${s.code}')">
-    <div class="cardhead"><div><b>${s.code} ${s.name}</b>${dual}<br><span class="tag">${indOf(s)}</span>${grade}</div>${cardSpark(s.code)}</div>${body}</div>`;
+    <div class="cardhead"><div><b>${s.code} ${s.name}</b>${dual}<br><span class="tag">${indOf(s)}</span>${grade}${foreignTag(s.code)}</div>${cardSpark(s.code)}</div>${body}</div>`;
 }
 function cardWall(items,kind,empty){
   return items.length?'<div class="cards">'+items.map(s=>cardHTML(s,kind)).join('')+'</div>'
     :'<p class="muted">'+empty+'</p>';
 }
+// 近30日紙上紀錄預設摺疊：點開才渲染卡片（首屏更快、版面更短）；展開狀態記住，搜尋時自動展開
+const paperOpen={},paperData={};
+function paperFold(key,title,noteHTML,items,kind,empty){
+  paperData[key]={items,kind,empty};
+  const q=(document.getElementById('q').value||'').trim();
+  const open=paperOpen[key]||!!q;
+  return `<details class="paperfold" data-paper="${key}"${open?' open':''} ontoggle="paperToggle(this)">`
+    +`<summary>${title}（${items.length} ${t('paper_records_unit')}）<span class="muted"> ${t('paper_expand')}</span></summary>`
+    +`<div class="paperbody">${noteHTML}<div class="papercontent">${open?cardWall(items,kind,empty):''}</div></div></details>`;
+}
+function paperToggle(el){
+  const key=el.dataset.paper;paperOpen[key]=el.open;
+  if(el.open){const d=paperData[key],box=el.querySelector('.papercontent');
+    if(d&&box&&!box.innerHTML)box.innerHTML=cardWall(d.items,d.kind,d.empty)}
+}
 function renderList(){
   const q=(document.getElementById('q').value||'').toLowerCase();
   const ind=document.getElementById('ind').value;
   const themeOf={};(D.rotation||[]).forEach(r=>(r.members||[]).forEach(c=>themeOf[c]=r.industry));
-  const match=s=>(!q||(s.code+' '+s.name+' '+s.industry+' '+(s.industry_en||'')+' '+(s.desc||'')+' '+(s.desc_en||'')).toLowerCase().includes(q))&&(!ind||themeOf[s.code]===ind||(D.stocks[s.code]||{}).theme===ind||s.industry.includes(ind));
+  const match=s=>{const st=D.stocks[s.code]||{};return (!q||(s.code+' '+s.name+' '+s.industry+' '+(s.industry_en||st.industry_en||'')+' '+(st.desc||'')+' '+(st.desc_en||'')).toLowerCase().includes(q))&&(!ind||themeOf[s.code]===ind||(D.stocks[s.code]||{}).theme===ind||s.industry.includes(ind))};
   const rev=D.reversal.filter(match), cand=D.candidates.filter(match);
   const candB=(D.candidates_b||[]).filter(match);
   const formal=D.reversal.filter(s=>s.status==='符合條件').length;
@@ -177,20 +221,18 @@ function renderList(){
     +`<h3>${t('top_h')}（${topList.length} ${u}）</h3>`
     +`<p class="muted">${t('top_note')}</p>`
     +cardWall(topList,'rev',t('empty_none'))
-    +`<h3>${t('rev_paper_h')}</h3>`
-    +`<p class="muted">${t('rev_paper_note')}${LANG==='zh-Hant'?(D.reversal_paper_note||''):''} ${t('paper_retention_note')}</p>`
-    +cardWall((D.recent_rev||[]).filter(match),'revpaper',t('empty_rev_paper'));
+    +paperFold('rev',t('rev_paper_h'),
+      `<p class="muted">${t('rev_paper_note')}${LANG==='zh-Hant'?(D.reversal_paper_note||''):''} ${t('paper_retention_note')}</p>`,
+      (D.recent_rev||[]).filter(match),'revpaper',t('empty_rev_paper'));
   document.getElementById('rev').innerHTML=revHTML;
   document.getElementById('cand').innerHTML=
     cardWall(cand,'cand',t('empty_a'))
-    +`<h3>${t('paper_a_h')}</h3>`
-    +`<p class="muted">${t('paper_retention_note')}</p>`
-    +cardWall((D.recent||[]).filter(match),'candpaper',t('empty_paper_a'));
+    +paperFold('a',t('paper_a_h'),`<p class="muted">${t('paper_retention_note')}</p>`,
+      (D.recent||[]).filter(match),'candpaper',t('empty_paper_a'));
   const bEl=document.getElementById('candb');
   if(bEl)bEl.innerHTML=cardWall(candB,'cand',t('empty_b'))
-    +`<h3>${t('paper_b_h')}</h3>`
-    +`<p class="muted">${t('paper_retention_note')}</p>`
-    +cardWall((D.recent_b||[]).filter(match),'candpaper',t('empty_paper_b'));
+    +paperFold('b',t('paper_b_h'),`<p class="muted">${t('paper_retention_note')}</p>`,
+      (D.recent_b||[]).filter(match),'candpaper',t('empty_paper_b'));
   // 趨勢股在產業篩選上方：只受搜尋框影響，不受產業下拉影響（下拉只篩下方清單）
   const matchTrend=s=>!q||(s.code+' '+s.name+' '+s.industry+' '+(s.industry_en||'')).toLowerCase().includes(q);
   if(D.trend16.length)document.getElementById('trend').innerHTML=cardWall(D.trend16.filter(matchTrend),'trend',t('empty_trend'));
@@ -203,9 +245,13 @@ function renderList(){
 // 題材區與區內個股都依資料端順序排版：大型權值股靠左靠上。
 // 點股票格進個股詳情，點題材標題進題材股票頁。
 function esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+let heatPeriod='today'; // 今日/5日/20日：格子大小不變，只換顏色與數字
+const HEAT_SCALE={today:4,d5:8,d20:15};
+function heatGain(m){return heatPeriod==='d5'?m.gain5_pct:heatPeriod==='d20'?m.gain20_pct:m.gain_pct}
+function setHeatPeriod(p){heatPeriod=p;renderRotation()}
 function cellColor(gain){
-  // 中性灰 -> 紅（漲）/綠（跌），|漲跌|>=4% 達最深
-  const t=Math.min(1,Math.abs(gain||0)/4);
+  // 中性灰 -> 紅（漲）/綠（跌），達該期間門檻最深（今日4%/5日8%/20日15%）
+  const t=Math.min(1,Math.abs(gain||0)/(HEAT_SCALE[heatPeriod]||4));
   const base=[58,68,77], target=(gain||0)>=0?[211,47,47]:[24,128,58];
   const rgb=base.map((b,i)=>Math.round(b+(target[i]-b)*t));
   return `rgb(${rgb.join(',')})`;
@@ -256,23 +302,29 @@ function renderRotation(){
     const members=(r.member_rows||(r.members||[]).map(c=>{
       const st=D.stocks[c]||{};return{code:c,name:st.name||c,gain_pct:st.gain_pct,amount:0}}))
       .map(m=>({...m,weight:Math.sqrt(Math.max(0,m.amount||0))+floor}));
-    return{...r,members,weight:members.reduce((s,m)=>s+m.weight,0)};
+    const gs=members.map(heatGain).filter(v=>v!=null);
+    const avg=gs.length?gs.reduce((a,b)=>a+b,0)/gs.length:null;
+    const up=gs.filter(v=>v>0).length;
+    return{...r,members,avg,up,weight:members.reduce((s,m)=>s+m.weight,0)};
   }).filter(r=>r.members.length);
   const W=el.clientWidth||Math.min(1560,window.innerWidth-40);
   const H=W<640?1180:(W<1100?900:780);
   const themeRects=squarify(themes,0,0,W,H);
-  let html=`<div class="treemap" style="height:${H}px">`;
+  const pbtn=(p,label)=>`<button class="${heatPeriod===p?'on':''}" onclick="setHeatPeriod('${p}')">${label}</button>`;
+  let html=`<div class="heatperiod"><span class="muted">${t('heat_period_label')}</span>`
+    +pbtn('today',t('heat_today'))+pbtn('d5',t('heat_5d'))+pbtn('d20',t('heat_20d'))+'</div>'
+    +`<div class="treemap" style="height:${H}px">`;
   for(const tr of themeRects){
     const r=tr.item,headH=tr.h>42?20:16;
     html+=`<div class="tm-theme" style="left:${tr.x}px;top:${tr.y}px;width:${tr.w}px;height:${tr.h}px">`
       +`<div class="tm-head" style="height:${headH}px;line-height:${headH}px" `
       +`onclick="openTheme(decodeURIComponent('${encodeURIComponent(r.industry)}'))" `
       +`title="${esc(t('theme_click'))}">${esc(name(r))}${r.n===1?esc(t('one_stock')):''} `
-      +`<span class="${cls(r.avg_pct)}" style="color:${r.avg_pct>=0?'#ff8a80':'#69f0ae'}">${pct(r.avg_pct)}</span> `
+      +`<span style="color:${(r.avg??0)>=0?'#ff8a80':'#69f0ae'}">${pct(r.avg)}</span> `
       +`${t('advancers')} ${r.up}/${r.n}</div>`;
     const cells=squarify(r.members,0,headH,tr.w,Math.max(0,tr.h-headH));
     for(const c of cells){
-      const m=c.item,big=c.w>=86&&c.h>=62,mid=c.w>=52&&c.h>=40,small=c.w>=34&&c.h>=26;
+      const m={...c.item,gain_pct:heatGain(c.item)},big=c.w>=86&&c.h>=62,mid=c.w>=52&&c.h>=40,small=c.w>=34&&c.h>=26;
       const codeFs=big?Math.min(30,Math.max(16,c.w/4.6)):mid?14:small?10:8;
       const inner=big?`<span class="tm-code" style="font-size:${codeFs}px">${esc(m.code)}</span>`
           +`<span class="tm-name" style="font-size:12px">${esc(m.name)}</span>`
@@ -316,7 +368,7 @@ function showTheme(cat){
     +(items.length?'<div class="cards">'+items.map(s=>{const r=revMap[s.code];
       const st=r?`<div class="muted">${t('rev_score_status')} ${r.score.toFixed(0)}｜${t('status')}：${trDyn(r.status)}${r.exclusion&&!r.qualifies?'｜'+t('not_included')+'：'+trDyn(r.exclusion):''}</div>`:'';
       return `<div class="card" id="card-${s.code}" onclick="openStock('${s.code}','theme')">
-      <div class="cardhead"><div><b>${s.code} ${s.name}</b><br><span class="tag">${indOf(s)}</span></div>${cardSpark(s.code)}</div>
+      <div class="cardhead"><div><b>${s.code} ${s.name}</b><br><span class="tag">${indOf(s)}</span>${foreignTag(s.code)}</div>${cardSpark(s.code)}</div>
       <div class="grid"><div>${t('close')}<b>${fmt(s.close)}</b></div>
       <div>${t('today_gain')}<b class="${cls(s.gain_pct)}">${pct(s.gain_pct)}</b></div></div>${st}</div>`}).join('')
       +'</div>':'<p class="muted">'+t('theme_empty')+'</p>');
@@ -376,6 +428,7 @@ function showDetail(code){
       <div>${t('today_gain')}<b class="${cls(s.gain_pct)}">${pct(s.gain_pct)}</b></div>
       <div>EMA9<b>${fmt(s.ema9)}</b></div><div>RSI14<b>${fmt(s.rsi14,1)}</b></div>
       <div>KD<b>${fmt(s.k,1)}/${fmt(s.d,1)}</b></div></div>
+    ${foreignTag(code)?'<p>'+foreignTag(code)+` <span class="muted">${t('foreign_asof')} ${s.foreign.date}</span></p>`:''}
     <h3>${t('aux_read')}</h3>${auxTxt}
     </aside></div>`;
   view={start:Math.max(0,s.ohlc.length-120),end:s.ohlc.length};selectedK=s.ohlc.length-1;
@@ -529,6 +582,9 @@ function applyStatic(){
   set('abandonExplain',t('abandon_explain'));
   set('indLabel',t('industry_filter_label'));
   set('methodSummary',t('method_summary'));
+  [['navMarket','nav_market'],['navHeat','nav_heat'],['navTrend','nav_trend'],
+   ['navA','nav_a'],['navB','nav_b'],['navRev','nav_rev']]
+   .forEach(([id,k])=>set(id,t(k)));
   set('methodNote',LANG==='zh-Hant'?D.method_note:(note('method_note')||D.method_note));
 }
 function setLang(l){
@@ -537,6 +593,8 @@ function setLang(l){
   if(currentCode)showDetail(currentCode);
   else if(currentTheme&&document.getElementById('theme').style.display!=='none')showTheme(currentTheme);
 }
+function jumpTo(id){const e=document.getElementById(id);
+  if(e)e.scrollIntoView({behavior:'smooth',block:'start'})}
 function routeHash(){
   const m=location.hash.match(/stock=([^&]+)/);
   if(m){showDetail(decodeURIComponent(m[1]));return}
@@ -565,12 +623,12 @@ def _spark_svg(pts, w=180, h=36):
 
 
 def render_page(payload):
-    data_json = json.dumps(payload, ensure_ascii=False)
+    data_json = json.dumps(payload, ensure_ascii=False, separators=(',', ':'))
     i18n_json = json.dumps({
         "langs": [c for c, _ in LANGS], "ui": UI,
         "phrases": [[zh, tr] for zh, tr in PHRASES],
         "notes": NOTES, "notes_common": NOTES_COMMON,
-    }, ensure_ascii=False)
+    }, ensure_ascii=False, separators=(',', ':'))
     idx_cards = "".join(
         f'<div class="idxcard" onclick="openStock(\'{x["code"]}\')">'
         f'<b>{x["name"]}</b><br><span class="idxclose">{x["close"]:,.2f}</span> '
@@ -623,8 +681,16 @@ def render_page(payload):
 <div class="searchbar"><div class="searchrow">
 <input id="q" placeholder="搜尋代號／名稱／產業（觀察池內）" oninput="renderList()" onkeydown="if(event.key==='Enter')document.getElementById('stats').scrollIntoView({{behavior:'smooth'}})">
 <select id="lang" class="langsel" aria-label="Language" onchange="setLang(this.value)">{lang_opts}</select>
-</div><div id="qhint" class="muted"></div></div>
-<section class="hero" aria-label="大盤狀態">
+</div><div id="qhint" class="muted"></div>
+<nav class="anchornav" aria-label="快速跳區">
+<button id="navMarket" onclick="jumpTo('secMarket')">大盤</button>
+<button id="navHeat" onclick="jumpTo('rotationTitle')">熱力圖</button>
+<button id="navTrend" onclick="jumpTo('trendTitle')">趨勢股</button>
+<button id="navA" onclick="jumpTo('gradeATitle')">A級</button>
+<button id="navB" onclick="jumpTo('gradeBTitle')">B級</button>
+<button id="navRev" onclick="jumpTo('revTitle')">右下角</button>
+</nav></div>
+<section class="hero" id="secMarket" aria-label="大盤狀態">
 <h1 id="pageTitle">{payload['title']}</h1>
 <div class="sub" id="pageSub">資料日期 {payload['data_date']}｜產生時間 {payload['generated_at']}</div>
 <div class="idx" id="idx">{idx_cards}</div>

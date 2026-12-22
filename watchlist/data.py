@@ -10,11 +10,47 @@ import time
 import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE = os.path.join(PKG, "cache")
 HEADERS = {"User-Agent": "Mozilla/5.0 (personal watchlist; low-rate)"}
+
+
+def _nth_sunday(year, month, n):
+    """該月第 n 個星期日（n 從 1 起）。"""
+    d = date(year, month, 1)
+    # weekday(): Mon=0 ... Sun=6；到第一個星期日的天數
+    first_sunday = 1 + (6 - d.weekday()) % 7
+    return date(year, month, first_sunday + 7 * (n - 1))
+
+
+def _utc_offset(tz_name, utc_dt):
+    """固定時區偏移 fallback，不依賴 tzdata 套件（Windows 預設沒有）。
+
+    Asia/Taipei：UTC+8（1980 年後無夏令時間）。
+    America/New_York：夏令 EDT UTC-4（3 月第 2 個星期日 07:00 UTC 起，
+    至 11 月第 1 個星期日 06:00 UTC 止），其餘 EST UTC-5。
+    utc_dt 須為 aware UTC datetime。
+    """
+    if tz_name == "Asia/Taipei":
+        return timedelta(hours=8)
+    if tz_name == "America/New_York":
+        y = utc_dt.year
+        dst_start = datetime(y, 3, _nth_sunday(y, 3, 2).day, 7, tzinfo=timezone.utc)
+        dst_end = datetime(y, 11, _nth_sunday(y, 11, 1).day, 6, tzinfo=timezone.utc)
+        return timedelta(hours=-4) if dst_start <= utc_dt < dst_end else timedelta(hours=-5)
+    return timedelta(0)
+
+
+def _local_from_ts(ts, tz_name):
+    """epoch 秒 -> 該時區的 naive 本地 datetime（固定偏移換算）。"""
+    utc_dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+    return (utc_dt + _utc_offset(tz_name, utc_dt)).replace(tzinfo=None)
+
+
+def _now_local(tz_name):
+    utc_dt = datetime.now(timezone.utc)
+    return (utc_dt + _utc_offset(tz_name, utc_dt)).replace(tzinfo=None)
 
 
 def _get_json(url, retries=3):
@@ -69,7 +105,6 @@ def fetch_yahoo(ticker, tz_name, refresh=True, years=3):
     res = data["chart"]["result"][0]
     q = res["indicators"]["quote"][0]
     adj = (res["indicators"].get("adjclose") or [{}])[0].get("adjclose") or []
-    tz = ZoneInfo(tz_name)
     rows = []
     meta = res.get("meta") or {}
     last_ratio = 1.0
@@ -78,10 +113,10 @@ def fetch_yahoo(ticker, tz_name, refresh=True, years=3):
         if close is None:
             # Yahoo 偶爾最後一根 close 為空但 OHLV 與 meta 即時價齊全：
             # 用 meta.regularMarketPrice 補（同交易日才補），不編造。
-            d0 = datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(tz).date()
+            d0 = _local_from_ts(ts, tz_name).date()
             mt = meta.get("regularMarketTime")
             mp = meta.get("regularMarketPrice")
-            if mp and mt and datetime.fromtimestamp(mt, tz=timezone.utc).astimezone(tz).date() == d0 \
+            if mp and mt and _local_from_ts(mt, tz_name).date() == d0 \
                     and q["open"][i] is not None:
                 close = mp
             else:
@@ -89,7 +124,7 @@ def fetch_yahoo(ticker, tz_name, refresh=True, years=3):
         ratio = (adj[i] / close) if i < len(adj) and adj[i] else last_ratio
         if i < len(adj) and adj[i]:
             last_ratio = ratio
-        d = datetime.fromtimestamp(ts, tz=timezone.utc).astimezone(tz).date()
+        d = _local_from_ts(ts, tz_name).date()
         rows.append({
             "date": d,
             "open": (q["open"][i] or close) * ratio,
@@ -102,7 +137,7 @@ def fetch_yahoo(ticker, tz_name, refresh=True, years=3):
     rows = sorted({r["date"]: r for r in rows}.values(), key=lambda r: r["date"])
     # 剔除未收盤盤中棒：台股 13:45 前、美股美東 16:15 前，當日棒不算收盤
     close_hm = (13, 45) if tz_name == "Asia/Taipei" else (16, 15)
-    now = datetime.now(tz)
+    now = _now_local(tz_name)
     if rows and rows[-1]["date"] == now.date() and (now.hour, now.minute) < close_hm:
         rows = rows[:-1]
     return rows
