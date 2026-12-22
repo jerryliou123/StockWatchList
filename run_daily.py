@@ -87,24 +87,80 @@ def index_card(code, name, rows, note):
             "note": note}
 
 
+# 題材分組（熱力圖／題材頁／產業篩選共用）：相近產業合併成一類，
+# 避免分太多類看不出輪動；卡片上的產業標籤仍保留細分類（如 IC設計服務、CCL材料）。
+# 台股：43 個產業主分類合併為 24 個題材（2026-12-22 review）。
+TW_THEME_MAP = {
+    "IC設計": "IC設計／矽智財", "IC設計服務": "IC設計／矽智財",
+    "矽智財": "IC設計／矽智財",
+    "CCL": "CCL／材料", "CCL材料": "CCL／材料",
+    "PCB": "PCB", "PCB設備耗材": "PCB",
+    "晶圓代工": "晶圓代工／矽晶圓", "矽晶圓": "晶圓代工／矽晶圓",
+    "記憶體": "記憶體", "記憶體模組": "記憶體",
+    "光通訊": "光通訊／化合物半導體", "化合物半導體": "光通訊／化合物半導體",
+    "資訊服務": "軟體／資訊服務", "資安": "軟體／資訊服務",
+    "軟體": "軟體／資訊服務", "遊戲": "軟體／資訊服務",
+    "網通設備": "網通／衛星通訊", "衛星通訊": "網通／衛星通訊",
+    "AI伺服器": "AI伺服器／電腦品牌", "電腦品牌": "AI伺服器／電腦品牌",
+    "面板": "面板／電子紙", "電子紙": "面板／電子紙",
+    "光學鏡頭": "光學鏡頭／電子材料", "電子材料": "光學鏡頭／電子材料",
+    "電源供應器": "電源供應器／連接器", "連接器": "電源供應器／連接器",
+    "工業電腦": "工業／航太零組件", "工業控制": "工業／航太零組件",
+    "滑軌機殼": "工業／航太零組件", "汽車零組件": "工業／航太零組件",
+    "無人機": "工業／航太零組件",
+    # 以下為獨立題材、不合併（封測／散熱／ABF／被動元件等是台股輪動主角）：
+    # 封測、半導體設備、散熱、ABF載板、被動元件、電子通路、金融、航運、電信、生技、傳產
+}
+
+# 美股產業標籤太細，歸併成 8 個大題材（2026-12-22 review：原 15 類，
+# 單檔的民生用品／菸草／外送／旅宿併入消費，生命科學併入醫療，電信併入網通硬體）。
 US_THEME_RULES = [
     ("半導體／AI晶片", ("半導體", "晶片", "記憶體", "EDA", "CPU", "GPU", "MCU", "晶圓", "光通訊", "儲存")),
     ("軟體／雲端／AI", ("軟體", "雲端", "AI模型", "AI數據", "資料庫", "資安", "企業IT", "資訊服務", "搜尋", "社群")),
-    ("網通／伺服器／硬體", ("網通", "伺服器", "消費電子")),
+    ("網通／硬體／電信", ("網通", "伺服器", "消費電子", "電信")),
+    ("醫療生技", ("製藥", "生技", "醫療", "健康", "生命科學")),
     ("金融", ("銀行", "金融", "支付", "保險", "投資", "資產管理")),
-    ("醫療生技", ("製藥", "生技", "醫療", "健康")),
-    ("電信", ("電信",)),
     ("工業／航太／運輸", ("航太", "國防", "工業", "工程機械", "鐵路", "貨運", "汽車", "電動車", "太空", "農機")),
     ("能源／公用事業", ("石油", "天然氣", "能源", "電力", "公用")),
-    ("消費／零售／平台", ("零售", "量販", "電商", "飲料", "食品", "速食", "咖啡", "居家", "叫車", "旅遊", "串流", "影視", "遊戲", "廣告", "比特幣")),
+    ("消費／零售／平台", ("零售", "量販", "電商", "飲料", "食品", "速食", "咖啡", "居家", "叫車", "外送", "旅遊", "旅宿", "串流", "影視", "遊戲", "廣告", "比特幣", "民生", "菸草")),
 ]
+
+# 關鍵字比對會誤判的個股，依主分類直接指定題材
+US_THEME_OVERRIDE = {
+    "健康保險/醫療服務": "醫療生技",      # UNH：健康保險為主，不是金融
+    "電商/支付": "消費／零售／平台",       # MELI：電商平台為主
+    "AI雲端": "半導體／AI晶片",           # NBIS/CRWV：GPU 算力基礎設施
+}
+
+# 大型權值股優先序：熱力圖裡靠左、靠上排（題材區與區內個股都適用），
+# 格子大小仍依今日成交額，不因優先序放大。未列入者依成交額排在其後。
+LARGE_CAP_PRIORITY = {
+    "tw": ["2330", "2454", "2303", "2317", "2308", "3711", "2382", "2891",
+           "2881", "2882", "2345", "3008", "2412", "2887", "2883", "2890",
+           "2885", "3231", "2376", "6669", "2301", "2603", "2327", "3037",
+           "2383", "3653", "3017", "3045", "2408", "2618", "6770", "6488",
+           "3661", "3443", "5274", "8299", "2379", "2344", "3189", "8046",
+           "7769", "2368", "2313", "2059", "2395", "2357", "8069", "6446",
+           "1303", "1301", "2615", "2409", "3481", "3036", "3702", "6285",
+           "3491", "3665", "3533", "6213", "6274", "8996", "3324", "2449"],
+    "us": ["NVDA", "TSM", "TSLA", "AAPL", "MSFT", "GOOGL", "AMZN", "META",
+           "AVGO", "BRK.B", "JPM", "LLY", "WMT", "UNH", "XOM", "V", "MA",
+           "COST", "NFLX", "MU", "AMD", "ORCL", "PLTR", "APP", "SPCX",
+           "ANT", "GE", "CRM", "ACN", "IBM", "CSCO", "ANET", "DELL", "QCOM",
+           "TXN", "AMGN", "MRK", "ABBV", "PEP", "KO", "HD", "PG", "CVX",
+           "GEV", "LIN", "RTX", "BA", "CAT", "SHOP", "UBER", "DIS", "BKNG",
+           "MELI", "AXP", "GS", "MS", "BAC", "WFC", "C", "BLK", "SCHW",
+           "COF", "TMUS", "VZ", "T"],
+}
 
 
 def theme_category(market, industry):
-    """題材輪動分組：台股用產業主分類；美股標籤太細，歸併成大題材。"""
+    """題材輪動分組：台美都把相近產業合併成大題材（見 TW_THEME_MAP／US_THEME_RULES）。"""
     main = industry.split("｜")[0]
     if market == "tw":
-        return main
+        return TW_THEME_MAP.get(main, main)
+    if main in US_THEME_OVERRIDE:
+        return US_THEME_OVERRIDE[main]
     for theme, keys in US_THEME_RULES:
         if any(k in industry for k in keys):
             return theme
@@ -184,6 +240,7 @@ def build(market, refresh=True):
             u["name"], industry, industry_en)
         stocks[code] = stock_payload(code, u["name"], industry, desc, rows,
                                      industry_en, desc_en)
+        stocks[code]["theme"] = theme_category(market, industry)
         if not math.isnan(rows[-1]["gain"]):
             amount = rows[-1]["close"] * float(rows[-1]["volume"] or 0)
             if not amount or math.isnan(amount):
@@ -352,6 +409,7 @@ def build(market, refresh=True):
         groups = {}
         for code, name, cat, _d, gain, amount in fresh:
             groups.setdefault(cat, []).append((code, name, gain, amount))
+        prio = {c: i for i, c in enumerate(LARGE_CAP_PRIORITY[market])}
         for cat, items in groups.items():
             gains = [g for _c, _n, g, _a in items]
             top = max(items, key=lambda x: x[2])
@@ -365,23 +423,36 @@ def build(market, refresh=True):
                 "top_code": top[0], "top_name": top[1],
                 "top_gain_pct": round(top[2], 2),
                 "members": [c for c, _n, _g, _a in sorted(items, key=lambda x: -x[2])],
-                # treemap 格子：大小依今日成交額（無市值資料，以成交額代替）
+                # treemap 格子：大小依今日成交額（無市值資料，以成交額代替）；
+                # 排序大型權值股優先（靠左靠上），其餘依成交額
                 "member_rows": [{"code": c, "name": n,
                                  "gain_pct": round(g, 2),
-                                 "amount": round(a, 2)}
-                                for c, n, g, a in sorted(items, key=lambda x: -x[3])],
+                                 "amount": round(a, 2),
+                                 "priority": prio.get(c, 999)}
+                                for c, n, g, a in sorted(
+                                    items, key=lambda x: (prio.get(x[0], 999), -x[3]))],
                 "amount": round(sum(a for _c, _n, _g, a in items), 2),
+                "priority_rank": min((prio.get(c, 999) for c, _n, _g, _a in items),
+                                     default=999),
             })
-        rotation.sort(key=lambda x: -x["avg_pct"])
+        # 題材區排序：含前三名權值股的題材靠左上，其餘依題材總成交額；
+        # 平均漲跌標在題材標題上，不再用平均漲跌決定位置
+        rotation.sort(key=lambda x: (0 if x["priority_rank"] <= 2 else 1,
+                                     x["priority_rank"] if x["priority_rank"] <= 2 else 0,
+                                     -x["amount"]))
         big_label = "漲停以漲幅≥9.5%計" if market == "tw" else "大漲以漲幅≥9.5%計（美股無漲跌停）"
-        group_label = "產業主分類" if market == "tw" else "大題材分組（美股產業標籤太細，已歸併）"
+        group_label = ("合併後大題材（相近產業併為一類，如 IC設計＋IC設計服務、CCL＋CCL材料）"
+                       if market == "tw" else
+                       "大題材分組（美股產業標籤太細，已歸併）")
         rotation_note = (
-            f"統計範圍：觀察池 {len(fresh)} 檔（資料日期 {data_date}），依{group_label}平均漲跌排序；"
+            f"統計範圍：觀察池 {len(fresh)} 檔（資料日期 {data_date}），依{group_label}分區；"
             f"{big_label}。1 檔的類別只代表個股、不是題材。"
             + (f"另有 {stale} 檔資料日期較舊、未計入。" if stale else "")
             + "熱力圖（treemap）：依題材分區、每檔一格，格子大小依今日成交額"
               "（無市值資料以成交額代替，經平方根縮放避免單檔占滿），紅漲綠跌、"
-              "顏色越深漲跌幅越大（台股美股一致）。點股票格看個股詳情，"
+              "顏色越深漲跌幅越大（台股美股一致）。大型權值股排在靠左、靠上"
+              "（台股如台積電、聯發科、聯電；美股如 NVDA、TSM、TSLA），"
+              "格子大小仍依成交額。點股票格看個股詳情，"
               "點題材標題進入該題材股票頁。僅供看資金輪動方向，不是買進依據，"
               "題材強不代表隔日續強。")
     payload = {
