@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from watchlist.aux import aux_levels
 from watchlist.data import fetch_foreign, fetch_yahoo
 from watchlist.indicators import enrich
+from watchlist.i18n import company_desc_en, translate_industry
 from watchlist.render import render_page
 from watchlist.strategies import (candidate_indicators, exclusion_reasons,
                                   indicator_score, reference_prices,
@@ -50,12 +51,15 @@ def load_universe(market):
         return list(csv.DictReader(f))
 
 
-def stock_payload(code, name, industry, desc, rows):
+def stock_payload(code, name, industry, desc, rows, industry_en='', desc_en=''):
     tail = rows[-CHART_DAYS:]
     offset = len(rows) - len(tail)
     last = rows[-1]
     return {
         "code": code, "name": name, "industry": industry, "desc": desc,
+        "industry_en": industry_en or translate_industry(industry),
+        "desc_en": desc_en or company_desc_en(name, industry),
+        "spark": [round(r["close"], 4) for r in rows[-30:]],
         "last_date": str(last["date"]), "close": round(last["close"], 4),
         "ema9": round(last["ema9"], 4), "rsi14": last["rsi14"],
         "gain_pct": round(last["gain"] * 100, 2) if "gain" in last and not math.isnan(last["gain"]) else None,
@@ -69,10 +73,17 @@ def stock_payload(code, name, industry, desc, rows):
     }
 
 
+INDEX_NAME_EN = {"^TWII": "TAIEX", "^GSPC": "S&P 500", "^IXIC": "Nasdaq",
+                 "^SOX": "Philadelphia Semiconductor (SOX)"}
+
+
 def index_card(code, name, rows, note):
     last, prev = rows[-1], rows[-2]
-    return {"code": code, "name": name, "close": round(last["close"], 2),
+    return {"code": code, "name": name,
+            "name_en": INDEX_NAME_EN.get(code, name),
+            "close": round(last["close"], 2),
             "gain_pct": round((last["close"] / prev["close"] - 1) * 100, 2),
+            "spark": [round(r["close"], 2) for r in rows[-30:]],
             "note": note}
 
 
@@ -168,7 +179,11 @@ def build(market, refresh=True):
             continue
         data_date = max(data_date or rows[-1]["date"], rows[-1]["date"])
         industry, desc = u["industry_tag_zh"], u["company_desc_zh"]
-        stocks[code] = stock_payload(code, u["name"], industry, desc, rows)
+        industry_en = u.get("industry_tag_en") or translate_industry(industry)
+        desc_en = u.get("company_desc_en") or company_desc_en(
+            u["name"], industry, industry_en)
+        stocks[code] = stock_payload(code, u["name"], industry, desc, rows,
+                                     industry_en, desc_en)
         if not math.isnan(rows[-1]["gain"]):
             rotation_rows.append((code, u["name"], theme_category(market, industry),
                                   rows[-1]["date"], rows[-1]["gain"] * 100))
@@ -182,6 +197,7 @@ def build(market, refresh=True):
         ref = reference_prices(r)
         reversal_all.append({
             "code": code, "name": u["name"], "industry": industry, "desc": desc,
+            "industry_en": industry_en, "desc_en": desc_en,
             "score": score, "score_detail": comp, "signal_type": sig_type,
             "close": round(r["close"], 4), "status": status,
             "qualifies": qualifies, "held_back": qualifies and not market_ok,
@@ -213,7 +229,8 @@ def build(market, refresh=True):
                 status_zh = "待進場（隔日開盤判斷）"
             recent_rev.append({
                 "code": code, "name": u["name"], "industry": industry,
-                "desc": desc, "signal_date": str(sig_date),
+                "desc": desc, "industry_en": industry_en, "desc_en": desc_en,
+                "signal_date": str(sig_date),
                 "signal_type": s["signal_type"], "score": s["score"],
                 "close": s["close"], "entry_ref": s["entry_ref"],
                 "entry_date": s["entry_date"], "entry_price": s["entry_price"],
@@ -261,6 +278,7 @@ def build(market, refresh=True):
             entry_price = st["entry_price"] or ref_close
             row = {
                 "code": code, "name": u["name"], "industry": industry, "desc": desc,
+            "industry_en": industry_en, "desc_en": desc_en,
                 "grade": grade, "source_zh": source_zh,
                 "hist_win": hist_win,
                 "strategy": s["strategy"] + ("W" if s["strategy"] == "US-E06" and passed else ""),
@@ -285,6 +303,7 @@ def build(market, refresh=True):
         if market == "us" and code in FORCED16:
             trend16.append({
                 "code": code, "name": u["name"], "industry": industry, "desc": desc,
+            "industry_en": industry_en, "desc_en": desc_en,
                 "close": round(r["close"], 4), "gain_pct": round(r["gain"] * 100, 2),
                 "trend_score": trend_score(r), "rsi14": round(r["rsi14"], 1),
                 "dual": False,
@@ -333,7 +352,8 @@ def build(market, refresh=True):
             gains = [g for _c, _n, g in items]
             top = max(items, key=lambda x: x[2])
             rotation.append({
-                "industry": cat, "n": len(items),
+                "industry": cat, "industry_en": translate_industry(cat),
+                "n": len(items),
                 "avg_pct": round(sum(gains) / len(gains), 2),
                 "up": sum(1 for g in gains if g > 0),
                 "down": sum(1 for g in gains if g < 0),
@@ -356,7 +376,7 @@ def build(market, refresh=True):
         "title": "台股右下角反轉觀察清單" if market == "tw" else "美股右下角反轉觀察清單",
         "data_date": str(data_date),
         "generated_at": datetime.now(ZoneInfo("Asia/Taipei")).strftime("%Y-%m-%d %H:%M"),
-        "indices": indices, "market_note": market_note,
+        "indices": indices, "market_note": market_note, "market_ok": market_ok,
         "reversal": reversal_list,
         "top_scores": [x for x in reversal_all if not x["qualifies"]][:10],
         "candidates": candidates, "candidates_b": candidates_b,
@@ -416,11 +436,13 @@ def write_index(out_dir, dates):
             os.path.join(out_dir, f"{market}.html"))
         if date:
             cards.append(
-                f'<a class="card" href="{market}.html"><h2>{label}</h2>'
-                f'<p>{desc}</p><p class="date">資料日期 {date}</p></a>')
+                f'<a class="card" data-market="{market}" href="{market}.html">'
+                f'<h2>{label}</h2><p class="desc">{desc}</p>'
+                f'<p class="date">資料日期 {date}</p></a>')
         else:
             cards.append(
-                f'<div class="card off"><h2>{label}</h2><p>{desc}</p>'
+                f'<div class="card off" data-market="{market}"><h2>{label}</h2>'
+                f'<p class="desc">{desc}</p>'
                 f'<p class="date">尚未產生，請先跑一次 '
                 f'python run_daily.py --market {market}</p></div>')
     generated = datetime.now(ZoneInfo("Asia/Taipei")).strftime("%Y-%m-%d %H:%M")
@@ -442,12 +464,38 @@ padding:18px;text-decoration:none;color:inherit}}
 @media (prefers-color-scheme:dark){{body{{background:#14171b;color:#e8ebee}}
 .card{{background:#1d2126;border-color:#2c323a}}.card .date{{color:#e8ebee}}}}
 </style></head><body><main>
-<h1>台股／美股觀察清單</h1>
-<p class="sub">入口頁產生時間 {generated}（台北時間）｜各頁資料日期如下</p>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+<h1 id="h1">台股／美股觀察清單</h1>
+<select id="lang" aria-label="Language" onchange="setLang(this.value)">
+<option value="zh-Hant">繁體中文</option><option value="en">English</option>
+<option value="vi">Tiếng Việt</option><option value="th">ไทย</option>
+<option value="es">Español</option><option value="de">Deutsch</option></select></div>
+<p class="sub" id="sub">入口頁產生時間 {generated}（台北時間）｜各頁資料日期如下</p>
 <div class="cards">{''.join(cards)}</div>
-<p class="note">紙上觀察用，不是買進推薦，也不預測漲跌。策略回測證據不足以投入真實資金，
+<p class="note" id="note">紙上觀察用，不是買進推薦，也不預測漲跌。策略回測證據不足以投入真實資金，
 先累積紙上紀錄再評估。參考進場／止損／止盈為規則計算的參考價格，不是保證成交價。</p>
-</main></body></html>
+</main>
+<script>
+const GEN="{generated}";
+const L={{
+"zh-Hant":{{h1:"台股／美股觀察清單",sub:"入口頁產生時間 "+GEN+"（台北時間）｜各頁資料日期如下",tw:"台股觀察清單",usd:"美股觀察清單",twd:"A級候選＋B級觀察＋右下角反轉（來源分級）",usdd:"A級候選＋B級觀察＋右下角反轉＋趨勢股 16 檔（來源分級）",date:"資料日期 ",note:"紙上觀察用，不是買進推薦，也不預測漲跌。策略回測證據不足以投入真實資金，先累積紙上紀錄再評估。參考進場／止損／止盈為規則計算的參考價格，不是保證成交價。"}},
+en:{{h1:"Taiwan / US Watchlists",sub:"Index generated "+GEN+" (Taipei) | Data dates below",tw:"Taiwan Watchlist",usd:"US Watchlist",twd:"Grade A + Grade B + Reversal (source-graded)",usdd:"Grade A + Grade B + Reversal + 16 Trend Stocks",date:"Data date ",note:"Paper observation only — not a buy recommendation, no price prediction. Evidence is insufficient for real money; accumulate paper records first. Reference entry/stop/target are rule-based reference prices, not guaranteed fills."}},
+vi:{{h1:"Danh sách theo dõi Đài Loan / Mỹ",sub:"Trang mục lục tạo lúc "+GEN+" (Đài Bắc) | Ngày dữ liệu bên dưới",tw:"Danh sách Đài Loan",usd:"Danh sách Mỹ",twd:"Hạng A + Hạng B + Đảo chiều (phân hạng nguồn)",usdd:"Hạng A + Hạng B + Đảo chiều + 16 cổ phiếu xu hướng",date:"Ngày dữ liệu ",note:"Chỉ quan sát trên giấy — không phải khuyến nghị mua. Bằng chứng chưa đủ cho tiền thật; hãy tích lũy hồ sơ giấy trước."}},
+th:{{h1:"รายการเฝ้าดูไต้หวัน / สหรัฐ",sub:"สร้างหน้าแรก "+GEN+" (ไทเป) | วันที่ข้อมูลด้านล่าง",tw:"รายการไต้หวัน",usd:"รายการสหรัฐ",twd:"เกรด A + เกรด B + กลับตัว (แยกตามแหล่ง)",usdd:"เกรด A + เกรด B + กลับตัว + หุ้นแนวโน้ม 16 ตัว",date:"วันที่ข้อมูล ",note:"สังเกตบนกระดาษเท่านั้น ไม่ใช่คำแนะนำซื้อ หลักฐานไม่พอสำหรับเงินจริง สะสมบันทึกกระดาษก่อน"}},
+es:{{h1:"Listas de Taiwán / EE. UU.",sub:"Índice generado "+GEN+" ( Taipéi) | Fechas abajo",tw:"Lista de Taiwán",usd:"Lista de EE. UU.",twd:"Grado A + Grado B + Reversión",usdd:"Grado A + Grado B + Reversión + 16 en tendencia",date:"Fecha de datos ",note:"Solo papel: no es recomendación de compra. Evidencia insuficiente para dinero real; acumula registros en papel primero."}},
+de:{{h1:"Taiwan / US Watchlists",sub:"Index erstellt "+GEN+" (Taipeh) | Datendaten unten",tw:"Taiwan Watchlist",usd:"US Watchlist",twd:"Stufe A + Stufe B + Umkehr",usdd:"Stufe A + Stufe B + Umkehr + 16 Trendaktien",date:"Datendatum ",note:"Nur Papierbeobachtung, keine Kaufempfehlung. Evidenz für echtes Geld unzureichend; erst Papierbilanz sammeln."}}
+}};
+function setLang(l){{if(!L[l])l="zh-Hant";localStorage.setItem("wl-lang",l);
+document.documentElement.lang=l;document.getElementById("lang").value=l;
+const d=L[l];document.title=d.h1;document.getElementById("h1").textContent=d.h1;
+document.getElementById("sub").textContent=d.sub;document.getElementById("note").textContent=d.note;
+document.querySelectorAll(".card").forEach(c=>{{const m=c.dataset.market;
+c.querySelector("h2").textContent=m==="tw"?d.tw:d.usd;
+const desc=c.querySelector(".desc");if(desc)desc.textContent=m==="tw"?d.twd:d.usdd;
+const dt=c.querySelector(".date");if(dt){{const mm=dt.textContent.match(/[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}/);
+if(mm)dt.textContent=d.date+mm[0]}}}})}}
+setLang(localStorage.getItem("wl-lang")||"zh-Hant");
+</script></body></html>
 """
     path = os.path.join(out_dir, "index.html")
     with open(path, "w", encoding="utf-8") as f:
