@@ -1,7 +1,7 @@
 """產生單檔 HTML 觀察清單頁（離線可開，無外部 CDN）。
 
 版面（量身訂製 GUI）：搜尋框置頂、接著大盤狀態卡（含大盤小走勢圖）先看大盤；
-台股與美股一致來源分級，A級候選、B級觀察、右下角依序；美股趨勢16檔在右下角之後。
+台股與美股一致：題材輪動→趨勢股16檔（台美都有）→產業篩選（只篩下方清單）→A級候選、B級觀察、右下角依序。
 今日題材輪動為 treemap 熱力圖（相近產業合併成大題材分區、每檔一格、大小依今日成交額、紅漲綠跌、大型權值股靠左靠上）；清單卡片帶迷你走勢線（近30日 sparkline）。
 響應式：手機單欄、電腦多欄卡片牆；清單卡片精簡只留關鍵數字，點進詳情才看
 公司介紹與完整指標；深淺色跟隨系統。介面六語切換（繁中預設、英/越/泰/西/德），
@@ -58,6 +58,7 @@ canvas{width:100%;background:var(--card);border:1px solid var(--line);border-rad
 .tm-code{font-weight:800;white-space:nowrap}
 .tm-name{opacity:.92;white-space:nowrap;overflow:hidden;max-width:100%}
 .tm-pct{font-weight:700;white-space:nowrap}
+.kinfo{background:var(--tag);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;margin:6px 0;line-height:1.6}
 .detail-grid{display:grid;grid-template-columns:1fr;gap:14px;align-items:start}
 .detail-side{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 @media(min-width:700px){.cards{grid-template-columns:repeat(2,1fr)}}
@@ -121,11 +122,17 @@ function cardHTML(s,kind){
     body=`<div class="grid">
       <div>${t('signal_date')}<b>${s.signal_date}</b></div><div>${t('score')}<b>${s.score.toFixed(0)}</b></div>
       <div>${s.entry_price?t('paper_entry'):t('ref_entry_short')}<b>${fmt(s.entry_price||s.entry_ref)}</b></div>
+      <div>${t('take_profit')}<b>${fmt(s.target)}</b></div>
+      <div>${t('stop_loss')}<b>${fmt(s.stop)}</b></div>
       <div>${t('status')}<b>${trDyn(s.status_zh)}</b></div></div>`;
   }else if(kind==='cand'||kind==='candpaper'){
+    // 放棄門檻＝進場前判斷（隔日開盤高於此價不進場）；止盈/止損＝進場後出場價，分開列
     body=`<div class="grid">
       <div>${t('signal_close')}<b>${fmt(s.close)}</b></div><div>${t('indicator_score')}<b>${s.indicator_score}</b></div>
-      <div>${t('abandon')}<b>${fmt(s.abandon)}</b></div><div>${t('status')}<b>${trDyn(s.status_zh)}</b></div></div>`;
+      <div>${t('abandon')}<b>${fmt(s.abandon)}</b></div>
+      <div>${t('take_profit')}<b>${fmt(s.tp)}</b></div>
+      <div>${t('stop_loss')}<b>${fmt(s.sl)}</b></div>
+      <div>${t('status')}<b>${trDyn(s.status_zh)}</b></div></div>`;
   }else{
     body=`<div class="grid"><div>${t('close')}<b>${fmt(s.close)}</b></div>
       <div>${t('gain')}<b class="${cls(s.gain_pct)}">${pct(s.gain_pct)}</b></div>
@@ -184,7 +191,9 @@ function renderList(){
     +`<h3>${t('paper_b_h')}</h3>`
     +`<p class="muted">${t('paper_retention_note')}</p>`
     +cardWall((D.recent_b||[]).filter(match),'candpaper',t('empty_paper_b'));
-  if(D.trend16.length)document.getElementById('trend').innerHTML=cardWall(D.trend16.filter(match),'trend',t('empty_trend'));
+  // 趨勢股在產業篩選上方：只受搜尋框影響，不受產業下拉影響（下拉只篩下方清單）
+  const matchTrend=s=>!q||(s.code+' '+s.name+' '+s.industry+' '+(s.industry_en||'')).toLowerCase().includes(q);
+  if(D.trend16.length)document.getElementById('trend').innerHTML=cardWall(D.trend16.filter(matchTrend),'trend',t('empty_trend'));
   const hint=document.getElementById('qhint');
   if(hint)hint.textContent=q?('「'+q+'」· '+t('stats_a')+' '+cand.length+' · '+t('stats_b')+' '+candB.length+' · '+t('stats_rev')+' '+rev.length+' · '+t('search_hint')):'';
 }
@@ -284,7 +293,7 @@ function renderRotation(){
 let rotResizeTimer=null;
 window.addEventListener('resize',()=>{clearTimeout(rotResizeTimer);
   rotResizeTimer=setTimeout(()=>{if(document.getElementById('list').style.display!=='none')renderRotation()},200)});
-let currentTheme=null,detailFrom='list',currentCode=null;
+let currentTheme=null,detailFrom='list',currentCode=null,selectedK=null,chartGeom=null;
 function openTheme(cat){
   sessionStorage.setItem('scrollY',window.scrollY);
   location.hash='theme='+encodeURIComponent(cat);showTheme(cat);
@@ -358,7 +367,8 @@ function showDetail(code){
     <button onclick="setRange('全部','${code}')">${t('reset_view')}</button></div>
     <div style="margin:6px 0">${btn('support',t('support'))}${btn('resistance',t('resistance'))}${btn('supply',t('supply'))}${btn('trend',t('trendline'))}${btn('fib','Fib')}${btn('ema9','EMA9')}</div>
     <canvas id="cv" height="420"></canvas>
-    <p class="muted">${t('chart_hint')}</p>
+    <div class="kinfo" id="kInfo"></div>
+    <p class="muted">${t('k_click_hint')}</p>
     </div><aside class="detail-side">
     <h3>${t('company_what')}</h3><p>${descOf(s)||'—'}</p>
     <div class="grid">
@@ -368,22 +378,41 @@ function showDetail(code){
       <div>KD<b>${fmt(s.k,1)}/${fmt(s.d,1)}</b></div></div>
     <h3>${t('aux_read')}</h3>${auxTxt}
     </aside></div>`;
-  view={start:Math.max(0,s.ohlc.length-120),end:s.ohlc.length};
+  view={start:Math.max(0,s.ohlc.length-120),end:s.ohlc.length};selectedK=s.ohlc.length-1;
   draw(code);bindChart(code);
 }
 function toggle(k,code){toggles[k]=!toggles[k];document.getElementById('tg-'+k).classList.toggle('off',!toggles[k]);draw(code)}
 function setRange(p,code){const n=D.stocks[code].ohlc.length;const m={'1M':22,'3M':66,'6M':132,'1Y':260,'全部':n}[p];
   view={start:Math.max(0,n-m),end:n};draw(code)}
+function fmtVol(v){
+  if(v==null||isNaN(v)||v===0)return '—';
+  if(v>=1e8)return (v/1e8).toFixed(2)+'億';
+  if(v>=1e4)return (v/1e4).toFixed(1)+'萬';
+  return Math.round(v).toLocaleString('en-US');
+}
+function selectKAt(code,clientX){
+  if(!chartGeom)return;
+  const cv=document.getElementById('cv'),rect=cv.getBoundingClientRect();
+  const x=clientX-rect.left,n=chartGeom.end-chartGeom.start;
+  const i=Math.round(x/Math.max(1,chartGeom.plotW)*(n-1));
+  selectedK=chartGeom.start+Math.max(0,Math.min(n-1,i));draw(code);
+}
 function bindChart(code){
   const cv=document.getElementById('cv');let drag=null,pinch=null;
   const clamp=()=>{const n=D.stocks[code].ohlc.length;let w=view.end-view.start;
     w=Math.max(15,Math.min(n,w));view.start=Math.max(0,Math.min(n-w,view.start));view.end=view.start+w};
   cv.onwheel=e=>{e.preventDefault();const w=view.end-view.start;const f=e.deltaY>0?1.15:0.87;
     const c=view.start+w/2;view.start=c-w*f/2;view.end=c+w*f/2;clamp();draw(code)};
-  cv.onpointerdown=e=>{drag={x:e.clientX,start:view.start}};
-  cv.onpointermove=e=>{if(!drag)return;const w=view.end-view.start;
+  cv.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,start:view.start,moved:false}};
+  cv.onpointermove=e=>{
+    if(!drag){if(e.pointerType==='mouse')selectKAt(code,e.clientX);return}
+    if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>6)drag.moved=true;
+    if(!drag.moved)return;
+    const w=view.end-view.start;
     view.start=drag.start-(e.clientX-drag.x)/cv.clientWidth*w;view.end=view.start+w;clamp();draw(code)};
-  cv.onpointerup=cv.onpointerleave=()=>drag=null;
+  cv.onpointerup=e=>{const wasDrag=drag&&drag.moved;drag=null;
+    if(!wasDrag)selectKAt(code,e.clientX)};
+  cv.onpointerleave=()=>drag=null;
   cv.ontouchmove=e=>{if(e.touches.length===2){e.preventDefault();
     const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
     if(pinch){const w=view.end-view.start;const f=pinch/d;const c=view.start+w/2;
@@ -396,6 +425,7 @@ function draw(code){
   const ctx=cv.getContext('2d');ctx.scale(dpr,dpr);
   const W=cv.clientWidth,H=420,padR=64,padB=22,volH=60,priceH=H-padB-volH;
   const rows=s.ohlc.slice(view.start,view.end);if(!rows.length)return;
+  chartGeom={start:view.start,end:view.end,plotW:W-padR};
   let hi=Math.max(...rows.map(r=>r[2])),lo=Math.min(...rows.map(r=>r[3]));
   const a=s.aux;
   if(toggles.supply&&a.supply){hi=Math.max(hi,a.supply.high)}
@@ -443,6 +473,19 @@ function draw(code){
     const y1=Y(Math.max(r[1],r[4])),y2=Y(Math.min(r[1],r[4]));
     ctx.fillRect(X(i)-bw/2,y1,bw,Math.max(1,y2-y1));
     ctx.globalAlpha=.45;ctx.fillRect(X(i)-bw/2,H-padB-r[5]/vmax*volH,bw,r[5]/vmax*volH);ctx.globalAlpha=1});
+  // 點選 K 棒：十字線標示 + 下方資訊列顯示當日開高低收與成交量
+  if(selectedK!=null&&selectedK>=view.start&&selectedK<view.end){
+    const r=s.ohlc[selectedK],x=X(selectedK-view.start);
+    ctx.strokeStyle='#f59e0b';ctx.lineWidth=1.4;ctx.setLineDash([5,4]);
+    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H-padB);ctx.stroke();ctx.setLineDash([]);
+    ctx.strokeRect(x-bw/2-2,Y(r[2])-2,bw+4,Y(r[3])-Y(r[2])+4);ctx.lineWidth=1;
+    const prev=selectedK>0?s.ohlc[selectedK-1][4]:null;
+    const chg=prev?(r[4]/prev-1)*100:null;
+    const info=document.getElementById('kInfo');
+    if(info)info.innerHTML=`<b>${r[0]}</b>｜${t('open')} <b>${fmt(r[1])}</b>｜${t('high')} <b>${fmt(r[2])}</b>｜${t('low')} <b>${fmt(r[3])}</b>｜${t('close')} <b>${fmt(r[4])}</b>`
+      +(chg!=null?` <span class="${cls(chg)}"><b>${pct(chg)}</b></span>`:'')
+      +`｜${t('volume')} <b>${fmtVol(r[5])}</b>`;
+  }
   // 軸標籤
   ctx.fillStyle='#888';
   for(let g=0;g<=4;g++){const p=lo+(hi-lo)*g/4;ctx.fillText(fmt(p),W-padR+4,Y(p)+4)}
@@ -482,6 +525,9 @@ function applyStatic(){
   set('gradeBNote',LANG==='zh-Hant'?D.grade_b_note:(note('grade_b_note')||D.grade_b_note));
   set('revTitle',t('rev_title'));
   set('trendTitle',t('trend_title'));
+  set('trendNote',LANG==='zh-Hant'?(D.trend_note||''):(note('trend_note')||D.trend_note||''));
+  set('abandonExplain',t('abandon_explain'));
+  set('indLabel',t('industry_filter_label'));
   set('methodSummary',t('method_summary'));
   set('methodNote',LANG==='zh-Hant'?D.method_note:(note('method_note')||D.method_note));
 }
@@ -544,7 +590,9 @@ def render_page(payload):
         for i, en in industries)
     lang_opts = "".join(f'<option value="{c}">{label}</option>'
                          for c, label in LANGS)
-    trend_section = ("<h2 id='trendTitle'>趨勢股 16 檔</h2><div id='trend'></div>"
+    trend_section = (f"<h2 id='trendTitle'>趨勢股 16 檔</h2>"
+                     f"<p class='sub' id='trendNote'>{payload.get('trend_note','')}</p>"
+                     "<div id='trend'></div>"
                      if payload["trend16"] else "")
     rotation_section = ""
     if payload.get("rotation"):
@@ -553,14 +601,18 @@ def render_page(payload):
 <p class="sub" id="heatHint"></p>
 <div id="rotation"></div>"""
     sections = f"""{rotation_section}
+{trend_section}
+<div style="margin:18px 0 2px"><label id="indLabel" for="ind">產業篩選（只篩選下方 A級／B級／右下角清單）</label><br>
+<select id="ind" onchange="renderList()"><option value="">全部產業</option>{ind_opts}</select></div>
 <h2 id="gradeATitle">{payload.get('grade_a_title','A級候選訊號（紙上觀察）')}</h2>
 <p class="sub" id="gradeANote">{payload['candidate_note']}</p>
+<p class="sub" id="abandonExplain"></p>
 <div id="cand"></div>
 <h2 id="gradeBTitle">{payload.get('grade_b_title','B級觀察訊號（不與A級混算）')}</h2>
 <p class="sub" id="gradeBNote">{payload.get('grade_b_note','')}</p>
 <div id="candb"></div>
 <h2 id="revTitle">右下角開盤觀察清單（低檔反轉，勝率未達50%標準）</h2><div id="rev"></div>
-{trend_section}"""
+"""
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -580,7 +632,6 @@ def render_page(payload):
 <div id="stats"></div>
 <div class="warn" id="warnBox">紙上觀察，不是買進推薦，也不預測漲跌。右下角策略回測勝率未達 50% 標準；候選策略證據不足以投入真實資金。參考進場價是判斷基準線，不是保證買得到的價格；開盤遠高於基準就不要追。</div>
 </section>
-<select id="ind" onchange="renderList()"><option value="">全部產業</option>{ind_opts}</select>
 {sections}
 <details><summary id="methodSummary">說明：策略與風險</summary><p id="methodNote">{payload['method_note']}</p></details>
 </div>
