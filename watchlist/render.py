@@ -618,7 +618,8 @@ window.addEventListener('hashchange',routeHash);
 // 只更新大盤/熱力圖/卡片現價與漲跌；訊號、紙上紀錄、
 // 參考進場/止盈/止損維持收盤資料，不因盤中價改寫。盤外自動停止。
 let liveOn=localStorage.getItem('wl-live')!=='0';
-let liveTimer=null,liveBusy=false,liveState='waiting',liveAt=null,liveProxyIdx=0;
+let liveTimer=null,liveTick=null,liveNextAt=null,liveBusy=false,liveState='waiting',liveAt=null,liveProxyIdx=0;
+const LIVE_MS=45000;
 const livePrev={}; // code -> 昨收（由收盤資料 close/gain 反推，首次固定）
 function livePrevClose(code){
   if(livePrev[code]!=null)return livePrev[code];
@@ -795,13 +796,20 @@ function liveStatusRender(){
   else txt=t('live_waiting');
   if(liveAt&&liveState!=='fail'&&(!open||!liveOn))
     txt+='｜'+t('live_updated')+' '+liveAt;
+  if(liveOn&&open){
+    if(liveBusy)txt+='｜'+t('live_refreshing');
+    else if(liveNextAt){
+      const sec=Math.max(0,Math.ceil((liveNextAt-Date.now())/1000));
+      txt+='｜'+t('live_next')+' '+sec+' '+t('live_sec');
+    }
+  }
   el.textContent=txt;
 }
 window.__liveLang=liveStatusRender;
 async function liveRefresh(manual){
   if(liveBusy)return;
   if(!manual&&(!liveOn||!marketOpenNow()||document.hidden)){liveStatusRender();return}
-  liveBusy=true;
+  liveBusy=true;liveStatusRender();
   try{
     const quotes=D.market==='tw'?await fetchLiveTW():await fetchLiveUS();
     const n=applyLive(quotes);
@@ -813,11 +821,19 @@ async function liveRefresh(manual){
     if(currentTheme&&document.getElementById('theme').style.display!=='none')
       showTheme(currentTheme);
   }catch(e){liveState='fail'}
-  liveBusy=false;liveStatusRender();
+  liveBusy=false;
+  liveNextAt=Date.now()+LIVE_MS; // 手動/自動刷新後都重新倒數45秒
+  liveStatusRender();
 }
 function liveSchedule(){
-  clearInterval(liveTimer);
-  liveTimer=setInterval(()=>liveRefresh(false),45000);
+  clearInterval(liveTimer);clearInterval(liveTick);
+  liveNextAt=Date.now()+LIVE_MS;
+  // 每秒更新倒數；到時自動刷新（盤外/關閉/背景分頁不抓，倒數也不顯示）
+  liveTick=setInterval(()=>{
+    if(liveOn&&marketOpenNow()&&!document.hidden&&!liveBusy
+       &&liveNextAt&&Date.now()>=liveNextAt)liveRefresh(false);
+    else liveStatusRender();
+  },1000);
   liveStatusRender();
   if(liveOn&&marketOpenNow())liveRefresh(false);
 }

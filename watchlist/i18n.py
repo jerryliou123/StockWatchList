@@ -283,6 +283,9 @@ UI = {
  "live_fail": {"zh-Hant":"即時來源連不上，維持收盤資料，稍後自動重試","en":"Live source unreachable — keeping close data, will retry","vi":"Không kết nối được nguồn trực tiếp — giữ dữ liệu đóng cửa, sẽ thử lại","th":"เชื่อมต่อแหล่งสดไม่ได้ ใช้ข้อมูลปิดตลาด จะลองใหม่","es":"Fuente en vivo no disponible: datos de cierre, reintentando","de":"Live-Quelle nicht erreichbar – Schlussdaten, neuer Versuch folgt"},
  "live_note": {"zh-Hant":"免費公開報價，可能延遲約15分鐘或被來源限流；僅更新大盤、熱力圖與卡片現價/漲跌，訊號與紙上紀錄仍以收盤資料為準，不作下單依據。","en":"Free public quotes may be delayed ~15 min or rate-limited; only index, heatmap and card prices update — signals/paper records stay on close data. Not for placing orders.","vi":"Báo giá miễn phí có thể chậm ~15 phút hoặc bị giới hạn; chỉ cập nhật chỉ số, bản đồ nhiệt và giá thẻ — tín hiệu vẫn theo dữ liệu đóng cửa. Không dùng để đặt lệnh.","th":"ราคาฟรีอาจช้า ~15 นาทีหรือถูกจำกัด อัปเดตเฉพาะดัชนี แผนที่ความร้อน และราคาบัตร สัญญาณยังใช้ข้อมูลปิดตลาด ไม่ใช้วางคำสั่ง","es":"Cotizaciones gratuitas con posible retraso de ~15 min o límites; solo índice, mapa de calor y precios — señales con datos de cierre. No para operar.","de":"Kostenlose Kurse ggf. ~15 Min. verzögert oder limitiert; nur Index, Heatmap, Kartenpreise — Signale bleiben Schlussdaten. Nicht für Orders."},
  "live_price": {"zh-Hant":"現價","en":"Live","vi":"Giá hiện tại","th":"ราคาสด","es":"En vivo","de":"Live"},
+ "live_next": {"zh-Hant":"下次刷新","en":"Next refresh in","vi":"Cập nhật tiếp sau","th":"รีเฟรชครั้งถัดไปใน","es":"Próxima actualización en","de":"Nächste Aktualisierung in"},
+ "live_sec": {"zh-Hant":"秒","en":"s","vi":"giây","th":"วินาที","es":"s","de":"s"},
+ "live_refreshing": {"zh-Hant":"刷新中…","en":"Refreshing…","vi":"Đang cập nhật…","th":"กำลังรีเฟรช…","es":"Actualizando…","de":"Aktualisiere…"},
  "lang_label": {"zh-Hant":"語言","en":"Language","vi":"Ngôn ngữ","th":"ภาษา","es":"Idioma","de":"Sprache"},
 }
 
