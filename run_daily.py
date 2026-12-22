@@ -152,7 +152,7 @@ def build(market, refresh=True):
                              if not math.isnan(r["ma50"])
                              and not math.isnan(r["ma200"])}
     stocks, reversal_all, candidates, candidates_b, unpassed, recent, recent_b, recent_rev, trend16 = {}, [], [], [], [], [], [], [], []
-    rotation_rows = []  # (code, name, industry, last_date, gain_pct) 題材輪動統計用
+    rotation_rows = []  # (code, name, industry, last_date, gain_pct, amount) 題材輪動 treemap 用；amount=今日成交額約值（收盤×量）
     failures = []
     data_date = None
     # 平行抓取（6 路）縮短每日運行；失敗退回快取，仍失敗記錄不編造
@@ -185,8 +185,12 @@ def build(market, refresh=True):
         stocks[code] = stock_payload(code, u["name"], industry, desc, rows,
                                      industry_en, desc_en)
         if not math.isnan(rows[-1]["gain"]):
+            amount = rows[-1]["close"] * float(rows[-1]["volume"] or 0)
+            if not amount or math.isnan(amount):
+                amount = rows[-1].get("turnover20") or 0
             rotation_rows.append((code, u["name"], theme_category(market, industry),
-                                  rows[-1]["date"], rows[-1]["gain"] * 100))
+                                  rows[-1]["date"], rows[-1]["gain"] * 100,
+                                  float(amount)))
         i = len(rows) - 1
         r = rows[i]
         score, comp = reversal_score(rows, i, market.upper())
@@ -346,10 +350,10 @@ def build(market, refresh=True):
         fresh = [x for x in rotation_rows if x[3] == data_date]
         stale = len(rotation_rows) - len(fresh)
         groups = {}
-        for code, name, cat, _d, gain in fresh:
-            groups.setdefault(cat, []).append((code, name, gain))
+        for code, name, cat, _d, gain, amount in fresh:
+            groups.setdefault(cat, []).append((code, name, gain, amount))
         for cat, items in groups.items():
-            gains = [g for _c, _n, g in items]
+            gains = [g for _c, _n, g, _a in items]
             top = max(items, key=lambda x: x[2])
             rotation.append({
                 "industry": cat, "industry_en": translate_industry(cat),
@@ -360,7 +364,13 @@ def build(market, refresh=True):
                 "limit_up": sum(1 for g in gains if g >= 9.5),
                 "top_code": top[0], "top_name": top[1],
                 "top_gain_pct": round(top[2], 2),
-                "members": [c for c, _n, _g in sorted(items, key=lambda x: -x[2])],
+                "members": [c for c, _n, _g, _a in sorted(items, key=lambda x: -x[2])],
+                # treemap 格子：大小依今日成交額（無市值資料，以成交額代替）
+                "member_rows": [{"code": c, "name": n,
+                                 "gain_pct": round(g, 2),
+                                 "amount": round(a, 2)}
+                                for c, n, g, a in sorted(items, key=lambda x: -x[3])],
+                "amount": round(sum(a for _c, _n, _g, a in items), 2),
             })
         rotation.sort(key=lambda x: -x["avg_pct"])
         big_label = "漲停以漲幅≥9.5%計" if market == "tw" else "大漲以漲幅≥9.5%計（美股無漲跌停）"
@@ -369,7 +379,10 @@ def build(market, refresh=True):
             f"統計範圍：觀察池 {len(fresh)} 檔（資料日期 {data_date}），依{group_label}平均漲跌排序；"
             f"{big_label}。1 檔的類別只代表個股、不是題材。"
             + (f"另有 {stale} 檔資料日期較舊、未計入。" if stale else "")
-            + "點題材列進入該題材股票頁，看全部成分股。僅供看資金輪動方向，不是買進依據，"
+            + "熱力圖（treemap）：依題材分區、每檔一格，格子大小依今日成交額"
+              "（無市值資料以成交額代替，經平方根縮放避免單檔占滿），紅漲綠跌、"
+              "顏色越深漲跌幅越大（台股美股一致）。點股票格看個股詳情，"
+              "點題材標題進入該題材股票頁。僅供看資金輪動方向，不是買進依據，"
               "題材強不代表隔日續強。")
     payload = {
         "rotation": rotation, "rotation_note": rotation_note, "market": market,
