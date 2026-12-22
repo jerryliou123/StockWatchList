@@ -28,7 +28,7 @@ from watchlist.strategies import (candidate_indicators, exclusion_reasons,
                                   indicator_score, reference_prices,
                                   reversal_reasons, reversal_score,
                                   reversal_signal_type, scan_candidates,
-                                  settle, trend_score)
+                                  scan_reversal_paper, settle, trend_score)
 
 PKG = os.path.dirname(os.path.abspath(__file__))
 FORCED16 = ["NVDA", "SPCX", "ANT", "MU", "TSM", "GOOGL", "MSFT", "AAPL",
@@ -131,7 +131,16 @@ def build(market, refresh=True):
         market_note = ("S&P 500 站上 50 日與 200 日均線。" if market_ok else
                        "大盤偏弱（S&P 500 未同時站上 50/200 日均線），符合條件者先擱置。")
 
-    stocks, reversal_all, candidates, candidates_b, unpassed, recent, trend16 = {}, [], [], [], [], [], []
+    if market == "tw":
+        market_ok_by_date = {r["date"]: r["close"] > r["ma60"]
+                             for r in main_index if not math.isnan(r["ma60"])}
+    else:
+        market_ok_by_date = {r["date"]: (r["close"] > r["ma50"]
+                                         and r["close"] > r["ma200"])
+                             for r in main_index
+                             if not math.isnan(r["ma50"])
+                             and not math.isnan(r["ma200"])}
+    stocks, reversal_all, candidates, candidates_b, unpassed, recent, recent_b, recent_rev, trend16 = {}, [], [], [], [], [], [], [], []
     rotation_rows = []  # (code, name, industry, last_date, gain_pct) 題材輪動統計用
     failures = []
     data_date = None
@@ -182,6 +191,38 @@ def build(market, refresh=True):
             "t1": round(ref["t1"], 4), "t15": round(ref["t15"], 4),
             "t2": round(ref["t2"], 4), "dual": False,
         })
+        # 右下角近30日紙上紀錄（與A/B分開；最新訊號已在上方清單，不重複）
+        for s in scan_reversal_paper(rows, market.upper(), market_ok_by_date):
+            sig_date = rows[s["_i"]]["date"]
+            if sig_date == rows[-1]["date"]:
+                continue
+            if sig_date < rows[-1]["date"] - timedelta(days=30):
+                continue
+            latest_close = rows[-1]["close"]
+            if s["status"] == "shelved":
+                status_zh = "擱置未進場（訊號日大盤偏弱，不計損益）"
+            elif s["status"] == "abandoned_gap_up":
+                status_zh = f"已放棄（隔日開盤 {s['entry_price']} 跳空高開>5%）"
+            elif s["status"] == "open":
+                unreal = (latest_close / s["entry_price"] - 1) * 100
+                status_zh = (f"持有中第{s['hold_days']}日，紙上進場 {s['entry_price']}，"
+                             f"最新收盤 {latest_close:.2f}（{unreal:+.1f}%），不是新進場點")
+            elif s["status"] == "closed":
+                status_zh = f"已結算：{s['result']} {s['net_return_pct']:+.2f}%"
+            else:
+                status_zh = "待進場（隔日開盤判斷）"
+            recent_rev.append({
+                "code": code, "name": u["name"], "industry": industry,
+                "desc": desc, "signal_date": str(sig_date),
+                "signal_type": s["signal_type"], "score": s["score"],
+                "close": s["close"], "entry_ref": s["entry_ref"],
+                "entry_date": s["entry_date"], "entry_price": s["entry_price"],
+                "stop": s["stop"], "target": s["target"],
+                "status": s["status"], "status_zh": status_zh,
+                "result": s["result"], "net_return_pct": s["net_return_pct"],
+                "hold_days": s["hold_days"], "reasons": s["reasons"],
+                "dual": False,
+            })
         # 候選訊號
         for s in scan_candidates(rows, market.upper()):
             si = s["_i"]
@@ -190,6 +231,19 @@ def build(market, refresh=True):
                                        index_ret20.get(sig_date))
             iscore, idetail = indicator_score(market.upper(), ind)
             passed = iscore >= 40 if s["strategy"] == "US-E06" else True
+            # 美股分級：A=US-E06W（分數>=40）；B=US-E06分數<40 或 US-A17對照
+            grade, source_zh, hist_win = (s.get("grade", ""), s.get("source_zh", ""),
+                                          s.get("hist_win", ""))
+            if market == "us":
+                if s["strategy"] == "US-E06" and passed:
+                    grade, source_zh = "A", "A級｜US-E06W 分數≥40"
+                    hist_win = "歷史勝率67.6%（樣本外65.3%）"
+                elif s["strategy"] == "US-E06":
+                    grade, source_zh = "B", "B級｜US-E06 分數<40（未過門檻）"
+                    hist_win = "歷史勝率57.1%（樣本外53.1%）"
+                elif s["strategy"] == "US-A17":
+                    grade, source_zh = "B", "B級｜US-A17 對照（小賺出場）"
+                    hist_win = "歷史勝率70.0%但期望值僅+0.70%（對照組）"
             st = settle(rows, si, s["tp_pct"], s["sl_dist"], s["max_hold"],
                         market.upper())
             ref_close = rows[si]["close"]
@@ -207,8 +261,8 @@ def build(market, refresh=True):
             entry_price = st["entry_price"] or ref_close
             row = {
                 "code": code, "name": u["name"], "industry": industry, "desc": desc,
-                "grade": s.get("grade", ""), "source_zh": s.get("source_zh", ""),
-                "hist_win": s.get("hist_win", ""),
+                "grade": grade, "source_zh": source_zh,
+                "hist_win": hist_win,
                 "strategy": s["strategy"] + ("W" if s["strategy"] == "US-E06" and passed else ""),
                 "signal_date": str(sig_date), "close": round(ref_close, 4),
                 "abandon": round(ref_close * 1.05, 4),
@@ -221,13 +275,13 @@ def build(market, refresh=True):
                 "net_return_pct": st["net_return_pct"],
             }
             if sig_date == rows[-1]["date"]:
-                if s.get("grade") == "B":
+                if grade == "B":
                     candidates_b.append(row)
                 else:
-                    (candidates if passed else unpassed).append(row)
-            elif (sig_date >= rows[-1]["date"] - timedelta(days=30) and passed
-                    and s.get("grade") != "B"):
-                recent.append(row)
+                    candidates.append(row)
+            elif sig_date >= rows[-1]["date"] - timedelta(days=30):
+                # 近30日紙上紀錄 A/B 分開列，不混算；最新訊號已在上方清單，不重複
+                (recent_b if grade == "B" else recent).append(row)
         if market == "us" and code in FORCED16:
             trend16.append({
                 "code": code, "name": u["name"], "industry": industry, "desc": desc,
@@ -253,13 +307,20 @@ def build(market, refresh=True):
         for x in lst:
             x["dual"] = x["code"] in dual_codes
     recent.sort(key=lambda x: x["signal_date"], reverse=True)
-    settled = [x for x in recent if x["status"] == "closed"]
-    wins = [x for x in settled if (x["net_return_pct"] or 0) > 0]
-    paper_note = ""
-    if settled:
+    recent_b.sort(key=lambda x: x["signal_date"], reverse=True)
+
+    def _paper_note(rows_recent, label):
+        settled = [x for x in rows_recent if x["status"] == "closed"]
+        if not settled:
+            return ""
+        wins = [x for x in settled if (x["net_return_pct"] or 0) > 0]
         avg = sum(x["net_return_pct"] for x in settled) / len(settled)
-        paper_note = (f"近30日已結算 {len(settled)} 筆，勝率 {len(wins)/len(settled)*100:.1f}%，"
-                      f"平均 {avg:+.2f}%/筆（紙上紀錄，樣本小）。")
+        return (f"{label}近30日已結算 {len(settled)} 筆，勝率 {len(wins)/len(settled)*100:.1f}%，"
+                f"平均 {avg:+.2f}%/筆（紙上紀錄，樣本小，不與另一級混算）。")
+    paper_note = _paper_note(recent, "A級")
+    paper_note_b = _paper_note(recent_b, "B級")
+    recent_rev.sort(key=lambda x: x["signal_date"], reverse=True)
+    reversal_paper_note = _paper_note(recent_rev, "右下角正式進場")
     # 今日題材輪動（台股＋美股）：依題材分組統計當日漲跌，平均漲幅排序
     rotation, rotation_note = [], ""
     if rotation_rows:
@@ -299,19 +360,30 @@ def build(market, refresh=True):
         "reversal": reversal_list,
         "top_scores": [x for x in reversal_all if not x["qualifies"]][:10],
         "candidates": candidates, "candidates_b": candidates_b,
-        "candidates_unpassed": unpassed, "graded": market == "tw",
-        "recent": recent[:30], "trend16": sorted(
+        "candidates_unpassed": unpassed, "graded": True,
+        "grade_a_title": ("A級候選訊號（歷史勝率62.8%，紙上觀察）" if market == "tw"
+                          else "A級候選訊號（US-E06W，歷史勝率67.6%、樣本外65.3%，紙上觀察）"),
+        "grade_b_title": ("B級觀察訊號（歷史勝率約50-55%，不與A級混算）" if market == "tw"
+                          else "B級觀察訊號（未過門檻／對照組，不與A級混算）"),
+        "recent": recent[:30], "recent_b": recent_b[:30],
+        "recent_rev": recent_rev[:30],
+        "reversal_paper_note": reversal_paper_note, "trend16": sorted(
             trend16, key=lambda x: FORCED16.index(x["code"])),
         "stocks": stocks,
         "candidate_note": (
 "A級 TW-GAP15：跳空上漲>5%收黑（歷史勝率62.8%、樣本外64.6%），隔日開盤進場（再跳空>5%放棄），+15%止盈、ATR止損、最長20日；指標分數僅參考、不設門檻。" + paper_note
             if market == "tw" else
-            "US-E06W：60日漲>20%且RSI2<20且指標分數≥40，+10%/-10%、最長60日；US-A17為對照組。" + paper_note),
+            "A級 US-E06W：60日漲>20%且RSI2<20且指標分數≥40（歷史勝率67.6%、樣本外65.3%），隔日開盤進場（跳空>5%放棄），+10%止盈/-10%止損、最長60日。" + paper_note),
         "grade_b_note": (
             "B級觀察（不與A級混算）：跳空4-5%收黑增量歷史勝率54.5%；"
             "低檔放量長紅7%歷史勝率50.6%。同出場（隔日開盤、跳空>5%放棄、"
             "+15%止盈、ATR止損、最長20日），品質低於A級，紙上觀察累積紀錄。"
-            if market == "tw" else ""),
+            if market == "tw" else
+            "B級觀察（不與A級混算）：US-E06指標分數<40（未過門檻）歷史勝率57.1%、"
+            "樣本外53.1%、樣本外期望值+0.85%/筆；US-A17對照組勝率70.0%但平均獲利僅"
+            "+3.12%、期望值+0.70%/筆（小賺出場，且為搜尋後挑選、證據不足），同列B級。"
+            "美股低檔放量長紅尚未回測，不列入，避免套用台股數字。"
+            "品質／證據低於A級，紙上觀察累積紀錄。") + paper_note_b,
         "method_note": (
             "右下角反轉：築底結構、量能、均線、外資（台股）、KD/RSI、相對強度評分，門檻70，"
             "防追高過濾（單日漲幅、距月線、量能）在評分後；參考進場為近30日頸線，止損依ATR/築底低點，目標1R/1.5R/2R。"
@@ -339,7 +411,7 @@ def write_index(out_dir, dates):
     cards = []
     for market, label, desc in (
             ("tw", "台股觀察清單", "A級候選＋B級觀察＋右下角反轉（來源分級）"),
-            ("us", "美股觀察清單", "右下角反轉＋候選策略 US-E06W＋趨勢股 16 檔")):
+            ("us", "美股觀察清單", "A級候選＋B級觀察＋右下角反轉＋趨勢股 16 檔（來源分級）")):
         date = dates.get(market) or _existing_data_date(
             os.path.join(out_dir, f"{market}.html"))
         if date:
@@ -355,14 +427,15 @@ def write_index(out_dir, dates):
     html = f"""<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>台股／美股觀察清單</title>
 <style>
 body{{font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;
 margin:0;padding:24px 16px;background:#f6f7f9;color:#1a1d21}}
-main{{max-width:640px;margin:0 auto}}
+main{{max-width:1600px;margin:0 auto;padding:0 20px}} .cards{{display:grid;grid-template-columns:1fr;gap:14px}} @media(min-width:700px){{.cards{{grid-template-columns:1fr 1fr}}}}
 h1{{font-size:22px;margin:0 0 6px}} .sub{{color:#5b6470;font-size:14px;margin:0 0 20px}}
 .card{{display:block;background:#fff;border:1px solid #e2e6ea;border-radius:14px;
-padding:18px;margin:0 0 14px;text-decoration:none;color:inherit}}
+padding:18px;text-decoration:none;color:inherit}}
 .card h2{{margin:0 0 6px;font-size:18px}} .card p{{margin:0 0 4px;color:#5b6470;font-size:14px}}
 .card .date{{color:#1a1d21;font-weight:600}} .off{{opacity:.65}}
 .note{{color:#5b6470;font-size:13px;line-height:1.7}}
@@ -371,7 +444,7 @@ padding:18px;margin:0 0 14px;text-decoration:none;color:inherit}}
 </style></head><body><main>
 <h1>台股／美股觀察清單</h1>
 <p class="sub">入口頁產生時間 {generated}（台北時間）｜各頁資料日期如下</p>
-{''.join(cards)}
+<div class="cards">{''.join(cards)}</div>
 <p class="note">紙上觀察用，不是買進推薦，也不預測漲跌。策略回測證據不足以投入真實資金，
 先累積紙上紀錄再評估。參考進場／止損／止盈為規則計算的參考價格，不是保證成交價。</p>
 </main></body></html>
@@ -402,6 +475,7 @@ def main():
             f.write(html)
         print(f"資料日期 {payload['data_date']}｜右下角 {len(payload['reversal'])} 檔｜"
               f"A級 {len(payload['candidates'])} 檔｜B級 {len(payload.get('candidates_b', []))} 檔｜"
+              f"右下角近30日紙上 {len(payload.get('recent_rev', []))} 筆｜"
               f"雙訊號 {sum(1 for x in payload['reversal'] if x['dual'])} 檔")
         if failures:
             print(f"失敗 {len(failures)} 檔：{failures}", file=sys.stderr)
