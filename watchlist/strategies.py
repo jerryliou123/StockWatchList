@@ -2,8 +2,10 @@
 
 右下角反轉：台股評分 築底25/量能20/均線20/外資15/KD-RSI10/相對強度10；
 美股 築底30/量能25/均線20/KD-RSI10/相對強度15。門檻 70，防追高過濾在評分後。
-候選：台股 TW-GAP15（跳空>5%收黑、隔日開盤、再跳空>5%放棄、+15%止盈、
-ATR止損5-12%、最長20日，分數僅顯示）；美股 US-E06W（60日漲>20%且RSI2<20
+候選：台股 A級 TW-GAP15（跳空>5%收黑、隔日開盤、再跳空>5%放棄、+15%止盈、
+ATR止損5-12%、最長20日，分數僅顯示）；B級觀察（跳空4-5%收黑增量、
+低檔放量長紅漲幅>=7%，同出場，歷史勝率約50-55%，不與A級混算）；
+美股 US-E06W（60日漲>20%且RSI2<20
 且指標分數>=40、+10%/-10%、最長60日）＋ US-A17 對照。
 全部紙上觀察，不是買進推薦。
 """
@@ -289,12 +291,39 @@ def scan_candidates(rows, market, lookback_days=200):
     for i in range(start, len(rows)):
         r = rows[i]
         if market == "TW":
-            if r["gap"] > 0.05 and r["close"] <= r["open"] and r["close"] >= 10 \
-                    and r["turnover20"] >= 5e7:
+            base_tw = r["close"] >= 10 and r["turnover20"] >= 5e7
+            if base_tw and r["close"] <= r["open"] and r["gap"] > 0.04:
                 sl = min(max(2.5 * r["atr14"] / r["close"], 0.05), 0.12)
-                out.append({"strategy": "TW-GAP15", "_i": i, "tp_pct": 0.15,
-                            "sl_dist": sl, "max_hold": 20,
-                            "reason": f"開盤跳空上漲 {r['gap']*100:.1f}% 但收盤低於開盤（收黑），強勢跳空後回落，隔日觀察是否續強"})
+                if r["gap"] > 0.05:
+                    out.append({"strategy": "TW-GAP15", "grade": "A",
+                                "source_zh": "A級｜跳空>5%收黑",
+                                "hist_win": "歷史勝率62.8%（樣本外64.6%）",
+                                "_i": i, "tp_pct": 0.15,
+                                "sl_dist": sl, "max_hold": 20,
+                                "reason": f"開盤跳空上漲 {r['gap']*100:.1f}% 但收盤低於開盤（收黑），強勢跳空後回落，隔日觀察是否續強"})
+                else:
+                    out.append({"strategy": "TW-GAP45", "grade": "B",
+                                "source_zh": "B級｜跳空4-5%收黑",
+                                "hist_win": "歷史勝率54.5%",
+                                "_i": i, "tp_pct": 0.15,
+                                "sl_dist": sl, "max_hold": 20,
+                                "reason": f"開盤跳空上漲 {r['gap']*100:.1f}%（4-5%增量）但收盤低於開盤（收黑），品質低於A級，僅觀察"})
+            # B級：低檔放量長紅（漲幅>=7%版，定義同 signal_pool 回測）
+            if base_tw and i >= 1:
+                prev = rows[i - 1]
+                body = (r["close"] - r["open"]) / prev["close"]
+                if (_between(prev["dd120"], -0.50, -0.05)
+                        and not math.isnan(prev["dist_ma20"])
+                        and prev["dist_ma20"] <= 0.06
+                        and r["vol_ratio"] >= 2.0 and r["gain"] >= 0.07
+                        and r["close"] > r["open"] and body >= 0.03):
+                    sl = min(max(2.5 * r["atr14"] / r["close"], 0.05), 0.12)
+                    out.append({"strategy": "TW-LOWRED7", "grade": "B",
+                                "source_zh": "B級｜低檔放量長紅7%",
+                                "hist_win": "歷史勝率50.6%",
+                                "_i": i, "tp_pct": 0.15,
+                                "sl_dist": sl, "max_hold": 20,
+                                "reason": f"低檔放量長紅：當日漲 {r['gain']*100:.1f}%、量比 {r['vol_ratio']:.1f}x、前日距120日高點 {prev['dd120']*100:.1f}%，起漲第一根觀察，隔日跳空>5%放棄"})
         else:
             base = r["close"] >= 10 and r["dollar_vol20_prior"] >= 50e6 and i >= 59
             if not base:

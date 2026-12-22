@@ -1,6 +1,7 @@
 """產生單檔 HTML 觀察清單頁（離線可開，無外部 CDN）。
 
-版面：右下角清單在前、候選訊號在後（美股趨勢16檔最後）；精簡卡片整卡可點；
+版面：台股來源分級 A級候選最上、B級觀察中間、右下角最後；
+美股右下角在前、候選在後、趨勢16檔最後。精簡卡片整卡可點；
 詳情 K 線可縮放/平移，輔助畫線開關顏色與線對應；返回還原位置。
 """
 import json
@@ -23,7 +24,13 @@ button{padding:6px 10px;border:1px solid #ccc;border-radius:8px;background:#fff;
 button.off{opacity:.35}.sw{display:inline-block;width:12px;height:4px;vertical-align:middle;margin-right:5px;border-radius:2px}
 canvas{width:100%;background:#fff;border:1px solid #e3e6ea;border-radius:10px;touch-action:none}
 .hl{outline:3px solid #ffb300}
-@media(prefers-color-scheme:dark){body{background:#14161a;color:#e8eaed}.card,.idxcard,details,canvas{background:#1e2126;border-color:#333}.tag{background:#2a2e35;color:#ccc}input,select,button{background:#1e2126;color:#e8eaed;border-color:#444}.warn{background:#3a2f14;color:#f5d78a;border-color:#8a6d2f}.sub{color:#9aa0a6}}
+.rot{background:#fff;border:1px solid #e3e6ea;border-radius:10px;padding:10px 12px;margin:8px 0}
+.rotrow{display:grid;grid-template-columns:86px 1fr 118px;gap:8px;align-items:center;padding:3px 0;cursor:pointer;font-size:13px}
+.rotbar{position:relative;height:14px;background:#eef1f5;border-radius:4px}
+.rotbar i{position:absolute;top:0;height:100%;border-radius:4px}
+.rotbar .zero{position:absolute;left:50%;top:-2px;width:1px;height:18px;background:#bbb}
+.rotmeta{color:#777;font-size:12px;text-align:right}
+@media(prefers-color-scheme:dark){body{background:#14161a;color:#e8eaed}.card,.idxcard,details,canvas,.rot{background:#1e2126;border-color:#333}.rotbar{background:#2a2e35}.rotmeta{color:#9aa0a6}.tag{background:#2a2e35;color:#ccc}input,select,button{background:#1e2126;color:#e8eaed;border-color:#444}.warn{background:#3a2f14;color:#f5d78a;border-color:#8a6d2f}.sub{color:#9aa0a6}}
 """
 
 JS = r"""
@@ -54,27 +61,55 @@ function cardHTML(s,kind){
       <div>漲跌<b class="${cls(s.gain_pct)}">${pct(s.gain_pct)}</b></div>
       <div>趨勢分<b>${s.trend_score}</b></div><div>RSI14<b>${fmt(s.rsi14,1)}</b></div></div>`;
   }
+  const grade=s.grade?`<span class="tag">${s.source_zh}｜${s.hist_win}</span>`:'';
   return `<div class="card${s.dual?' dual':''}" id="card-${s.code}" onclick="openStock('${s.code}')">
-    <b>${s.code} ${s.name}</b>${dual}<br><span class="tag">${s.industry}</span>${body}</div>`;
+    <b>${s.code} ${s.name}</b>${dual}<br><span class="tag">${s.industry}</span>${grade}
+    <div class="muted">${s.desc||''}</div>${body}</div>`;
 }
 function renderList(){
   const q=(document.getElementById('q').value||'').toLowerCase();
   const ind=document.getElementById('ind').value;
-  const match=s=>(!q||(s.code+' '+s.name+' '+s.industry).toLowerCase().includes(q))&&(!ind||s.industry.includes(ind));
+  const match=s=>(!q||(s.code+' '+s.name+' '+s.industry+' '+(s.desc||'')).toLowerCase().includes(q))&&(!ind||s.industry.includes(ind));
   const rev=D.reversal.filter(match), cand=D.candidates.filter(match);
+  const candB=(D.candidates_b||[]).filter(match);
   const formal=D.reversal.filter(s=>s.status==='符合條件').length;
   const shelved=D.reversal.filter(s=>s.held_back).length;
-  document.getElementById('rev').innerHTML=
-    '<p style="font-size:1.2em"><b>正式符合 '+formal+' 檔｜擱置 '+shelved+' 檔｜候選訊號 '+D.candidates.length+' 檔</b></p>'
-    +(rev.length?rev.map(s=>cardHTML(s,'rev')).join(''):'<p class="muted">符合條件 0 檔（誠實顯示，不硬湊）</p>')
-    +'<h3>分數最高（未列入原因）</h3>'+D.top_scores.filter(match).map(s=>cardHTML(s,'rev')).join('');
+  const stats=D.graded
+    ? '<p style="font-size:1.2em"><b>A級候選 '+D.candidates.length+' 檔｜B級觀察 '+(D.candidates_b||[]).length+' 檔｜右下角正式 '+formal+' 檔｜擱置 '+shelved+' 檔</b></p>'
+    : '<p style="font-size:1.2em"><b>正式符合 '+formal+' 檔｜擱置 '+shelved+' 檔｜候選訊號 '+D.candidates.length+' 檔</b></p>';
+  document.getElementById('stats').innerHTML=stats;
+  const revHTML=(rev.length?rev.map(s=>cardHTML(s,'rev')).join(''):'<p class="muted">符合條件 0 檔（誠實顯示，不硬湊）</p>')
+    +'<h3>分數最高（未列入／擱置原因）</h3>'+D.top_scores.filter(match).map(s=>cardHTML(s,'rev')).join('');
+  document.getElementById('rev').innerHTML=revHTML;
   document.getElementById('cand').innerHTML=
     (cand.length?cand.map(s=>cardHTML(s,'cand')).join(''):'<p class="muted">最新候選訊號 0 檔</p>')
     +(D.candidates_unpassed.length?'<h3>未通過分數門檻（不列正式清單）</h3>'+D.candidates_unpassed.filter(match).map(s=>cardHTML(s,'cand')).join(''):'')
-    +(D.recent.length?'<h3>近30日紙上紀錄（已進場者不是新進場點）</h3>'+D.recent.filter(match).map(s=>cardHTML(s,'cand')).join(''):'');
+    +(D.recent.length?'<h3>近30日紙上紀錄（A級；已進場者不是新進場點）</h3>'+D.recent.filter(match).map(s=>cardHTML(s,'cand')).join(''):'');
+  const bEl=document.getElementById('candb');
+  if(bEl)bEl.innerHTML=candB.length?candB.map(s=>cardHTML(s,'cand')).join(''):'<p class="muted">B級最新訊號 0 檔</p>';
   if(D.trend16.length)document.getElementById('trend').innerHTML=D.trend16.filter(match).map(s=>cardHTML(s,'trend')).join('');
   const hint=document.getElementById('qhint');
-  if(hint)hint.textContent=q?('搜尋「'+q+'」· 右下角 '+rev.length+' 檔 · 候選 '+cand.length+' 檔 · 按 Enter 跳到下方結果'):'';
+  if(hint)hint.textContent=q?('搜尋「'+q+'」· A級 '+cand.length+' 檔 · B級 '+candB.length+' 檔 · 右下角 '+rev.length+' 檔 · 按 Enter 跳到下方結果'):'';
+}
+let rotAll=false;
+function renderRotation(){
+  const el=document.getElementById('rotation');if(!el||!D.rotation||!D.rotation.length)return;
+  const rows=rotAll?D.rotation:D.rotation.slice(0,12);
+  const max=Math.max(1,...D.rotation.map(r=>Math.abs(r.avg_pct)));
+  el.innerHTML='<div class="rot">'+rows.map(r=>{
+    const w=Math.abs(r.avg_pct)/max*50, up=r.avg_pct>=0;
+    const bar=`<i style="${up?'left:50%':'right:50%'};width:${w}%;background:${up?'#d32f2f':'#1e8e3e'}"></i>`;
+    const lu=r.limit_up?`｜漲停 ${r.limit_up}`:'';
+    return `<div class="rotrow" style="${r.n===1?'opacity:.6':''}" onclick="filterIndustry('${r.industry}')" title="點選篩選此產業">
+      <b>${r.industry}${r.n===1?'（1檔）':''}</b><div class="rotbar"><span class="zero"></span>${bar}</div>
+      <div class="rotmeta"><span class="${cls(r.avg_pct)}"><b>${pct(r.avg_pct)}</b></span>｜漲 ${r.up}/${r.n}${lu}<br>最強 ${r.top_name} ${pct(r.top_gain_pct)}</div></div>`;
+  }).join('')
+  +(D.rotation.length>12?`<button onclick="rotAll=!rotAll;renderRotation()">${rotAll?'收起（只看前12）':'展開全部 '+D.rotation.length+' 類'}</button>`:'')
+  +'</div>';
+}
+function filterIndustry(cat){
+  const sel=document.getElementById('ind');sel.value=cat;renderList();
+  document.getElementById('stats').scrollIntoView({behavior:'smooth'});
 }
 function openStock(code){
   sessionStorage.setItem('scrollY',window.scrollY);sessionStorage.setItem('lastCode',code);
@@ -189,7 +224,7 @@ function draw(code){
 }
 window.addEventListener('hashchange',()=>{const m=location.hash.match(/stock=([^&]+)/);
   if(m)showDetail(decodeURIComponent(m[1]))});
-renderList();
+renderList();renderRotation();
 const _m=location.hash.match(/stock=([^&]+)/);if(_m)showDetail(decodeURIComponent(_m[1]));
 """
 
@@ -203,18 +238,38 @@ def render_page(payload):
         f'<br><span class="muted">{x["note"]}</span></div>'
         for x in payload["indices"])
     industries = sorted({s["industry"].split("｜")[0]
-                         for s in payload["reversal"] + payload["top_scores"]
-                         + payload["candidates"] + payload["trend16"]})
+                         for s in payload["stocks"].values()
+                         if s["industry"] != "指數"})
     ind_opts = "".join(f'<option value="{i}">{i}</option>' for i in industries)
     trend_section = ("<h2>趨勢股 16 檔</h2><div id='trend'></div>"
                      if payload["trend16"] else "")
+    rotation_section = ""
+    if payload.get("rotation"):
+        rotation_section = f"""<h2>今日題材輪動（產業平均漲跌）</h2>
+<p class="sub">{payload.get('rotation_note','')}</p>
+<div id="rotation"></div>"""
+    if payload.get("graded"):
+        sections = f"""{rotation_section}
+<h2>A級候選訊號（歷史勝率62.8%，紙上觀察）</h2>
+<p class="sub">{payload['candidate_note']}</p>
+<div id="cand"></div>
+<h2>B級觀察訊號（歷史勝率約50-55%，不與A級混算）</h2>
+<p class="sub">{payload.get('grade_b_note','')}</p>
+<div id="candb"></div>
+<h2>右下角開盤觀察清單（低檔反轉，勝率未達50%標準）</h2><div id="rev"></div>"""
+    else:
+        sections = f"""<h2>右下角開盤觀察清單</h2><div id="rev"></div>
+<h2>候選策略訊號（紙上觀察）</h2>
+<p class="sub">{payload['candidate_note']}</p>
+<div id="cand"></div>
+{trend_section}"""
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{payload['title']}</title><style>{CSS}</style></head>
 <body><div class="wrap">
 <div id="list">
-<input id="q" placeholder="搜尋代號／名稱／產業" oninput="renderList()" onkeydown="if(event.key==='Enter')document.getElementById('rev').scrollIntoView({{behavior:'smooth'}})" style="width:100%">
+<input id="q" placeholder="搜尋代號／名稱／產業" oninput="renderList()" onkeydown="if(event.key==='Enter')document.getElementById('stats').scrollIntoView({{behavior:'smooth'}})" style="width:100%">
 <div id="qhint" class="muted"></div>
 <h1>{payload['title']}</h1>
 <div class="sub">資料日期 {payload['data_date']}｜產生時間 {payload['generated_at']}</div>
@@ -222,11 +277,8 @@ def render_page(payload):
 <div class="idx">{idx_cards}</div>
 <p class="sub">{payload['market_note']}</p>
 <select id="ind" onchange="renderList()"><option value="">全部產業</option>{ind_opts}</select>
-<h2>右下角開盤觀察清單</h2><div id="rev"></div>
-<h2>候選策略訊號（紙上觀察）</h2>
-<p class="sub">{payload['candidate_note']}</p>
-<div id="cand"></div>
-{trend_section}
+<div id="stats"></div>
+{sections}
 <details><summary>說明：策略與風險</summary><p>{payload['method_note']}</p></details>
 </div>
 <div id="detail" style="display:none"></div>
