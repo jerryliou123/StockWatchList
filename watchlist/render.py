@@ -2,7 +2,7 @@
 
 版面（量身訂製 GUI）：搜尋框置頂、接著大盤狀態卡（含大盤小走勢圖）先看大盤；
 台股與美股一致來源分級，A級候選、B級觀察、右下角依序；美股趨勢16檔在右下角之後。
-今日題材輪動為 treemap 熱力圖（依題材分區、每檔一格、大小依今日成交額、紅漲綠跌）；清單卡片帶迷你走勢線（近30日 sparkline）。
+今日題材輪動為 treemap 熱力圖（相近產業合併成大題材分區、每檔一格、大小依今日成交額、紅漲綠跌、大型權值股靠左靠上）；清單卡片帶迷你走勢線（近30日 sparkline）。
 響應式：手機單欄、電腦多欄卡片牆；清單卡片精簡只留關鍵數字，點進詳情才看
 公司介紹與完整指標；深淺色跟隨系統。介面六語切換（繁中預設、英/越/泰/西/德），
 公司介紹繁中＋英文（其他語言顯示英文版）。精簡卡片整卡可點；
@@ -122,7 +122,7 @@ function cardHTML(s,kind){
       <div>${t('signal_date')}<b>${s.signal_date}</b></div><div>${t('score')}<b>${s.score.toFixed(0)}</b></div>
       <div>${s.entry_price?t('paper_entry'):t('ref_entry_short')}<b>${fmt(s.entry_price||s.entry_ref)}</b></div>
       <div>${t('status')}<b>${trDyn(s.status_zh)}</b></div></div>`;
-  }else if(kind==='cand'){
+  }else if(kind==='cand'||kind==='candpaper'){
     body=`<div class="grid">
       <div>${t('signal_close')}<b>${fmt(s.close)}</b></div><div>${t('indicator_score')}<b>${s.indicator_score}</b></div>
       <div>${t('abandon')}<b>${fmt(s.abandon)}</b></div><div>${t('status')}<b>${trDyn(s.status_zh)}</b></div></div>`;
@@ -131,7 +131,14 @@ function cardHTML(s,kind){
       <div>${t('gain')}<b class="${cls(s.gain_pct)}">${pct(s.gain_pct)}</b></div>
       <div>${t('trend_score')}<b>${s.trend_score}</b></div></div>`;
   }
-  const grade=s.grade?`<span class="tag">${trDyn(s.source_zh)}｜${trDyn(s.hist_win)}</span>`:'';
+  // 近30日紙上紀錄：標題已寫分級與策略，每卡不再重複「A級｜跳空>5%收黑｜歷史勝率…」；
+  // B級有兩種來源，只留來源子類（不重複B級與勝率）以便區分。
+  let grade='';
+  if(s.grade&&kind==='candpaper'){
+    if(s.grade==='B')grade=`<span class="tag">${trDyn((s.source_zh||'').split('｜').slice(1).join('｜'))}</span>`;
+  }else if(s.grade){
+    grade=`<span class="tag">${trDyn(s.source_zh)}｜${trDyn(s.hist_win)}</span>`;
+  }
   return `<div class="card${s.dual?' dual':''}" id="card-${s.code}" onclick="openStock('${s.code}')">
     <div class="cardhead"><div><b>${s.code} ${s.name}</b>${dual}<br><span class="tag">${indOf(s)}</span>${grade}</div>${cardSpark(s.code)}</div>${body}</div>`;
 }
@@ -142,7 +149,8 @@ function cardWall(items,kind,empty){
 function renderList(){
   const q=(document.getElementById('q').value||'').toLowerCase();
   const ind=document.getElementById('ind').value;
-  const match=s=>(!q||(s.code+' '+s.name+' '+s.industry+' '+(s.industry_en||'')+' '+(s.desc||'')+' '+(s.desc_en||'')).toLowerCase().includes(q))&&(!ind||s.industry.includes(ind));
+  const themeOf={};(D.rotation||[]).forEach(r=>(r.members||[]).forEach(c=>themeOf[c]=r.industry));
+  const match=s=>(!q||(s.code+' '+s.name+' '+s.industry+' '+(s.industry_en||'')+' '+(s.desc||'')+' '+(s.desc_en||'')).toLowerCase().includes(q))&&(!ind||themeOf[s.code]===ind||(D.stocks[s.code]||{}).theme===ind||s.industry.includes(ind));
   const rev=D.reversal.filter(match), cand=D.candidates.filter(match);
   const candB=(D.candidates_b||[]).filter(match);
   const formal=D.reversal.filter(s=>s.status==='符合條件').length;
@@ -163,24 +171,27 @@ function renderList(){
     +`<p class="muted">${t('top_note')}</p>`
     +cardWall(topList,'rev',t('empty_none'))
     +`<h3>${t('rev_paper_h')}</h3>`
-    +`<p class="muted">${t('rev_paper_note')}${LANG==='zh-Hant'?(D.reversal_paper_note||''):''}</p>`
+    +`<p class="muted">${t('rev_paper_note')}${LANG==='zh-Hant'?(D.reversal_paper_note||''):''} ${t('paper_retention_note')}</p>`
     +cardWall((D.recent_rev||[]).filter(match),'revpaper',t('empty_rev_paper'));
   document.getElementById('rev').innerHTML=revHTML;
   document.getElementById('cand').innerHTML=
     cardWall(cand,'cand',t('empty_a'))
     +`<h3>${t('paper_a_h')}</h3>`
-    +cardWall((D.recent||[]).filter(match),'cand',t('empty_paper_a'));
+    +`<p class="muted">${t('paper_retention_note')}</p>`
+    +cardWall((D.recent||[]).filter(match),'candpaper',t('empty_paper_a'));
   const bEl=document.getElementById('candb');
   if(bEl)bEl.innerHTML=cardWall(candB,'cand',t('empty_b'))
     +`<h3>${t('paper_b_h')}</h3>`
-    +cardWall((D.recent_b||[]).filter(match),'cand',t('empty_paper_b'));
+    +`<p class="muted">${t('paper_retention_note')}</p>`
+    +cardWall((D.recent_b||[]).filter(match),'candpaper',t('empty_paper_b'));
   if(D.trend16.length)document.getElementById('trend').innerHTML=cardWall(D.trend16.filter(match),'trend',t('empty_trend'));
   const hint=document.getElementById('qhint');
   if(hint)hint.textContent=q?('「'+q+'」· '+t('stats_a')+' '+cand.length+' · '+t('stats_b')+' '+candB.length+' · '+t('stats_rev')+' '+rev.length+' · '+t('search_hint')):'';
 }
 // ---- 今日題材輪動 treemap 熱力圖（取代熱力色塊＋長條圖，只留一張圖） ----
-// 依題材分區、每檔一格；格子大小依今日成交額（無市值資料以成交額代替，
+// 依合併後大題材分區、每檔一格；格子大小依今日成交額（無市值資料以成交額代替，
 // 平方根縮放避免單檔占滿）；紅漲綠跌、顏色深淺依漲跌幅（台美一致）。
+// 題材區與區內個股都依資料端順序排版：大型權值股靠左靠上。
 // 點股票格進個股詳情，點題材標題進題材股票頁。
 function esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function cellColor(gain){
@@ -195,9 +206,10 @@ function fmtAmount(a){
   if(D.market==='tw')return (a/1e8).toFixed(a>=1e10?0:1)+'億';
   return a>=1e9?'$'+(a/1e9).toFixed(1)+'B':'$'+(a/1e6).toFixed(0)+'M';
 }
-// squarified treemap：items 需含 weight，回傳 [{item,x,y,w,h}]
+// squarified treemap：items 需含 weight，回傳 [{item,x,y,w,h}]。
+// 保留傳入順序排版（大型權值股已在資料端排最前，靠左靠上），格子面積仍依 weight。
 function squarify(items,x,y,w,h){
-  const out=[];const list=items.filter(i=>i.weight>0).sort((a,b)=>b.weight-a.weight);
+  const out=[];const list=items.filter(i=>i.weight>0);
   const total=list.reduce((s,i)=>s+i.weight,0);
   if(!list.length||total<=0||w<=0||h<=0)return out;
   const scale=w*h/total;let cx=x,cy=y,cw=w,ch=h,row=[];
@@ -281,7 +293,7 @@ function showTheme(cat){
   currentTheme=cat;
   const rot=(D.rotation||[]).find(r=>r.industry===cat);
   let codes=rot&&rot.members?rot.members:Object.values(D.stocks)
-    .filter(s=>s.industry!=='指數'&&s.industry.split('｜')[0]===cat).map(s=>s.code);
+    .filter(s=>s.industry!=='指數'&&(s.theme===cat||s.industry.split('｜')[0]===cat)).map(s=>s.code);
   const revMap={};[...D.reversal,...D.top_scores].forEach(s=>revMap[s.code]=s);
   const items=codes.map(c=>D.stocks[c]).filter(Boolean)
     .sort((a,b)=>(b.gain_pct??-999)-(a.gain_pct??-999));
@@ -520,12 +532,16 @@ def render_page(payload):
         f'<span class="idxspark spark">{_spark_svg(x.get("spark"))}</span>'
         f'<span class="muted">{x["note"]}｜點看指數圖</span></div>'
         for x in payload["indices"])
-    industries = sorted({s["industry"].split("｜")[0]
-                         for s in payload["stocks"].values()
-                         if s["industry"] != "指數"})
+    if payload.get("rotation"):
+        industries = [(r["industry"], r.get("industry_en") or translate_industry(r["industry"]))
+                      for r in payload["rotation"]]
+    else:
+        industries = [(i, translate_industry(i)) for i in sorted(
+            {s["industry"].split("｜")[0] for s in payload["stocks"].values()
+             if s["industry"] != "指數"})]
     ind_opts = "".join(
-        f'<option value="{i}" data-en="{translate_industry(i)}">{i}</option>'
-        for i in industries)
+        f'<option value="{i}" data-en="{en}">{i}</option>'
+        for i, en in industries)
     lang_opts = "".join(f'<option value="{c}">{label}</option>'
                          for c, label in LANGS)
     trend_section = ("<h2 id='trendTitle'>趨勢股 16 檔</h2><div id='trend'></div>"
