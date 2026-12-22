@@ -5,7 +5,7 @@
 今日題材輪動為 treemap 熱力圖（相近產業合併成大題材分區、每檔一格、大小依今日成交額、紅漲綠跌、大型權值股靠左靠上）；清單卡片帶迷你走勢線（近30日 sparkline）。
 響應式：手機單欄、電腦多欄卡片牆；清單卡片精簡只留關鍵數字，點進詳情才看
 公司介紹與完整指標；深淺色跟隨系統。介面六語切換（繁中預設、英/越/泰/西/德），
-公司介紹繁中＋英文（其他語言顯示英文版）。錨點導航快速跳區、近30日紙上紀錄預設摺疊（點開才渲染）、熱力圖可切今日/5日/20日漲跌、台股卡片帶外資買賣超小標。精簡卡片整卡可點；
+公司介紹繁中＋英文（其他語言顯示英文版）。盤中即時刷新（瀏覽器端每45秒抓免費公開報價、盤外自動停止、只更新大盤/熱力圖/卡片現價）、錨點導航快速跳區、近30日紙上紀錄預設摺疊（點開才渲染）、熱力圖可切今日/5日/20日漲跌、台股卡片帶外資買賣超小標。精簡卡片整卡可點；
 詳情 K 線可縮放/平移，輔助畫線開關顏色與線對應；返回還原位置。
 """
 import json
@@ -68,6 +68,12 @@ details.paperfold .paperbody{padding:0 12px 12px}
 .ftag.buy{background:rgba(211,47,47,.14);color:#d32f2f}
 .ftag.sell{background:rgba(30,142,62,.14);color:#1e8e3e}
 .ftag.flat{background:var(--tag);color:var(--tagink)}
+.livebar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--tag);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:10px 0;font-size:13px}
+.livebar .dot{width:9px;height:9px;border-radius:50%;background:#999;display:inline-block}
+.livebar .dot.on{background:#d32f2f;animation:livepulse 1.6s infinite}
+@keyframes livepulse{0%,100%{opacity:1}50%{opacity:.35}}
+.livebar button{padding:4px 12px;border-radius:999px}
+.livebar button.on{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
 .treemap{position:relative;width:100%;background:#101216;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:8px 0}
 .tm-theme{position:absolute;overflow:hidden}
 .tm-head{height:20px;line-height:20px;padding:0 6px;font-size:11px;font-weight:700;color:#fff;background:rgba(0,0,0,.62);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
@@ -590,6 +596,7 @@ function applyStatic(){
 function setLang(l){
   LANG=l;localStorage.setItem('wl-lang',l);
   applyStatic();renderList();renderRotation();
+  if(window.__liveLang)window.__liveLang();
   if(currentCode)showDetail(currentCode);
   else if(currentTheme&&document.getElementById('theme').style.display!=='none')showTheme(currentTheme);
 }
@@ -602,7 +609,170 @@ function routeHash(){
   if(t2){showTheme(decodeURIComponent(t2[1]));return}
 }
 window.addEventListener('hashchange',routeHash);
-applyStatic();renderList();renderRotation();routeHash();
+
+// ---- 盤中即時刷新（瀏覽器端，每45秒） ----
+// 免費公開報價：台股 TWSE mis 批次、美股 Yahoo spark 批次；直連被 CORS 擋或限流時
+// 依序改走公開 proxy。只更新大盤/熱力圖/卡片現價與漲跌；訊號、紙上紀錄、
+// 參考進場/止盈/止損維持收盤資料，不因盤中價改寫。盤外自動停止。
+let liveOn=localStorage.getItem('wl-live')!=='0';
+let liveTimer=null,liveBusy=false,liveState='waiting',liveAt=null,liveProxyIdx=0;
+const livePrev={}; // code -> 昨收（由收盤資料 close/gain 反推，首次固定）
+function livePrevClose(code){
+  if(livePrev[code]!=null)return livePrev[code];
+  const st=D.stocks[code];if(!st||st.close==null||st.gain_pct==null)return null;
+  livePrev[code]=st.close/(1+st.gain_pct/100);return livePrev[code];
+}
+function marketOpenNow(){
+  const tz=D.market==='tw'?'Asia/Taipei':'America/New_York';
+  const parts=new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',
+    hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());
+  const g=k=>(parts.find(x=>x.type===k)||{}).value;
+  if(['Sat','Sun'].includes(g('weekday')))return false;
+  const mins=(+g('hour')%24)*60+(+g('minute'));
+  return D.market==='tw'?(mins>=540&&mins<=815):(mins>=570&&mins<=965);
+}
+const LIVE_PROXIES=[u=>u,
+  u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),
+  u=>'https://corsproxy.io/?url='+encodeURIComponent(u),
+  u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u)];
+async function liveFetchJSON(url){
+  // 從上次成功的 proxy 開始試；全部失敗丟錯，呼叫端維持收盤資料並稍後重試
+  let lastErr=null;
+  for(let i=0;i<LIVE_PROXIES.length;i++){
+    const idx=(liveProxyIdx+i)%LIVE_PROXIES.length;
+    try{
+      const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),12000);
+      const r=await fetch(LIVE_PROXIES[idx](url),{signal:ctl.signal,cache:'no-store'});
+      clearTimeout(to);
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      const j=await r.json();liveProxyIdx=idx;return j;
+    }catch(e){lastErr=e}
+  }
+  throw lastErr||new Error('live fetch failed');
+}
+async function fetchLiveTW(){
+  // TWSE mis 批次：tse_=上市、otc_=上櫃（依 Yahoo 代號 .TW/.TWO 判斷）
+  const codes=Object.values(D.stocks).filter(s=>s.industry!=='指數');
+  const ex=codes.map(s=>((s.yahoo||'').endsWith('.TWO')?'otc_':'tse_')+s.code+'.tw').join('|');
+  const j=await liveFetchJSON('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch='
+    +encodeURIComponent(ex)+'&json=1&delay=0');
+  const out={};
+  for(const m of (j.msgArray||[])){
+    const price=parseFloat(m.z),prev=parseFloat(m.y);
+    if(m.c&&isFinite(price)&&price>0)
+      out[m.c]={price,prev:isFinite(prev)&&prev>0?prev:null,
+        amount:isFinite(parseFloat(m.v))?price*parseFloat(m.v)*1000:null};
+  }
+  // 加權指數另外抓 Yahoo ^TWII（TWSE mis 指數代號格式不同，不硬湊）
+  try{Object.assign(out,await fetchLiveYahoo(['^TWII']))}catch(e){}
+  return out;
+}
+async function fetchLiveYahoo(symbols){
+  const out={};
+  for(let i=0;i<symbols.length;i+=25){
+    const chunk=symbols.slice(i,i+25);
+    const j=await liveFetchJSON('https://query2.finance.yahoo.com/v7/finance/spark?symbols='
+      +encodeURIComponent(chunk.join(','))+'&range=1d&interval=5m');
+    for(const r of ((j.spark||{}).result||[])){
+      const resp=(r.response||[])[0];if(!resp)continue;
+      const meta=resp.meta||{};
+      let price=meta.regularMarketPrice;
+      if(price==null){const cl=(((resp.indicators||{}).quote||[])[0]||{}).close||[];
+        for(let k=cl.length-1;k>=0;k--)if(cl[k]!=null){price=cl[k];break}}
+      if(r.symbol&&price!=null&&price>0)
+        out[r.symbol]={price,prev:meta.chartPreviousClose||meta.previousClose||null};
+    }
+  }
+  return out;
+}
+async function fetchLiveUS(){
+  const syms=Object.values(D.stocks).map(s=>(s.yahoo||s.code).replace('.','-'));
+  const raw=await fetchLiveYahoo([...new Set(syms)]);
+  const out={};
+  for(const s of Object.values(D.stocks)){
+    const q=raw[(s.yahoo||s.code).replace('.','-')];if(q)out[s.code]=q;
+  }
+  return out;
+}
+function applyLive(quotes){
+  let n=0;
+  const upd=(obj,code)=>{
+    const q=quotes[code];if(!q)return;
+    const prev=q.prev||livePrevClose(code);
+    obj.close=Math.round(q.price*100)/100;
+    if(prev)obj.gain_pct=Math.round((q.price/prev-1)*10000)/100;
+    n++;
+  };
+  for(const code of Object.keys(D.stocks))upd(D.stocks[code],code);
+  for(const x of D.indices)upd(x,x.code);
+  for(const lst of [D.trend16,D.reversal,D.top_scores])
+    for(const x of (lst||[]))upd(x,x.code);
+  // A/B 候選卡的 close 是訊號日收盤，不覆寫；只在熱力圖/趨勢/右下角顯示現價
+  for(const r of (D.rotation||[])){
+    for(const m of (r.member_rows||[])){
+      const q=quotes[m.code];if(!q)continue;
+      const prev=q.prev||livePrevClose(m.code);
+      if(prev)m.gain_pct=Math.round((q.price/prev-1)*10000)/100;
+      if(q.amount)m.amount=q.amount;
+    }
+    const gs=(r.member_rows||[]).map(m=>m.gain_pct).filter(v=>v!=null);
+    if(gs.length){r.avg_pct=Math.round(gs.reduce((a,b)=>a+b,0)/gs.length*100)/100;
+      r.up=gs.filter(v=>v>0).length}
+  }
+  return n;
+}
+function liveStatusRender(){
+  const el=document.getElementById('liveStatus');if(!el)return;
+  const dot=document.getElementById('liveDot');
+  const open=marketOpenNow();
+  if(dot)dot.className='dot'+((liveOn&&open)?' on':'');
+  const btn=document.getElementById('liveToggle');
+  if(btn){btn.textContent=t('live_title')+'：'+(liveOn?t('live_on'):t('live_off'));
+    btn.className=liveOn?'on':''}
+  const nowBtn=document.getElementById('liveNow');if(nowBtn)nowBtn.textContent=t('live_now');
+  const note=document.getElementById('liveNote');if(note)note.textContent=t('live_note');
+  let txt;
+  if(!liveOn)txt=t('live_closed');
+  else if(liveState==='fail')txt=t('live_fail');
+  else if(!open)txt=t('live_closed');
+  else if(liveAt)txt=t('live_open')+'｜'+t('live_updated')+' '+liveAt;
+  else txt=t('live_waiting');
+  if(liveAt&&liveState!=='fail'&&(!open||!liveOn))
+    txt+='｜'+t('live_updated')+' '+liveAt;
+  el.textContent=txt;
+}
+window.__liveLang=liveStatusRender;
+async function liveRefresh(manual){
+  if(liveBusy)return;
+  if(!manual&&(!liveOn||!marketOpenNow()||document.hidden)){liveStatusRender();return}
+  liveBusy=true;
+  try{
+    const quotes=D.market==='tw'?await fetchLiveTW():await fetchLiveUS();
+    const n=applyLive(quotes);
+    if(!n)throw new Error('no quotes');
+    liveState='ok';
+    liveAt=new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',hour:'2-digit',
+      minute:'2-digit',second:'2-digit',hour12:false}).format(new Date());
+    renderIndices();renderList();renderRotation();
+    if(currentTheme&&document.getElementById('theme').style.display!=='none')
+      showTheme(currentTheme);
+  }catch(e){liveState='fail'}
+  liveBusy=false;liveStatusRender();
+}
+function liveSchedule(){
+  clearInterval(liveTimer);
+  liveTimer=setInterval(()=>liveRefresh(false),45000);
+  liveStatusRender();
+  if(liveOn&&marketOpenNow())liveRefresh(false);
+}
+function toggleLive(){
+  liveOn=!liveOn;localStorage.setItem('wl-live',liveOn?'1':'0');
+  liveSchedule();
+}
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&liveOn&&marketOpenNow())liveRefresh(false)});
+
+applyStatic();renderList();renderRotation();routeHash();liveSchedule();
 """
 
 
@@ -696,6 +866,11 @@ def render_page(payload):
 <div class="idx" id="idx">{idx_cards}</div>
 <p class="market-note" id="marketNote">{payload['market_note']}</p>
 <div id="stats"></div>
+<div class="livebar"><span class="dot" id="liveDot"></span>
+<button id="liveToggle" onclick="toggleLive()">盤中即時刷新：開啟</button>
+<button id="liveNow" onclick="liveRefresh(true)">立即刷新</button>
+<span id="liveStatus">等待首次刷新…</span>
+<span class="muted" id="liveNote"></span></div>
 <div class="warn" id="warnBox">紙上觀察，不是買進推薦，也不預測漲跌。右下角策略回測勝率未達 50% 標準；候選策略證據不足以投入真實資金。參考進場價是判斷基準線，不是保證買得到的價格；開盤遠高於基準就不要追。</div>
 </section>
 {sections}
