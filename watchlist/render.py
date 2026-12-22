@@ -78,8 +78,17 @@ function renderList(){
     ? '<p style="font-size:1.2em"><b>A級候選 '+D.candidates.length+' 檔｜B級觀察 '+(D.candidates_b||[]).length+' 檔｜右下角正式 '+formal+' 檔｜擱置 '+shelved+' 檔</b></p>'
     : '<p style="font-size:1.2em"><b>正式符合 '+formal+' 檔｜擱置 '+shelved+' 檔｜候選訊號 '+D.candidates.length+' 檔</b></p>';
   document.getElementById('stats').innerHTML=stats;
-  const revHTML=(rev.length?rev.map(s=>cardHTML(s,'rev')).join(''):'<p class="muted">符合條件 0 檔（誠實顯示，不硬湊）</p>')
-    +'<h3>分數最高（未列入／擱置原因）</h3>'+D.top_scores.filter(match).map(s=>cardHTML(s,'rev')).join('');
+  const formalList=rev.filter(s=>s.status==='符合條件');
+  const shelvedList=rev.filter(s=>s.held_back);
+  const topList=D.top_scores.filter(s=>!s.qualifies).filter(match);
+  const revHTML='<h3>正式符合（'+formalList.length+' 檔）</h3>'
+    +(formalList.length?formalList.map(s=>cardHTML(s,'rev')).join(''):'<p class="muted">正式符合 0 檔（誠實顯示，不硬湊）</p>')
+    +'<h3>擱置（'+shelvedList.length+' 檔）：符合條件，但大盤偏弱先擱置</h3>'
+    +'<p class="muted">擱置＝評分與觸發都過關、只因大盤偏弱不列正式清單，不是新進場點；大盤轉強才重新評估。</p>'
+    +(shelvedList.length?shelvedList.map(s=>cardHTML(s,'rev')).join(''):'<p class="muted">擱置 0 檔</p>')
+    +'<h3>分數最高但未列入（前 '+topList.length+' 檔）</h3>'
+    +'<p class="muted">這區不是擱置、也不是正式清單：分數高仍要過防追高與觸發檢查（單日漲幅、距月線、築底區間、量能），每張卡寫明未列入原因。</p>'
+    +(topList.length?topList.map(s=>cardHTML(s,'rev')).join(''):'<p class="muted">無</p>');
   document.getElementById('rev').innerHTML=revHTML;
   document.getElementById('cand').innerHTML=
     (cand.length?cand.map(s=>cardHTML(s,'cand')).join(''):'<p class="muted">最新候選訊號 0 檔</p>')
@@ -99,25 +108,65 @@ function renderRotation(){
   el.innerHTML='<div class="rot">'+rows.map(r=>{
     const w=Math.abs(r.avg_pct)/max*50, up=r.avg_pct>=0;
     const bar=`<i style="${up?'left:50%':'right:50%'};width:${w}%;background:${up?'#d32f2f':'#1e8e3e'}"></i>`;
-    const lu=r.limit_up?`｜漲停 ${r.limit_up}`:'';
-    return `<div class="rotrow" style="${r.n===1?'opacity:.6':''}" onclick="filterIndustry('${r.industry}')" title="點選篩選此產業">
+    const lu=r.limit_up?`｜${D.market==='tw'?'漲停':'大漲'} ${r.limit_up}`:'';
+    return `<div class="rotrow" style="${r.n===1?'opacity:.6':''}" onclick="openTheme(decodeURIComponent('${encodeURIComponent(r.industry)}'))" title="點選看此題材全部股票">
       <b>${r.industry}${r.n===1?'（1檔）':''}</b><div class="rotbar"><span class="zero"></span>${bar}</div>
       <div class="rotmeta"><span class="${cls(r.avg_pct)}"><b>${pct(r.avg_pct)}</b></span>｜漲 ${r.up}/${r.n}${lu}<br>最強 ${r.top_name} ${pct(r.top_gain_pct)}</div></div>`;
   }).join('')
   +(D.rotation.length>12?`<button onclick="rotAll=!rotAll;renderRotation()">${rotAll?'收起（只看前12）':'展開全部 '+D.rotation.length+' 類'}</button>`:'')
   +'</div>';
 }
-function filterIndustry(cat){
-  const sel=document.getElementById('ind');sel.value=cat;renderList();
-  document.getElementById('stats').scrollIntoView({behavior:'smooth'});
+let currentTheme=null,detailFrom='list';
+function openTheme(cat){
+  sessionStorage.setItem('scrollY',window.scrollY);
+  location.hash='theme='+encodeURIComponent(cat);showTheme(cat);
 }
-function openStock(code){
-  sessionStorage.setItem('scrollY',window.scrollY);sessionStorage.setItem('lastCode',code);
+function showTheme(cat){
+  currentTheme=cat;
+  const rot=(D.rotation||[]).find(r=>r.industry===cat);
+  let codes=rot&&rot.members?rot.members:Object.values(D.stocks)
+    .filter(s=>s.industry!=='指數'&&s.industry.split('｜')[0]===cat).map(s=>s.code);
+  const revMap={};[...D.reversal,...D.top_scores].forEach(s=>revMap[s.code]=s);
+  const items=codes.map(c=>D.stocks[c]).filter(Boolean)
+    .sort((a,b)=>(b.gain_pct??-999)-(a.gain_pct??-999));
+  document.getElementById('list').style.display='none';
+  document.getElementById('detail').style.display='none';
+  const el=document.getElementById('theme');el.style.display='block';window.scrollTo(0,0);
+  const head=rot?`<p class="sub">今日平均 <span class="${cls(rot.avg_pct)}"><b>${pct(rot.avg_pct)}</b></span>｜漲 ${rot.up}/${rot.n} 檔｜資料日期 ${D.data_date}｜依今日漲幅排序，點股票看技術圖</p>`:'';
+  el.innerHTML=`<button onclick="backTheme()">← 返回清單</button>
+    <h2>${cat}（${items.length} 檔）</h2>${head}`
+    +(items.length?items.map(s=>{const r=revMap[s.code];
+      const st=r?`<div class="muted">右下角評分 ${r.score.toFixed(0)}｜狀態：${r.status}${r.exclusion&&!r.qualifies?'｜未列入：'+r.exclusion:''}</div>`:'';
+      return `<div class="card" id="card-${s.code}" onclick="openStock('${s.code}','theme')">
+      <b>${s.code} ${s.name}</b><br><span class="tag">${s.industry}</span>
+      <div class="muted">${s.desc||''}</div>
+      <div class="grid"><div>收盤<b>${fmt(s.close)}</b></div>
+      <div>今日漲跌<b class="${cls(s.gain_pct)}">${pct(s.gain_pct)}</b></div>
+      <div>資料日期<b>${s.last_date}</b></div></div>${st}</div>`}).join('')
+      :'<p class="muted">此題材目前無股票資料</p>');
+}
+function backTheme(){
+  location.hash='';currentTheme=null;
+  document.getElementById('theme').style.display='none';
+  document.getElementById('list').style.display='block';
+  window.scrollTo(0,+sessionStorage.getItem('scrollY')||0);
+}
+function openStock(code,from){
+  detailFrom=from||'list';
+  if(detailFrom==='list')sessionStorage.setItem('scrollY',window.scrollY);
+  sessionStorage.setItem('lastCode',code);
   location.hash='stock='+encodeURIComponent(code);showDetail(code);
 }
 function back(){
-  location.hash='';document.getElementById('detail').style.display='none';
-  document.getElementById('list').style.display='block';
+  document.getElementById('detail').style.display='none';
+  if(detailFrom==='theme'&&currentTheme){
+    location.hash='theme='+encodeURIComponent(currentTheme);showTheme(currentTheme);
+    const el=document.getElementById('card-'+sessionStorage.getItem('lastCode'));
+    if(el){el.scrollIntoView({block:'center'});el.classList.add('hl');
+      setTimeout(()=>el.classList.remove('hl'),1600)}
+    return;
+  }
+  location.hash='';document.getElementById('list').style.display='block';
   const y=+sessionStorage.getItem('scrollY')||0;window.scrollTo(0,y);
   const el=document.getElementById('card-'+sessionStorage.getItem('lastCode'));
   if(el){el.classList.add('hl');setTimeout(()=>el.classList.remove('hl'),1600)}
@@ -125,6 +174,7 @@ function back(){
 function showDetail(code){
   const s=D.stocks[code];if(!s)return;
   document.getElementById('list').style.display='none';
+  document.getElementById('theme').style.display='none';
   const el=document.getElementById('detail');el.style.display='block';window.scrollTo(0,0);
   const a=s.aux;let auxTxt=`<p><b>市場結構：</b>${a.structure}</p>`;
   if(a.support)auxTxt+=`<p><span class="sw" style="background:${COLORS.support}"></span>支撐 ${fmt(a.support.price)}（碰${a.support.touches}次，距現價 ${pct(a.support.dist_pct)}）</p>`;
@@ -134,7 +184,7 @@ function showDetail(code){
     Object.entries(a.fib.levels).map(([k,v])=>k+'% '+fmt(v)).join('｜')+'</p>';
   auxTxt+='<p class="muted">輔助畫線為固定規則自動計算，未回測驗證，不作進場依據。</p>';
   const btn=(k,label)=>`<button id="tg-${k}" class="${toggles[k]?'':'off'}" onclick="toggle('${k}','${code}')" style="border-color:${COLORS[k]}"><span class="sw" style="background:${COLORS[k]}"></span>${label}</button>`;
-  el.innerHTML=`<button onclick="back()">← 返回清單</button>
+  el.innerHTML=`<button onclick="back()">← 返回${detailFrom==='theme'?'題材頁':'清單'}</button>
     <h2>${s.code} ${s.name}</h2><span class="tag">${s.industry}</span>
     <p>${s.desc}</p><p class="muted">資料日期 ${s.last_date}｜收盤 ${fmt(s.close)}｜EMA9 ${fmt(s.ema9)}｜RSI14 ${fmt(s.rsi14,1)}｜KD ${fmt(s.k,1)}/${fmt(s.d,1)}</p>
     <div>${['1M','3M','6M','1Y','全部'].map(p=>`<button onclick="setRange('${p}','${code}')">${p}</button>`).join(' ')}
@@ -222,10 +272,14 @@ function draw(code){
   for(let g=0;g<=4;g++){const p=lo+(hi-lo)*g/4;ctx.fillText(fmt(p),W-padR+4,Y(p)+4)}
   ctx.fillText(rows[0][0],2,H-6);ctx.fillText(rows[rows.length-1][0],W-padR-70,H-6);
 }
-window.addEventListener('hashchange',()=>{const m=location.hash.match(/stock=([^&]+)/);
-  if(m)showDetail(decodeURIComponent(m[1]))});
-renderList();renderRotation();
-const _m=location.hash.match(/stock=([^&]+)/);if(_m)showDetail(decodeURIComponent(_m[1]));
+function routeHash(){
+  const m=location.hash.match(/stock=([^&]+)/);
+  if(m){showDetail(decodeURIComponent(m[1]));return}
+  const t=location.hash.match(/theme=([^&]+)/);
+  if(t){showTheme(decodeURIComponent(t[1]));return}
+}
+window.addEventListener('hashchange',routeHash);
+renderList();renderRotation();routeHash();
 """
 
 
@@ -258,7 +312,8 @@ def render_page(payload):
 <div id="candb"></div>
 <h2>右下角開盤觀察清單（低檔反轉，勝率未達50%標準）</h2><div id="rev"></div>"""
     else:
-        sections = f"""<h2>右下角開盤觀察清單</h2><div id="rev"></div>
+        sections = f"""{rotation_section}
+<h2>右下角開盤觀察清單</h2><div id="rev"></div>
 <h2>候選策略訊號（紙上觀察）</h2>
 <p class="sub">{payload['candidate_note']}</p>
 <div id="cand"></div>
@@ -281,6 +336,7 @@ def render_page(payload):
 {sections}
 <details><summary>說明：策略與風險</summary><p>{payload['method_note']}</p></details>
 </div>
+<div id="theme" style="display:none"></div>
 <div id="detail" style="display:none"></div>
 </div>
 <script>window.DATA={data_json};</script>
