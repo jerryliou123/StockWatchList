@@ -133,7 +133,7 @@ function sparkSVG(pts,w,h){
     +`<span class="sparklab">${t('last30')} <span class="${cls(chg)}">${pct(chg)}</span></span>`;
 }
 function cardSpark(code){const s=D.stocks[code];return s&&s.spark?`<div class="spark">${sparkSVG(s.spark,96,28)}</div>`:''}
-// 台股外資買賣超小標（FinMind，張）；美股無此資料不顯示
+// 台股外資買賣超小標（證交所/櫃買官方，張）；美股無此資料不顯示
 function foreignTag(code){
   const f=(D.stocks[code]||{}).foreign;if(!f||f.net_lots==null)return '';
   const lots=Math.abs(f.net_lots).toLocaleString('en-US');
@@ -611,8 +611,11 @@ function routeHash(){
 window.addEventListener('hashchange',routeHash);
 
 // ---- 盤中即時刷新（瀏覽器端，每45秒） ----
-// 免費公開報價：台股 TWSE mis 批次、美股 Yahoo spark 批次；直連被 CORS 擋或限流時
-// 依序改走公開 proxy。只更新大盤/熱力圖/卡片現價與漲跌；訊號、紙上紀錄、
+// 免費公開報價：美股 CNBC restQuote 批次直連（有 CORS、2026-12-23 實測
+// 120/120 檔＋S&P/Nasdaq/SOX 全通；Yahoo spark 無 CORS、公開 proxy 當時
+// allorigins 逾時/corsproxy 401/codetabs 521，故 Yahoo 只當備援）；
+// 台股 TWSE mis 批次，失敗時 CNBC 備援（上市股＋加權指數 .TWII，上櫃 CNBC 無）。
+// 只更新大盤/熱力圖/卡片現價與漲跌；訊號、紙上紀錄、
 // 參考進場/止盈/止損維持收盤資料，不因盤中價改寫。盤外自動停止。
 let liveOn=localStorage.getItem('wl-live')!=='0';
 let liveTimer=null,liveBusy=false,liveState='waiting',liveAt=null,liveProxyIdx=0;
@@ -650,21 +653,62 @@ async function liveFetchJSON(url){
   }
   throw lastErr||new Error('live fetch failed');
 }
+async function fetchLiveCNBC(symbols){
+  // CNBC restQuote：一次 40 檔、直連有 CORS（Access-Control-Allow-Origin: *）
+  const out={};
+  for(let i=0;i<symbols.length;i+=40){
+    const chunk=symbols.slice(i,i+40);
+    const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),12000);
+    let j;
+    try{
+      const r=await fetch('https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols='
+        +encodeURIComponent(chunk.join('|'))
+        +'&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json',
+        {signal:ctl.signal,cache:'no-store'});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      j=await r.json();
+    }finally{clearTimeout(to)}
+    const num=v=>{const n=parseFloat(String(v==null?'':v).replace(/,/g,''));return isFinite(n)?n:null};
+    for(const q of (((j||{}).FormattedQuoteResult||{}).FormattedQuote||[])){
+      const price=num(q.last),prev=num(q.previous_day_closing),vol=num(q.volume);
+      if(q.symbol&&price!=null&&price>0)
+        out[q.symbol]={price,prev:prev>0?prev:null,
+          amount:vol>0?price*vol:null};
+    }
+  }
+  return out;
+}
 async function fetchLiveTW(){
   // TWSE mis 批次：tse_=上市、otc_=上櫃（依 Yahoo 代號 .TW/.TWO 判斷）
   const codes=Object.values(D.stocks).filter(s=>s.industry!=='指數');
-  const ex=codes.map(s=>((s.yahoo||'').endsWith('.TWO')?'otc_':'tse_')+s.code+'.tw').join('|');
-  const j=await liveFetchJSON('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch='
-    +encodeURIComponent(ex)+'&json=1&delay=0');
   const out={};
-  for(const m of (j.msgArray||[])){
-    const price=parseFloat(m.z),prev=parseFloat(m.y);
-    if(m.c&&isFinite(price)&&price>0)
-      out[m.c]={price,prev:isFinite(prev)&&prev>0?prev:null,
-        amount:isFinite(parseFloat(m.v))?price*parseFloat(m.v)*1000:null};
+  try{
+    const ex=codes.map(s=>((s.yahoo||'').endsWith('.TWO')?'otc_':'tse_')+s.code+'.tw').join('|');
+    const j=await liveFetchJSON('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch='
+      +encodeURIComponent(ex)+'&json=1&delay=0');
+    for(const m of (j.msgArray||[])){
+      const price=parseFloat(m.z),prev=parseFloat(m.y);
+      if(m.c&&isFinite(price)&&price>0)
+        out[m.c]={price,prev:isFinite(prev)&&prev>0?prev:null,
+          amount:isFinite(parseFloat(m.v))?price*parseFloat(m.v)*1000:null};
+    }
+  }catch(e){/* mis 連不上就走 CNBC 備援 */}
+  if(Object.keys(out).length<codes.length/2){
+    // CNBC 備援：上市股代號加 -TW（上櫃 CNBC 查不到，維持收盤資料）
+    try{
+      const listed=codes.filter(s=>!(s.yahoo||'').endsWith('.TWO'));
+      const raw=await fetchLiveCNBC(listed.map(s=>s.code+'-TW'));
+      for(const s of listed){const q=raw[s.code+'-TW'];if(q&&!out[s.code])out[s.code]=q}
+    }catch(e){}
   }
-  // 加權指數另外抓 Yahoo ^TWII（TWSE mis 指數代號格式不同，不硬湊）
-  try{Object.assign(out,await fetchLiveYahoo(['^TWII']))}catch(e){}
+  // 加權指數走 CNBC .TWII（直連有 CORS），失敗再試 Yahoo
+  try{
+    const raw=await fetchLiveCNBC(['.TWII']);
+    if(raw['.TWII'])out['^TWII']=raw['.TWII'];
+  }catch(e){}
+  if(!out['^TWII']){
+    try{Object.assign(out,await fetchLiveYahoo(['^TWII']))}catch(e){}
+  }
   return out;
 }
 async function fetchLiveYahoo(symbols){
@@ -685,7 +729,19 @@ async function fetchLiveYahoo(symbols){
   }
   return out;
 }
+const CNBC_INDEX={'^GSPC':'.SPX','^IXIC':'.IXIC','^SOX':'.SOX'};
 async function fetchLiveUS(){
+  const stocks=Object.values(D.stocks).filter(s=>s.industry!=='指數');
+  // 主來源 CNBC 直連（代號與頁面相同，BRK.B 亦可；指數用 .SPX/.IXIC/.SOX）
+  try{
+    const raw=await fetchLiveCNBC([...stocks.map(s=>s.code),
+      ...Object.values(CNBC_INDEX)]);
+    const out={};
+    for(const s of stocks){const q=raw[s.code];if(q)out[s.code]=q}
+    for(const [code,sym] of Object.entries(CNBC_INDEX))
+      if(raw[sym])out[code]=raw[sym];
+    if(Object.keys(out).length>=stocks.length/2)return out;
+  }catch(e){/* CNBC 連不上才走 Yahoo 備援 */}
   const syms=Object.values(D.stocks).map(s=>(s.yahoo||s.code).replace('.','-'));
   const raw=await fetchLiveYahoo([...new Set(syms)]);
   const out={};

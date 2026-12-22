@@ -7,7 +7,7 @@
     python run_daily.py --market us      # 只跑美股 -> output/us.html
     python run_daily.py --market tw --no-download   # 只用 cache/ 快取
 
-資料：Yahoo Finance 日線（公開非官方，還原價）＋ FinMind 外資買賣超（台股）。
+資料：Yahoo Finance 日線（公開非官方，還原價）＋ 證交所/櫃買官方外資買賣超（台股）。
 未收盤的盤中 K 棒會自動剔除；頁面標示實際資料日期。
 """
 import argparse
@@ -23,7 +23,7 @@ TAIPEI = timezone(timedelta(hours=8))
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from watchlist.aux import aux_levels
-from watchlist.data import fetch_foreign, fetch_yahoo
+from watchlist.data import fetch_foreign_map, fetch_yahoo
 from watchlist.indicators import enrich
 from watchlist.i18n import company_desc_en, translate_industry
 from watchlist.render import render_page
@@ -72,7 +72,7 @@ def stock_payload(code, name, industry, desc, rows, industry_en='', desc_en='', 
         "last_date": str(last["date"]), "close": round(last["close"], 2),
         "ema9": round(last["ema9"], 2),
         "rsi14": round(last["rsi14"], 1) if last["rsi14"] == last["rsi14"] else None,
-        # 台股外資小標（FinMind，單位：張）；美股/指數為 None，卡片不顯示
+        # 台股外資小標（證交所/櫃買官方，單位：張）；美股/指數為 None，卡片不顯示
         "foreign": foreign,
         "gain_pct": round(last["gain"] * 100, 2) if "gain" in last and not math.isnan(last["gain"]) else None,
         "k": round(last["k"], 1) if last["k"] == last["k"] else None,
@@ -229,11 +229,19 @@ def build(market, refresh=True):
     # 平行抓取（6 路）縮短每日運行；失敗退回快取，仍失敗記錄不編造
     from concurrent.futures import ThreadPoolExecutor
 
+    # 台股外資：官方逐日全市場一次抓（證交所 T86＋櫃買 dailyTrade），
+    # 最近 45 個交易日涵蓋連買/5 日累計與近 30 日紙上訊號；逐日快取，
+    # 之後每天只補新的一天（2 個請求），不再逐檔撞 FinMind 免費額度。
+    foreign_map = {}
+    if market == "tw":
+        trading_dates = [r["date"] for r in main_index][-45:]
+        foreign_map = fetch_foreign_map(uni, trading_dates, refresh=refresh)
+
     def _fetch(u):
         code = u["code"] if market == "tw" else u["ticker"]
         yahoo = u["yahoo"] if market == "tw" else u["yahoo_ticker"]
         rows = fetch_yahoo(yahoo, tz, refresh=refresh)
-        foreign = fetch_foreign(code, refresh=refresh) if market == "tw" else None
+        foreign = (foreign_map.get(code) or None) if market == "tw" else None
         return rows, foreign
 
     with ThreadPoolExecutor(max_workers=6) as ex:
@@ -483,22 +491,14 @@ def build(market, refresh=True):
         rotation.sort(key=lambda x: (0 if x["priority_rank"] <= 2 else 1,
                                      x["priority_rank"] if x["priority_rank"] <= 2 else 0,
                                      -x["amount"]))
-        big_label = "漲停以漲幅≥9.5%計" if market == "tw" else "大漲以漲幅≥9.5%計（美股無漲跌停）"
-        group_label = ("合併後大題材（相近產業併為一類，如 IC設計＋IC設計服務、CCL＋CCL材料）"
-                       if market == "tw" else
-                       "大題材分組（美股產業標籤太細，已歸併）")
+        # 題材輪動描述精簡短版（用戶要求）：只留範圍、紅漲綠跌、格子大小、
+        # 點選方式與不是買進依據；細節（平方根縮放、權值股位置、期間切換）
+        # 放在 heat_hint 一行，不再整段重複。
         rotation_note = (
-            f"統計範圍：觀察池 {len(fresh)} 檔（資料日期 {data_date}），依{group_label}分區；"
-            f"{big_label}。1 檔的類別只代表個股、不是題材。"
-            + (f"另有 {stale} 檔資料日期較舊、未計入。" if stale else "")
-            + "熱力圖（treemap）：依題材分區、每檔一格，格子大小依今日成交額"
-              "（無市值資料以成交額代替，經平方根縮放避免單檔占滿），紅漲綠跌、"
-              "顏色越深漲跌幅越大（台股美股一致）。大型權值股排在靠左、靠上"
-              "（台股如台積電、聯發科、聯電；美股如 NVDA、TSM、TSLA），"
-              "格子大小仍依成交額。可用「今日／5日／20日」切換看不同期間的漲跌"
-              "（格子大小不變、只換顏色與數字）。點股票格看個股詳情，"
-              "點題材標題進入該題材股票頁。僅供看資金輪動方向，不是買進依據，"
-              "題材強不代表隔日續強。")
+            f"觀察池 {len(fresh)} 檔（{data_date}）依題材分區，紅漲綠跌、"
+            "格子大小依今日成交額。點股票看詳情、點題材看全部。"
+            + (f"另有 {stale} 檔資料較舊未計入。" if stale else "")
+            + "僅看輪動方向，不是買進依據。")
     # 載入速度：清單項目不再重複帶公司介紹（stocks 裡有一份，卡片/搜尋改查 stocks）
     for _lst in (reversal_list, candidates, candidates_b, recent, recent_b,
                  recent_rev, trend16):
@@ -523,14 +523,10 @@ def build(market, refresh=True):
         "recent_rev": recent_rev[:30],
         "reversal_paper_note": reversal_paper_note, "trend16": sorted(
             trend16, key=lambda x: TREND16[market].index(x["code"])),
+        # 趨勢股描述：不列 16 檔名單、不寫與右下角評分不同（用戶要求精簡）
         "trend_note": (
-            "台股權值股 16 檔（台積電、聯發科、鴻海、台達電、聯電、日月光投控、廣達、緯創、智邦、大立光、中信金、富邦金、中華電、長榮、技嘉、緯穎）。"
-            "趨勢分看均線排列／斜率、價格相對均線、RSI/MACD、量能、相對大盤強弱（滿分100），"
-            "與右下角評分（低檔反轉結構）不同，只是大型股趨勢強弱參考，不是進場訊號。"
-            if market == "tw" else
-            "美股大型股 16 檔（NVDA、SpaceX、Anthropic、美光、台積電ADR、Google、Microsoft 等）。"
-            "趨勢分看均線排列／斜率、價格相對均線、RSI/MACD、量能、相對大盤強弱（滿分100），"
-            "與右下角評分（低檔反轉結構）不同，只是大型股趨勢強弱參考，不是進場訊號。"),
+            "趨勢分看均線排列／斜率、價格相對均線、RSI/MACD、量能、"
+            "相對大盤強弱（滿分100），只是大型股趨勢強弱參考，不是進場訊號。"),
         "stocks": stocks,
         "candidate_note": (
 "A級 TW-GAP15：跳空上漲>5%收黑（歷史勝率62.8%、樣本外64.6%），隔日開盤進場，+15%止盈、ATR止損、最長20日；指標分數僅參考、不設門檻。" + paper_note
@@ -553,7 +549,7 @@ def build(market, refresh=True):
             "2R無時間停損變體約53-57%但證據不足。候選策略回測：台股TW-GAP15樣本外勝率約64.5%、"
             "期望值約+4.87%/筆；美股US-E06W樣本外約65.3%、+2.91%/筆。股票池有倖存者偏誤、"
             "參數經搜尋挑選，數字系統性偏樂觀；紙上觀察累積紀錄再評估，不投入真實資金。"
-            "資料：Yahoo Finance公開非官方還原價、FinMind外資；輔助畫線未回測驗證。"),
+            "資料：Yahoo Finance公開非官方還原價、證交所/櫃買官方外資；輔助畫線未回測驗證。"),
     }
     return payload, failures
 

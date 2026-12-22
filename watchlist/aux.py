@@ -64,11 +64,11 @@ def aux_levels(rows):
     highs90 = [(i + n - 90, p) for i, p in _swing_points(h[-90:], "high")]
     if len(lows90) >= 2:
         (i1, p1), (i2, p2) = lows90[-2], lows90[-1]
-        if p2 > p1 and i2 - i1 >= 10 and (p2 / p1 - 1) / (i2 - i1):
+        if p2 > p1 and i2 - i1 >= 10 and (p2 / p1 - 1) / (i2 - i1) < 0.01:
             out["trend_up"] = {"x1": i1, "y1": round(p1, 4), "x2": i2, "y2": round(p2, 4)}
     if len(highs90) >= 2:
         (i1, p1), (i2, p2) = highs90[-2], highs90[-1]
-        if p2 < p1 and i2 - i1 >= 10 and (1 - p2 / p1) / (i2 - i1):
+        if p2 < p1 and i2 - i1 >= 10 and (1 - p2 / p1) / (i2 - i1) < 0.01:
             out["trend_down"] = {"x1": i1, "y1": round(p1, 4), "x2": i2, "y2": round(p2, 4)}
     # Fib：近120日最大波段（高低點先後決定方向）
     seg_h, seg_l = h[-120:], l[-120:]
