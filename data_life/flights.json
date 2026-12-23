@@ -198,5 +198,55 @@
       "travel_dates_note": null,
       "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Paris"
     }
-  ]
+  ],
+  "history_seed": {
+    "日本-大阪": [
+      {
+        "date": "2026-12-23",
+        "price": 6168
+      }
+    ],
+    "日本-東京": [
+      {
+        "date": "2026-12-23",
+        "price": 9086
+      }
+    ],
+    "韓國-首爾": [
+      {
+        "date": "2026-12-23",
+        "price": 4457
+      }
+    ],
+    "越南-胡志明市": [
+      {
+        "date": "2026-12-23",
+        "price": 5137
+      }
+    ],
+    "泰國-曼谷": [
+      {
+        "date": "2026-12-23",
+        "price": 7207
+      }
+    ],
+    "新加坡-新加坡": [
+      {
+        "date": "2026-12-23",
+        "price": 8061
+      }
+    ],
+    "澳洲-雪梨": [
+      {
+        "date": "2026-12-23",
+        "price": 14036
+      }
+    ],
+    "美國-洛杉磯": [
+      {
+        "date": "2026-12-23",
+        "price": 21182
+      }
+    ]
+  }
 }

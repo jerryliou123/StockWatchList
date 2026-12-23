@@ -232,6 +232,294 @@
           "source": null
         }
       }
+    },
+    {
+      "name": "牛肉",
+      "unit": "每公斤",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": 769,
+          "promo_type": "特價（檔期12/4-12/17已過）",
+          "date": "2026-12-17",
+          "source": "全聯/大全聯",
+          "source_url": "https://www.pxmart.com.tw/about-us/news/%E5%85%A8%E8%81%AF%E6%96%B0%E8%81%9E/561",
+          "spec": "美國冷藏牛嫩肩火鍋片 76.9元/100g"
+        },
+        "department": {
+          "price": 940,
+          "promo_type": "原價（外送門市價）",
+          "date": "2026-12-09",
+          "source": "Mia C'bon foodpanda",
+          "source_url": "https://www.foodpanda.com.tw/shop/zlm0/mia-cbon-xin-bei-yong-he-bi-yang-dian",
+          "spec": "澳洲穀飼肩胛肋眼 200g 188元"
+        }
+      }
+    },
+    {
+      "name": "蘋果",
+      "unit": "每公斤",
+      "channels": {
+        "market": {
+          "price": 97.03,
+          "promo_type": "批發行情",
+          "date": "2026-12-18",
+          "source": "台北一市場日報（農業部農價）",
+          "source_url": "https://taiwandataradar.com/market-reports/agri/109/2026-12-18/",
+          "spec": "富士進口批發均價，非零售"
+        },
+        "supermarket": {
+          "price": 165,
+          "promo_type": "原價（特價檔期已過）",
+          "date": "2026-12-14",
+          "source": "全聯",
+          "source_url": "https://www.nownews.com/news/6899805",
+          "spec": "美國華盛頓加拉蘋果約200g/粒 原價33元"
+        },
+        "department": {
+          "price": 525.9,
+          "promo_type": "原價（外送門市價）",
+          "date": "2026-12-09",
+          "source": "Mia C'bon foodpanda",
+          "source_url": "https://www.foodpanda.com.tw/shop/ixpy/mia-cbon-tai-bei-jing-zhan-dian",
+          "spec": "紐西蘭樂淇蘋果約580g 305元"
+        }
+      }
+    },
+    {
+      "name": "香蕉",
+      "unit": "每公斤",
+      "channels": {
+        "market": {
+          "price": 47.91,
+          "promo_type": "批發行情",
+          "date": "2026-12-18",
+          "source": "台北一市場日報",
+          "source_url": "https://taiwandataradar.com/market-reports/agri/109/2026-12-18/",
+          "spec": "批發均價，非零售"
+        },
+        "supermarket": {
+          "price": 103.3,
+          "promo_type": "原價",
+          "date": "2026-12-23",
+          "source": "全聯小時達",
+          "source_url": "https://shop.pxgo.com.tw/hourArrive/activity/87",
+          "spec": "600g 62元"
+        },
+        "department": {
+          "price": 131.7,
+          "promo_type": "折價（外送門市價）",
+          "date": "2026-12-15",
+          "source": "Mia C'bon Uber Eats",
+          "source_url": "https://www.ubereats.com/tw/store/mia-cbon-%E5%8F%B0%E5%8C%97%E5%92%8C%E5%B9%B3%E5%BA%97/UaUidVsZXDyY6964kylLow",
+          "spec": "履歷香蕉約600g 79元"
+        }
+      }
+    },
+    {
+      "name": "馬鈴薯",
+      "unit": "每公斤",
+      "channels": {
+        "market": {
+          "price": 43.97,
+          "promo_type": "批發行情",
+          "date": "2026-12-18",
+          "source": "台北一市場日報",
+          "source_url": "https://taiwandataradar.com/market-reports/agri/109/2026-12-18/",
+          "spec": "進口批發均價"
+        },
+        "supermarket": {
+          "price": 110,
+          "promo_type": "原價（特價檔期已過）",
+          "date": "2026-12-14",
+          "source": "全聯",
+          "source_url": "https://www.nownews.com/news/6899805",
+          "spec": "進口馬鈴薯約200g/粒 原價22元"
+        },
+        "department": {
+          "price": 156,
+          "promo_type": "原價（外送門市價）",
+          "date": "2026-12-19",
+          "source": "Mia C'bon foodpanda",
+          "source_url": "https://www.foodpanda.com.tw/shop/c70z/mia-cbon-tai-bei-he-ping-dian/category/520031a2-fefa-4325-861c-b5385b586f16",
+          "spec": "履歷馬鈴薯500g 78元"
+        }
+      }
+    },
+    {
+      "name": "洋蔥",
+      "unit": "每公斤",
+      "channels": {
+        "market": {
+          "price": 25.56,
+          "promo_type": "批發行情",
+          "date": "2026-12-18",
+          "source": "台北一市場日報",
+          "source_url": "https://taiwandataradar.com/market-reports/agri/109/2026-12-18/",
+          "spec": "進口批發均價"
+        },
+        "supermarket": {
+          "price": 86.4,
+          "promo_type": "原價（特價檔期已過）",
+          "date": "2026-12-14",
+          "source": "全聯",
+          "source_url": "https://www.nownews.com/news/6899805",
+          "spec": "美國洋蔥約220g/粒 原價19元"
+        },
+        "department": {
+          "price": 100,
+          "promo_type": "原價（外送門市價）",
+          "date": "2026-12-18",
+          "source": "Mia C'bon Uber Eats",
+          "source_url": "https://www.ubereats.com/tw/store/mia-cbon-%E5%8F%B0%E5%8C%97%E5%A4%A7%E8%91%89%E5%BA%97/Q4FlA6e7UX6mtx7MK7QIqA",
+          "spec": "紐西蘭洋蔥約300g/粒 30元"
+        }
+      }
+    },
+    {
+      "name": "豆腐",
+      "unit": "每公斤",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": 66.7,
+          "promo_type": "原價",
+          "date": "2026-12-23",
+          "source": "全聯小時達",
+          "source_url": "https://shop.pxgo.com.tw/hourArrive/goods/242286-21040061-4710126095540",
+          "spec": "義美板豆腐300g 20元"
+        },
+        "department": {
+          "price": 70,
+          "promo_type": "原價（外送門市價）",
+          "date": "2026-12-09",
+          "source": "Mia C'bon foodpanda",
+          "source_url": "https://foodpanda.com.tw/restaurant/uxsv/mia-cbon-tai-bei-da-xie-dian",
+          "spec": "義美豆腐300g 21元"
+        }
+      }
+    },
+    {
+      "name": "醬油",
+      "unit": "每公升",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": 294.3,
+          "promo_type": "買一送一（12/18-12/30）",
+          "date": "2026-12-23",
+          "source": "全聯",
+          "source_url": "https://www.pxmart.com.tw/campaign/life-will/classification/%E5%8D%97%E5%8C%97%E8%B2%A8%E3%80%81%E6%B2%B9%E5%93%81%E3%80%81%E8%AA%BF%E5%91%B3%E6%96%99%E3%80%81%E7%BD%90%E9%A0%AD",
+          "spec": "萬家香薄鹽有機350ml 買一送一平均103元/瓶"
+        },
+        "department": {
+          "price": 92,
+          "promo_type": "原價（外送門市價）",
+          "date": "2026-12-08",
+          "source": "Mia C'bon foodpanda",
+          "source_url": "https://www.foodpanda.com.tw/shop/vr9s/mia-cbon-zhong-li-sogodian/category/1518dba7-6f41-44c7-9124-f218cf21513e",
+          "spec": "龜甲萬甘醇1000ml 92元（等級與超市款不同）"
+        }
+      }
+    },
+    {
+      "name": "洗髮精",
+      "unit": "每100ml",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": 14.4,
+          "promo_type": "特價（12/18-12/30）",
+          "date": "2026-12-23",
+          "source": "全聯",
+          "source_url": "https://www.pxmart.com.tw/campaign/life-will/best-buy/%E6%8A%97%E6%BC%B2%E5%B0%88%E5%8D%80",
+          "spec": "花王洗髮精750ml 108元"
+        },
+        "department": {
+          "price": 125,
+          "promo_type": "原價（外送門市價）",
+          "date": "2026-12-07",
+          "source": "Mia C'bon foodpanda",
+          "source_url": "https://www.foodpanda.com.tw/shop/vr9s/mia-cbon-zhong-li-sogodian/category/2e6500c5-b0d2-4245-b4ff-2e54da91b6f5",
+          "spec": "YOLU洗髮精440ml 550元"
+        }
+      }
+    },
+    {
+      "name": "牙膏",
+      "unit": "每100g",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": 26.4,
+          "promo_type": "買一送一（12/18-12/30）",
+          "date": "2026-12-23",
+          "source": "全聯",
+          "source_url": "https://www.pxmart.com.tw/campaign/life-will/best-buy/%E6%8A%97%E6%BC%B2%E5%B0%88%E5%8D%80",
+          "spec": "DARLIE 180g×2 買一送一平均95元/組"
+        },
+        "department": {
+          "price": 83.6,
+          "promo_type": "原價（外送門市價）",
+          "date": "2026-12-07",
+          "source": "Mia C'bon foodpanda",
+          "source_url": "https://www.foodpanda.com.tw/shop/vr9s/mia-cbon-zhong-li-sogodian/category/2e6500c5-b0d2-4245-b4ff-2e54da91b6f5",
+          "spec": "Ora2 Me 140g 117元"
+        }
+      }
+    },
+    {
+      "name": "咖啡豆",
+      "unit": "每100g",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": 64,
+          "promo_type": "買一送一（12/18-12/30）",
+          "date": "2026-12-23",
+          "source": "全聯",
+          "source_url": "https://www.pxmart.com.tw/campaign/life-will/topic/暖冬沖泡大賞",
+          "spec": "UCC咖啡豆225g 買一送一平均144元/包"
+        },
+        "department": {
+          "price": 131.6,
+          "promo_type": "原價（外送門市價）",
+          "date": "2026-12-08",
+          "source": "Mia C'bon foodpanda",
+          "source_url": "https://www.foodpanda.com.tw/shop/vr9s/mia-cbon-zhong-li-sogodian/category/38b339f0-b13e-4f25-be5b-d12b4d47da96",
+          "spec": "illy咖啡豆250g 329元"
+        }
+      }
     }
   ]
 }

@@ -59,6 +59,16 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12
 .badge{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:26px;padding:0 5px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-size:11px;font-weight:700;vertical-align:-7px;margin-right:6px}
 .rem{display:inline-block;cursor:pointer;text-decoration:underline;text-underline-offset:3px;margin-right:4px}
 .pos{color:#d64545;font-weight:700}.neg{color:#159467;font-weight:700}
+.headrow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.langsel{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;padding:7px 12px;font-size:13px}
+.utilgrid{display:grid;grid-template-columns:1fr;gap:12px;margin-bottom:12px}
+@media(min-width:900px){.utilgrid{grid-template-columns:1fr 1fr}}
+.tiers{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tier{border:1px solid var(--border);border-radius:10px;padding:6px 9px;text-align:center;background:var(--bg)}
+.tier .r{font-size:11px;color:var(--muted);white-space:nowrap}
+.tier .p{font-size:16px;font-weight:700;white-space:nowrap}
+.waze{width:100%;height:420px;border:1px solid var(--border);border-radius:14px;margin-top:10px}
+.btn{display:inline-block;border:1px solid var(--accent);color:var(--accent);border-radius:999px;padding:7px 14px;font-weight:700}
 """
 
 JS = """
@@ -140,7 +150,49 @@ function liveNBA(){
       setAll('nba-live','即時刷新 '+new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})+'（ESPN）');
     }).catch(function(){});
 }
+
+var I18N = {"en": {"生活總覽": "Life Overview", "總覽": "Overview", "錢與房": "Money & Housing", "出行": "Travel", "娛樂": "Entertainment", "民生用品": "Daily Goods", "今日提醒": "Today's reminders", "今日無特別提醒": "No special reminders today", "點看細項": "Details", "點看趨勢": "Trend", "點看比分": "Scores", "點看比價": "Compare", "天氣": "Weather", "所在地區": "Your area", "未來12小時降雨機率最高": "Max rain chance next 12h", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "Allow location to show local temperature and rain chance; Taipei shown until then", "美元匯率": "USD exchange rate", "日圓": "JPY", "歐元": "EUR", "對台幣": "vs TWD", "國際油價（西德州原油）": "Crude oil (WTI)", "布蘭特": "Brent", "國際金價": "Gold price", "盎司": "oz", "桶": "barrel", "換算約": "≈", "錢（參考）": "per qian (ref.)", "便宜機票": "Cheap flights", "目前查到最低": "Lowest found now", "比平常跌最兇": "Biggest drops vs usual", "今日籃球": "Basketball today", "場": "games", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "Scores refresh every minute; Taiwan basketball and other sports in Entertainment", "娛樂精選": "Entertainment picks", "電影": "Movies", "部": "titles", "演唱會": "Concerts", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "Only big or top-rated movies; popular concerts first, singer list later.", "市場 / 超市 / 百貨分欄比": "Market / supermarket / department store", "同品項換算單位價，點進去看三欄比價表。": "Unit prices compared across three channels.", "匯率趨勢（近90日）": "FX trend (90 days)", "油價趨勢（近90日）": "Oil trend (90 days)", "金價趨勢（近90日）": "Gold trend (90 days)", "近90日高": "90-day high", "低": "low", "目前距高點": "From high", "距低點": "from low", "利率（房貸 / 定存 / 信貸）": "Rates (mortgage / deposit / credit)", "房價指數 / 水電價 / 台灣零售油價": "House prices / utilities / Taiwan fuel", "住宅價格指數": "House price index", "地區": "Area", "指數": "Index", "季增減（比上一季）": "QoQ", "年增減（比去年同季）": "YoY", "全國": "Nationwide", "臺北市": "Taipei", "新北市": "New Taipei", "桃園市": "Taoyuan", "臺中市": "Taichung", "臺南市": "Tainan", "高雄市": "Kaohsiung", "新竹地區": "Hsinchu area", "電價（住宅，非夏月）": "Electricity (residential, non-summer)", "水價（台水供水區）": "Water (Taiwan Water area)", "元/度": "NT$/kWh or m³", "台灣零售油價（95無鉛）": "Taiwan fuel (95 unleaded)", "元/公升": "NT$/L", "國道壅塞": "Freeway congestion", "即時路況暫時抓不到": "Live traffic temporarily unavailable", "官方即時路況": "Official live traffic", "搜尋想去的國家或城市": "Search destination country or city", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "Search country/city, e.g. Japan, Tokyo, Vietnam", "價格待更新": "Price pending", "待更新": "Pending", "資料暫缺": "Data unavailable", "來源": "Source", "設定檔資料": "Config data", "資料日期": "Data date", "日期待更新": "Date pending", "籃球（主要）": "Basketball (main)", "台灣職籃": "Taiwan basketball", "其他運動（搜尋隊伍或賽事）": "Other sports (search team/event)", "搜尋其他運動，例如：MLB、英超、隊伍名": "Search other sports, e.g. MLB, EPL, team", "電影精選（只挑大作 / 評價最好）": "Movie picks (big / best-rated)", "演唱會（先列熱門場次）": "Concerts (popular first)", "上映": "Release", "售票/來源": "Tickets/source", "民生用品比價（單位價）": "Daily goods unit-price comparison", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "Search item/channel, e.g. eggs, supermarket", "品項": "Item", "傳統市場": "Traditional market", "超市": "Supermarket", "百貨超市": "Department-store supermarket", "雞蛋": "Eggs", "鮮奶": "Milk", "青菜": "Vegetables", "衛生紙": "Toilet paper", "白米": "Rice", "豬肉": "Pork", "雞肉": "Chicken", "食用油": "Cooking oil", "牛肉": "Beef", "蘋果": "Apples", "香蕉": "Bananas", "馬鈴薯": "Potatoes", "洋蔥": "Onions", "豆腐": "Tofu", "醬油": "Soy sauce", "洗髮精": "Shampoo", "牙膏": "Toothpaste", "咖啡": "Coffee", "每顆": "each", "每公升": "per liter", "每公斤": "per kg", "每抽": "per sheet", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "Item not in catalog yet. Ask Muse to research and add it; try another keyword.", "頁面產生時間": "Generated", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "Refresh: rebuilt daily 07:10/08:23/20:54 Taipei; weather (after location) and NBA scores refresh live. Cards are clickable. Every number shows source and date."}, "vi": {"生活總覽": "Tổng quan cuộc sống", "總覽": "Tổng quan", "錢與房": "Tiền & Nhà", "出行": "Di chuyển", "娛樂": "Giải trí", "民生用品": "Hàng thiết yếu", "今日提醒": "Nhắc nhở hôm nay", "今日無特別提醒": "Hôm nay không có nhắc nhở đặc biệt", "點看細項": "Chi tiết", "點看趨勢": "Xu hướng", "點看比分": "Tỷ số", "點看比價": "So sánh giá", "天氣": "Thời tiết", "所在地區": "Khu vực của bạn", "未來12小時降雨機率最高": "Khả năng mưa cao nhất 12 giờ tới", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "Cho phép vị trí để xem nhiệt độ và khả năng mưa tại chỗ; chưa có vị trí thì hiện Đài Bắc", "美元匯率": "Tỷ giá USD", "日圓": "JPY", "歐元": "EUR", "對台幣": "so với TWD", "國際油價（西德州原油）": "Dầu thô (WTI)", "布蘭特": "Brent", "國際金價": "Giá vàng", "盎司": "oz", "桶": "thùng", "換算約": "≈", "錢（參考）": "mỗi chỉ (tham khảo)", "便宜機票": "Vé máy bay rẻ", "目前查到最低": "Thấp nhất hiện tìm thấy", "比平常跌最兇": "Giảm mạnh nhất so với thường", "今日籃球": "Bóng rổ hôm nay", "場": "trận", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "Tỷ số cập nhật mỗi phút; bóng rổ Đài Loan và môn khác ở Giải trí", "娛樂精選": "Giải trí chọn lọc", "電影": "Phim", "部": "phim", "演唱會": "Hòa nhạc", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "Chỉ phim lớn/đánh giá cao; hòa nhạc phổ biến trước, danh sách ca sĩ sau.", "市場 / 超市 / 百貨分欄比": "Chợ / siêu thị / trung tâm thương mại", "同品項換算單位價，點進去看三欄比價表。": "So sánh giá đơn vị ba kênh.", "匯率趨勢（近90日）": "Xu hướng tỷ giá (90 ngày)", "油價趨勢（近90日）": "Xu hướng dầu (90 ngày)", "金價趨勢（近90日）": "Xu hướng vàng (90 ngày)", "近90日高": "Cao nhất 90 ngày", "低": "thấp", "目前距高點": "So với đỉnh", "距低點": "so với đáy", "利率（房貸 / 定存 / 信貸）": "Lãi suất (vay nhà / tiền gửi / tín dụng)", "房價指數 / 水電價 / 台灣零售油價": "Giá nhà / điện nước / xăng Đài Loan", "住宅價格指數": "Chỉ số giá nhà", "地區": "Khu vực", "指數": "Chỉ số", "季增減（比上一季）": "So với quý trước", "年增減（比去年同季）": "So với cùng kỳ năm trước", "全國": "Toàn quốc", "臺北市": "Đài Bắc", "新北市": "Tân Đài Bắc", "桃園市": "Đào Viên", "臺中市": "Đài Trung", "臺南市": "Đài Nam", "高雄市": "Cao Hùng", "新竹地區": "Khu vực Tân Trúc", "電價（住宅，非夏月）": "Điện (hộ gia đình, ngoài hè)", "水價（台水供水區）": "Nước (khu vực Taiwan Water)", "元/度": "NT$/đơn vị", "台灣零售油價（95無鉛）": "Xăng Đài Loan (95)", "元/公升": "NT$/lít", "國道壅塞": "Ùn tắc cao tốc", "即時路況暫時抓不到": "Chưa lấy được giao thông trực tiếp", "官方即時路況": "Giao thông chính thức", "搜尋想去的國家或城市": "Tìm quốc gia hoặc thành phố", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "Tìm quốc gia/thành phố, vd Nhật Bản, Tokyo", "價格待更新": "Giá chờ cập nhật", "待更新": "Chờ cập nhật", "資料暫缺": "Thiếu dữ liệu", "來源": "Nguồn", "設定檔資料": "Dữ liệu cấu hình", "資料日期": "Ngày dữ liệu", "日期待更新": "Ngày chờ cập nhật", "籃球（主要）": "Bóng rổ (chính)", "台灣職籃": "Bóng rổ Đài Loan", "其他運動（搜尋隊伍或賽事）": "Môn khác (tìm đội/sự kiện)", "搜尋其他運動，例如：MLB、英超、隊伍名": "Tìm môn khác, vd MLB, Ngoại hạng Anh", "電影精選（只挑大作 / 評價最好）": "Phim chọn lọc (lớn/đánh giá cao)", "演唱會（先列熱門場次）": "Hòa nhạc (phổ biến trước)", "上映": "Khởi chiếu", "售票/來源": "Vé/nguồn", "民生用品比價（單位價）": "So sánh giá đơn vị hàng thiết yếu", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "Tìm mặt hàng/kênh, vd trứng, siêu thị", "品項": "Mặt hàng", "傳統市場": "Chợ truyền thống", "超市": "Siêu thị", "百貨超市": "Siêu thị trung tâm thương mại", "雞蛋": "Trứng", "鮮奶": "Sữa tươi", "青菜": "Rau", "衛生紙": "Giấy vệ sinh", "白米": "Gạo", "豬肉": "Thịt heo", "雞肉": "Thịt gà", "食用油": "Dầu ăn", "牛肉": "Thịt bò", "蘋果": "Táo", "香蕉": "Chuối", "馬鈴薯": "Khoai tây", "洋蔥": "Hành tây", "豆腐": "Đậu phụ", "醬油": "Nước tương", "洗髮精": "Dầu gội", "牙膏": "Kem đánh răng", "咖啡": "Cà phê", "每顆": "mỗi quả", "每公升": "mỗi lít", "每公斤": "mỗi kg", "每抽": "mỗi tờ", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "Chưa có mặt hàng này. Hãy nhờ Muse tra cứu và thêm; thử từ khóa khác.", "頁面產生時間": "Tạo lúc", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "Cập nhật: dựng lại 07:10/08:23/20:54 giờ Đài Bắc; thời tiết và NBA cập nhật trực tiếp. Thẻ bấm được. Mọi số đều có nguồn và ngày."}, "th": {"生活總覽": "ภาพรวมชีวิต", "總覽": "ภาพรวม", "錢與房": "เงินและที่อยู่อาศัย", "出行": "การเดินทาง", "娛樂": "บันเทิง", "民生用品": "สินค้าจำเป็น", "今日提醒": "แจ้งเตือนวันนี้", "今日無特別提醒": "วันนี้ไม่มีแจ้งเตือนพิเศษ", "點看細項": "รายละเอียด", "點看趨勢": "แนวโน้ม", "點看比分": "คะแนน", "點看比價": "เปรียบเทียบราคา", "天氣": "สภาพอากาศ", "所在地區": "พื้นที่ของคุณ", "未來12小時降雨機率最高": "โอกาสฝนสูงสุด 12 ชม. ข้างหน้า", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "อนุญาตตำแหน่งเพื่อดูอุณหภูมิและโอกาสฝนในพื้นที่; หากยังไม่มีจะแสดงไทเป", "美元匯率": "อัตราแลกเปลี่ยน USD", "日圓": "JPY", "歐元": "EUR", "對台幣": "เทียบ TWD", "國際油價（西德州原油）": "น้ำมันดิบ (WTI)", "布蘭特": "Brent", "國際金價": "ราคาทอง", "盎司": "ออนซ์", "桶": "บาร์เรล", "換算約": "≈", "錢（參考）": "ต่อเฉียน (อ้างอิง)", "便宜機票": "ตั๋วเครื่องบินราคาถูก", "目前查到最低": "ถูกสุดที่พบตอนนี้", "比平常跌最兇": "ลดลงมากสุดเทียบราคาปกติ", "今日籃球": "บาสเกตบอลวันนี้", "場": "เกม", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "คะแนนอัปเดตทุกนาที; บาสไต้หวันและกีฬาอื่นในบันเทิง", "娛樂精選": "บันเทิงแนะนำ", "電影": "ภาพยนตร์", "部": "เรื่อง", "演唱會": "คอนเสิร์ต", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "เฉพาะหนังใหญ่/คะแนนสูง; คอนเสิร์ตยอดนิยมก่อน รายชื่อนักร้องทีหลัง", "市場 / 超市 / 百貨分欄比": "ตลาด / ซูเปอร์มาร์เก็ต / ห้างสรรพสินค้า", "同品項換算單位價，點進去看三欄比價表。": "เปรียบเทียบราคาต่อหน่วยสามช่องทาง", "匯率趨勢（近90日）": "แนวโน้มค่าเงิน (90 วัน)", "油價趨勢（近90日）": "แนวโน้มน้ำมัน (90 วัน)", "金價趨勢（近90日）": "แนวโน้มทอง (90 วัน)", "近90日高": "สูงสุด 90 วัน", "低": "ต่ำสุด", "目前距高點": "จากจุดสูงสุด", "距低點": "จากจุดต่ำสุด", "利率（房貸 / 定存 / 信貸）": "อัตราดอกเบี้ย (บ้าน/ฝาก/สินเชื่อ)", "房價指數 / 水電價 / 台灣零售油價": "ราคาบ้าน / ค่าสาธารณูปโภค / น้ำมันไต้หวัน", "住宅價格指數": "ดัชนีราคาบ้าน", "地區": "พื้นที่", "指數": "ดัชนี", "季增減（比上一季）": "เทียบไตรมาสก่อน", "年增減（比去年同季）": "เทียบปีก่อน", "全國": "ทั่วประเทศ", "臺北市": "ไทเป", "新北市": "นิวไทเป", "桃園市": "เถาหยวน", "臺中市": "ไถจง", "臺南市": "ไถหนาน", "高雄市": "เกาสง", "新竹地區": "พื้นที่ซินจู๋", "電價（住宅，非夏月）": "ค่าไฟ (บ้านพัก ไม่ใช่ฤดูร้อน)", "水價（台水供水區）": "ค่าน้ำ (เขต Taiwan Water)", "元/度": "NT$/หน่วย", "台灣零售油價（95無鉛）": "น้ำมันไต้หวัน (95)", "元/公升": "NT$/ลิตร", "國道壅塞": "รถติดทางด่วน", "即時路況暫時抓不到": "ดึงข้อมูลจราจรสดไม่ได้ชั่วคราว", "官方即時路況": "จราจรทางการ", "搜尋想去的國家或城市": "ค้นหาประเทศหรือเมือง", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "ค้นหาประเทศ/เมือง เช่น ญี่ปุ่น โตเกียว", "價格待更新": "ราคารออัปเดต", "待更新": "รออัปเดต", "資料暫缺": "ไม่มีข้อมูล", "來源": "แหล่งที่มา", "設定檔資料": "ข้อมูลตั้งค่า", "資料日期": "วันที่ข้อมูล", "日期待更新": "วันที่รออัปเดต", "籃球（主要）": "บาสเกตบอล (หลัก)", "台灣職籃": "บาสเกตบอลไต้หวัน", "其他運動（搜尋隊伍或賽事）": "กีฬาอื่น (ค้นหาทีม/รายการ)", "搜尋其他運動，例如：MLB、英超、隊伍名": "ค้นหากีฬาอื่น เช่น MLB พรีเมียร์ลีก", "電影精選（只挑大作 / 評價最好）": "หนังแนะนำ (ใหญ่/คะแนนสูง)", "演唱會（先列熱門場次）": "คอนเสิร์ต (ยอดนิยมก่อน)", "上映": "เข้าฉาย", "售票/來源": "ตั๋ว/แหล่งที่มา", "民生用品比價（單位價）": "เปรียบเทียบราคาต่อหน่วยสินค้าจำเป็น", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "ค้นหาสินค้า/ช่องทาง เช่น ไข่ ซูเปอร์มาร์เก็ต", "品項": "สินค้า", "傳統市場": "ตลาดสด", "超市": "ซูเปอร์มาร์เก็ต", "百貨超市": "ซูเปอร์มาร์เก็ตในห้าง", "雞蛋": "ไข่", "鮮奶": "นมสด", "青菜": "ผัก", "衛生紙": "กระดาษชำระ", "白米": "ข้าวสาร", "豬肉": "หมู", "雞肉": "ไก่", "食用油": "น้ำมันพืช", "牛肉": "เนื้อวัว", "蘋果": "แอปเปิล", "香蕉": "กล้วย", "馬鈴薯": "มันฝรั่ง", "洋蔥": "หัวหอม", "豆腐": "เต้าหู้", "醬油": "ซีอิ๊ว", "洗髮精": "แชมพู", "牙膏": "ยาสีฟัน", "咖啡": "กาแฟ", "每顆": "ต่อฟอง/ลูก", "每公升": "ต่อลิตร", "每公斤": "ต่อกก.", "每抽": "ต่อแผ่น", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "ยังไม่มีสินค้านี้ ให้ Muse ค้นและเพิ่ม หรือลองคำอื่น", "頁面產生時間": "สร้างเมื่อ", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "อัปเดต: สร้างใหม่ 07:10/08:23/20:54 เวลาไทเป; สภาพอากาศและ NBA อัปเดตสด การ์ดกดได้ ทุกตัวเลขมีแหล่งและวันที่"}, "es": {"生活總覽": "Resumen de vida", "總覽": "Resumen", "錢與房": "Dinero y vivienda", "出行": "Viajes", "娛樂": "Entretenimiento", "民生用品": "Productos diarios", "今日提醒": "Recordatorios de hoy", "今日無特別提醒": "Sin recordatorios especiales hoy", "點看細項": "Detalles", "點看趨勢": "Tendencia", "點看比分": "Marcadores", "點看比價": "Comparar precios", "天氣": "Clima", "所在地區": "Tu zona", "未來12小時降雨機率最高": "Prob. máx. de lluvia 12 h", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "Permite la ubicación para ver temperatura y lluvia local; mientras tanto, Taipéi", "美元匯率": "Tipo de cambio USD", "日圓": "JPY", "歐元": "EUR", "對台幣": "frente a TWD", "國際油價（西德州原油）": "Petróleo (WTI)", "布蘭特": "Brent", "國際金價": "Precio del oro", "盎司": "onza", "桶": "barril", "換算約": "≈", "錢（參考）": "por qian (ref.)", "便宜機票": "Vuelos baratos", "目前查到最低": "Más barato encontrado", "比平常跌最兇": "Mayores caídas vs habitual", "今日籃球": "Baloncesto hoy", "場": "partidos", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "Marcadores cada minuto; baloncesto de Taiwán y otros deportes en Entretenimiento", "娛樂精選": "Entretenimiento destacado", "電影": "Películas", "部": "títulos", "演唱會": "Conciertos", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "Solo películas grandes o mejor valoradas; conciertos populares primero.", "市場 / 超市 / 百貨分欄比": "Mercado / supermercado / grandes almacenes", "同品項換算單位價，點進去看三欄比價表。": "Precios por unidad en tres canales.", "匯率趨勢（近90日）": "Tendencia FX (90 días)", "油價趨勢（近90日）": "Tendencia petróleo (90 días)", "金價趨勢（近90日）": "Tendencia oro (90 días)", "近90日高": "Máx. 90 días", "低": "mín.", "目前距高點": "Desde el máximo", "距低點": "desde el mínimo", "利率（房貸 / 定存 / 信貸）": "Tasas (hipoteca / depósito / crédito)", "房價指數 / 水電價 / 台灣零售油價": "Vivienda / servicios / combustible Taiwán", "住宅價格指數": "Índice de precios de vivienda", "地區": "Zona", "指數": "Índice", "季增減（比上一季）": "Trimestral", "年增減（比去年同季）": "Interanual", "全國": "Nacional", "臺北市": "Taipéi", "新北市": "Nuevo Taipéi", "桃園市": "Taoyuan", "臺中市": "Taichung", "臺南市": "Tainan", "高雄市": "Kaohsiung", "新竹地區": "Zona de Hsinchu", "電價（住宅，非夏月）": "Electricidad (residencial)", "水價（台水供水區）": "Agua (Taiwan Water)", "元/度": "NT$/unidad", "台灣零售油價（95無鉛）": "Combustible Taiwán (95)", "元/公升": "NT$/L", "國道壅塞": "Congestión en autopista", "即時路況暫時抓不到": "Tráfico en vivo no disponible", "官方即時路況": "Tráfico oficial", "搜尋想去的國家或城市": "Buscar país o ciudad", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "Buscar país/ciudad, ej. Japón, Tokio", "價格待更新": "Precio pendiente", "待更新": "Pendiente", "資料暫缺": "Datos no disponibles", "來源": "Fuente", "設定檔資料": "Datos de configuración", "資料日期": "Fecha de datos", "日期待更新": "Fecha pendiente", "籃球（主要）": "Baloncesto (principal)", "台灣職籃": "Baloncesto de Taiwán", "其他運動（搜尋隊伍或賽事）": "Otros deportes (buscar)", "搜尋其他運動，例如：MLB、英超、隊伍名": "Buscar otros deportes, ej. MLB", "電影精選（只挑大作 / 評價最好）": "Películas (grandes/mejor valoradas)", "演唱會（先列熱門場次）": "Conciertos (populares primero)", "上映": "Estreno", "售票/來源": "Entradas/fuente", "民生用品比價（單位價）": "Comparación de precios por unidad", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "Buscar producto/canal, ej. huevos", "品項": "Producto", "傳統市場": "Mercado tradicional", "超市": "Supermercado", "百貨超市": "Supermercado de grandes almacenes", "雞蛋": "Huevos", "鮮奶": "Leche", "青菜": "Verduras", "衛生紙": "Papel higiénico", "白米": "Arroz", "豬肉": "Cerdo", "雞肉": "Pollo", "食用油": "Aceite de cocina", "牛肉": "Carne de res", "蘋果": "Manzanas", "香蕉": "Plátanos", "馬鈴薯": "Papas", "洋蔥": "Cebollas", "豆腐": "Tofu", "醬油": "Salsa de soja", "洗髮精": "Champú", "牙膏": "Pasta dental", "咖啡": "Café", "每顆": "cada uno", "每公升": "por litro", "每公斤": "por kg", "每抽": "por hoja", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "Producto aún no catalogado. Pide a Muse que lo investigue y añada.", "頁面產生時間": "Generado", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "Actualización: reconstruido 07:10/08:23/20:54 Taipéi; clima y NBA en vivo. Tarjetas clicables."}, "de": {"生活總覽": "Lebensübersicht", "總覽": "Übersicht", "錢與房": "Geld & Wohnen", "出行": "Unterwegs", "娛樂": "Unterhaltung", "民生用品": "Alltagsgüter", "今日提醒": "Heutige Hinweise", "今日無特別提醒": "Heute keine besonderen Hinweise", "點看細項": "Details", "點看趨勢": "Trend", "點看比分": "Ergebnisse", "點看比價": "Preise vergleichen", "天氣": "Wetter", "所在地區": "Ihre Region", "未來12小時降雨機率最高": "Max. Regenwahrscheinlichkeit 12 Std.", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "Standort erlauben für lokale Temperatur und Regen; sonst Taipeh", "美元匯率": "USD-Wechselkurs", "日圓": "JPY", "歐元": "EUR", "對台幣": "gegen TWD", "國際油價（西德州原油）": "Rohöl (WTI)", "布蘭特": "Brent", "國際金價": "Goldpreis", "盎司": "Unze", "桶": "Barrel", "換算約": "≈", "錢（參考）": "pro Qian (Ref.)", "便宜機票": "Günstige Flüge", "目前查到最低": "Günstigster gefunden", "比平常跌最兇": "Größte Rückgänge", "今日籃球": "Basketball heute", "場": "Spiele", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "Ergebnisse minütlich; Taiwan-Basketball und andere Sportarten unter Unterhaltung", "娛樂精選": "Unterhaltungs-Highlights", "電影": "Filme", "部": "Titel", "演唱會": "Konzerte", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "Nur große oder topbewertete Filme; beliebte Konzerte zuerst.", "市場 / 超市 / 百貨分欄比": "Markt / Supermarkt / Kaufhaus", "同品項換算單位價，點進去看三欄比價表。": "Stückpreise in drei Kanälen.", "匯率趨勢（近90日）": "Wechselkurstrend (90 Tage)", "油價趨勢（近90日）": "Öltrend (90 Tage)", "金價趨勢（近90日）": "Goldtrend (90 Tage)", "近90日高": "90-Tage-Hoch", "低": "Tief", "目前距高點": "Vom Hoch", "距低點": "vom Tief", "利率（房貸 / 定存 / 信貸）": "Zinsen (Hypothek / Einlage / Kredit)", "房價指數 / 水電價 / 台灣零售油價": "Hauspreise / Nebenkosten / Kraftstoff Taiwan", "住宅價格指數": "Hauspreisindex", "地區": "Region", "指數": "Index", "季增減（比上一季）": "Quartal", "年增減（比去年同季）": "Jahr", "全國": "Landesweit", "臺北市": "Taipeh", "新北市": "Neu-Taipeh", "桃園市": "Taoyuan", "臺中市": "Taichung", "臺南市": "Tainan", "高雄市": "Kaohsiung", "新竹地區": "Region Hsinchu", "電價（住宅，非夏月）": "Strom (Haushalt)", "水價（台水供水區）": "Wasser (Taiwan Water)", "元/度": "NT$/Einheit", "台灣零售油價（95無鉛）": "Kraftstoff Taiwan (95)", "元/公升": "NT$/L", "國道壅塞": "Autobahnstau", "即時路況暫時抓不到": "Live-Verkehr vorübergehend nicht verfügbar", "官方即時路況": "Offizieller Live-Verkehr", "搜尋想去的國家或城市": "Land oder Stadt suchen", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "Land/Stadt suchen, z. B. Japan, Tokio", "價格待更新": "Preis ausstehend", "待更新": "Ausstehend", "資料暫缺": "Daten nicht verfügbar", "來源": "Quelle", "設定檔資料": "Konfigurationsdaten", "資料日期": "Datendatum", "日期待更新": "Datum ausstehend", "籃球（主要）": "Basketball (Haupt)", "台灣職籃": "Taiwan-Basketball", "其他運動（搜尋隊伍或賽事）": "Andere Sportarten (Suche)", "搜尋其他運動，例如：MLB、英超、隊伍名": "Andere Sportarten suchen, z. B. MLB", "電影精選（只挑大作 / 評價最好）": "Filmauswahl (groß/topbewertet)", "演唱會（先列熱門場次）": "Konzerte (beliebte zuerst)", "上映": "Start", "售票/來源": "Tickets/Quelle", "民生用品比價（單位價）": "Stückpreisvergleich", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "Artikel/Kanal suchen, z. B. Eier", "品項": "Artikel", "傳統市場": "Traditioneller Markt", "超市": "Supermarkt", "百貨超市": "Kaufhaus-Supermarkt", "雞蛋": "Eier", "鮮奶": "Milch", "青菜": "Gemüse", "衛生紙": "Toilettenpapier", "白米": "Reis", "豬肉": "Schweinefleisch", "雞肉": "Hähnchen", "食用油": "Speiseöl", "牛肉": "Rindfleisch", "蘋果": "Äpfel", "香蕉": "Bananen", "馬鈴薯": "Kartoffeln", "洋蔥": "Zwiebeln", "豆腐": "Tofu", "醬油": "Sojasauce", "洗髮精": "Shampoo", "牙膏": "Zahnpasta", "咖啡": "Kaffee", "每顆": "Stück", "每公升": "pro Liter", "每公斤": "pro kg", "每抽": "pro Blatt", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "Artikel noch nicht im Katalog. Muse kann ihn recherchieren und hinzufügen.", "頁面產生時間": "Erstellt", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "Aktualisierung: täglich 07:10/08:23/20:54 Taipeh neu erstellt; Wetter und NBA live. Karten anklickbar."}};
+var LANG_TITLES = {zh:'生活總覽', en:'Life Overview', vi:'Tổng quan cuộc sống', th:'ภาพรวมชีวิต', es:'Resumen de vida', de:'Lebensübersicht'};
+function applyLang(lang){
+  localStorage.setItem('life-lang', lang);
+  document.title = LANG_TITLES[lang] || LANG_TITLES.zh;
+  document.documentElement.lang = lang==='zh' ? 'zh-Hant' : lang;
+  var sel=document.getElementById('lang-sel'); if(sel) sel.value=lang;
+  var dict = I18N[lang];
+  if(!dict) return;
+  var keys = Object.keys(dict).sort(function(a,b){return b.length-a.length;});
+  function tr(text){
+    var out=text;
+    for(var i=0;i<keys.length;i++){ if(out.indexOf(keys[i])>=0) out=out.split(keys[i]).join(dict[keys[i]]); }
+    return out;
+  }
+  var walker=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  var nodes=[]; while(walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(function(n){
+    if(n.parentNode && (n.parentNode.tagName==='SCRIPT'||n.parentNode.tagName==='STYLE')) return;
+    if(n._zh===undefined) n._zh=n.nodeValue;
+    n.nodeValue = tr(n._zh);
+  });
+  document.querySelectorAll('input[placeholder]').forEach(function(el){
+    if(el._zhph===undefined) el._zhph=el.placeholder;
+    el.placeholder = tr(el._zhph);
+  });
+}
+function setLang(lang){
+  if(lang==='zh'){
+    localStorage.setItem('life-lang','zh');
+    document.title=LANG_TITLES.zh;
+    var walker=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    var nodes=[]; while(walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(function(n){ if(n._zh!==undefined) n.nodeValue=n._zh; });
+    document.querySelectorAll('input[placeholder]').forEach(function(el){ if(el._zhph!==undefined) el.placeholder=el._zhph; });
+    return;
+  }
+  applyLang(lang);
+}
+
 document.addEventListener('DOMContentLoaded',function(){
+  var savedLang=localStorage.getItem('life-lang')||'zh'; if(savedLang!=='zh') applyLang(savedLang); else {var sel=document.getElementById('lang-sel'); if(sel) sel.value='zh';}
   initWeather(); liveNBA(); setInterval(liveNBA,60000);
 });
 """
@@ -287,6 +339,10 @@ def house_index_html(cfg):
         f'<tr><td><b>{esc(r.get("area"))}</b></td><td><b>{esc(r.get("index"))}</b></td>'
         f'<td>{pct(r.get("qoq_pct"))}</td><td>{pct(r.get("yoy_pct"))}</td></tr>'
         for r in rows_data)
+    h = hi.get("hsinchu_private") or {}
+    if h:
+        trs += (f'<tr><td><b>新竹地區*</b></td><td><b>{esc(h.get("index"))}</b></td>'
+                f'<td>{pct(h.get("qoq_pct"))}</td><td>{pct(h.get("yoy_pct"))}</td></tr>')
     src = esc(hi.get("source_name", "內政部不動產資訊平台"))
     if hi.get("source_url"):
         src = f'<a href="{esc(hi["source_url"])}" target="_blank" rel="noopener">{src}</a>'
@@ -297,28 +353,35 @@ def house_index_html(cfg):
             f'<div class="src">設定檔資料：{src} · 資料期間 {esc(hi.get("period"))}'
             + (f' · 公布 {esc(hi["published"])}' if hi.get("published") else '')
             + '</div>'
-            f'<div class="foot">{esc(hi.get("note") or "")}</div>'
-            + _hsinchu_html(hi))
+            f'<div class="foot">{esc(hi.get("note") or "")}'
+            + (f'<br>*新竹地區為民間信義房價指數（{esc(h.get("period"))}，非內政部官方，'
+               f'口徑與六都不同，僅供參考；最新 {esc(h.get("latest") or "")}）。'
+               f'來源：<a href="{esc(h.get("source_url"))}" target="_blank" rel="noopener">信義房價指數</a>'
+               if h else '')
+            + '</div>')
 
 
-def _hsinchu_html(hi):
-    h = hi.get("hsinchu_private") or {}
-    if not h:
-        return ""
-    def pct(v):
-        if v is None:
-            return "—"
-        cls = "pos" if v > 0 else "neg" if v < 0 else ""
-        return f'<span class="{cls}">{v:+.2f}%</span>'
-    src = esc(h.get("source_name", ""))
-    if h.get("source_url"):
-        src = f'<a href="{esc(h["source_url"])}" target="_blank" rel="noopener">{src}</a>'
-    return (f'<div class="rows" style="margin-top:10px"><div class="row">'
-            f'<div><b>{esc(h.get("label"))}</b>'
-            f'<div class="muted">{esc(h.get("period"))} · 季增減 {pct(h.get("qoq_pct"))} · '
-            f'年增減 {pct(h.get("yoy_pct"))}<br>{esc(h.get("note") or "")}</div></div>'
-            f'<div class="right"><b>{esc(h.get("index"))}</b>'
-            f'<div class="muted">{src}</div></div></div></div>')
+
+def utilities_html(cfg):
+    tier_items=[it for it in cfg.get("items",[]) if it.get("tiers")]
+    other=[it for it in cfg.get("items",[]) if not it.get("tiers")]
+    if not tier_items:
+        return config_rows(cfg,"尚未設定")
+    cards=[]
+    for it in tier_items:
+        chips="".join(f'<div class="tier"><div class="r">{esc(r)}</div><div class="p">{esc(v)}</div></div>' for r,v in it["tiers"])
+        src=esc(it.get("source_name",""))
+        if it.get("source_url"):
+            src=f'<a href="{esc(it["source_url"])}" target="_blank" rel="noopener">{src}</a>'
+        cards.append(f'<div class="card"><div class="label">{icon("bolt")}{esc(it.get("label"))}（元/度）</div>'
+                     f'<div class="tiers">{chips}</div>'
+                     f'<div class="note">{esc(it.get("note") or "")}</div>'
+                     f'<div class="src">設定檔資料：{src} · {esc(it.get("date") or "")}</div></div>')
+    html_out=f'<div class="utilgrid">{"".join(cards)}</div>'
+    if other:
+        sub=dict(cfg); sub["items"]=other
+        html_out+=config_rows(sub,"")
+    return html_out
 
 
 def render(data: dict, configs: dict, generated_at: str) -> str:
@@ -552,7 +615,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     money.append(config_rows(configs["rates"], "尚未設定"))
     money.append(f'<div class="section" id="sec-house">{icon("house")}房價指數 / 水電價 / 台灣零售油價</div>')
     money.append(house_index_html(configs["house_utilities"]))
-    money.append(config_rows(configs["house_utilities"], "尚未設定"))
+    money.append(utilities_html(configs["house_utilities"]))
     money.append('<div class="foot">利率、房價指數、水電價沒有免費即時 API：'
                  '以下數字是查證官方來源後填入設定檔，標資料日期，'
                  '依公告或每月更新，不是即時跳動的數字。</div>')
@@ -580,16 +643,17 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     else:
         travel.append(
             '<div class="rows"><div class="row">'
-            '<div><b>即時路段速率暫時抓不到，點官方頁看即時路況</b>'
-            '<div class="muted">高公局開放資料（TISVCloud）本次連不上：實測該主機所有路徑'
-            '都連線逾時、0 bytes、連 HTTP 狀態碼都拿不到（與路徑或瀏覽器設定無關，'
-            '是該主機對外連線層級的問題；政府開放資料平台的國道資料集也都指回同一主機，'
-            '沒有免金鑰鏡像）。程式每次產生頁面都會再試，GitHub 機房網路不同，'
-            '若那邊連得上就會在這裡列最慢路段。出發前請以 1968 官方即時路況為準。</div></div>'
-            f'<div class="right"><a href="{esc(fw.get("source_url") or "https://1968.freeway.gov.tw")}" '
-            'target="_blank" rel="noopener">1968 即時路況</a></div></div></div>')
+            '<div><b>即時路況暫時抓不到</b>'
+            f'<div class="muted">高公局開放資料連不上（最後嘗試 {esc(generated_at)}），'
+            '每次重建會再試。出發前請看官方即時路況。</div></div>'
+            f'<div class="right"><a class="btn" href="{esc(fw.get("source_url") or "https://1968.freeway.gov.tw")}" '
+            'target="_blank" rel="noopener">1968 官方即時路況</a></div></div></div>')
         travel.append(src_line(fw.get("source_name", "高速公路局 1968 即時路況"),
                                fw.get("source_url"), fw.get("updated"), manual=True))
+        travel.append('<iframe class="waze" loading="lazy" title="Waze 即時路況地圖" '
+                      'src="https://embed.waze.com/iframe?zoom=9&lat=24.8&lon=121.0&ct=livemap"></iframe>'
+                      '<div class="foot">上圖為 Waze 即時路況地圖（壅塞顏色與事件，僅供參考）；'
+                      '國道官方路段速率需 TDX 金鑰，設定 GitHub Secrets 後會自動列最慢路段。</div>')
     travel.append(f'<div class="section" id="sec-flights">{icon("plane")}便宜機票 · 搜尋想去的國家或城市</div>')
     travel.append('<input class="search" id="flight-q" placeholder="搜尋國家或城市，例如：日本、東京、越南、澳洲" oninput="filterRows(\'flight-q\',\'flight-list\')">')
     def _sort_key(d):
@@ -645,7 +709,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
                   '滿 14 個查價日叫「正式基準」；每列都標樣本天數與日期範圍。'
                   '排序依跌幅由大到小，最優惠排最上面；還沒有基準的目的地依目前查價由低到高排在後面。'
                   '機票也不是即時價：沒有免費即時票價 API，上面是查證來源後填入的查價（標來源與查價日期），'
-                  '訂票前請點 Google Flights 確認即時可訂價格與行李條件，廉航可能未含托運行李。</div>')
+                  '訂票前請點 Google Flights 確認即時可訂價格與行李條件，廉航可能未含托運行李。<br>紀錄存在哪：查價歷史存在 GitHub Actions 的快取檔 cache/flight_history.json，不在 repo 裡、也不在你的電腦；快取若被 GitHub 清除，基準會重新累積（設定檔裡的種子紀錄會保留至少第一筆）。</div>')
 
     # ---- 娛樂 ----
     fun = [f'<div class="section" id="sec-nba">{icon("ball")}籃球（主要）· NBA</div>']
@@ -673,11 +737,8 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
                           for s in tb.get("sources", []))
     fun.append(f'<div class="section" id="sec-twbb">{icon("ball")}台灣職籃</div>')
     if tb.get("games"):
-        def _badges(name):
-            parts = [x.strip() for x in str(name or "").split(" vs ")]
-            return "".join(f'<span class="badge">{esc(x[:2])}</span>' for x in parts if x)
         grows = "".join(
-            f'<div class="row"><div>{_badges(g.get("name"))}<b>{esc(g.get("name"))}</b>'
+            f'<div class="row"><div><b>{esc(g.get("name"))}</b>'
             f'<div class="muted">{esc(g.get("time",""))}'
             + (f' · {esc(g["venue"])}' if g.get("venue") else '')
             + (f' · <a href="{esc(g["url"])}" target="_blank" rel="noopener">來源</a>' if g.get("url") else '')
@@ -714,6 +775,11 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
             + f'</div></div><div class="right"><b>{esc(m.get("rating",""))}</b></div></div>'
             for m in ent["movies"])
         fun.append(f'<div class="rows">{rows}</div>')
+        fun.append('<div class="foot">分數怎麼看：「爛番茄 42%」是影評評分，'
+                   '指給好評的影評人比例；「觀眾 84-85%」是爛番茄觀眾評分，'
+                   '指驗證觀眾中給好評的比例（不是平均分數）。'
+                   '寫成 84-85% 是因為不同來源／查證時間看到的數字略有差異，'
+                   '所以標範圍。影評低、觀眾高，代表影評人不愛但一般觀眾買單。</div>')
     else:
         links = " · ".join(f'<a href="{esc(s["url"])}" target="_blank" rel="noopener">{esc(s["name"])}</a>'
                            for s in ent.get("movie_sources", []))
@@ -765,7 +831,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     goods_html = (f'<div class="section" id="sec-goods">{icon("cart")}民生用品比價（單位價）</div>'
                   '<input class="search" id="goods-q" placeholder="搜尋品項或通路，例如：雞蛋、全聯、市場、百貨" oninput="filterGoods()">'
                   f'<div class="tblwrap"><table id="goods-table"><tr><th>品項</th>{head}</tr>{"".join(trs)}</table></div>'
-                  '<div class="foot" id="goods-none" style="display:none">查不到符合的品項，換個關鍵字試試。</div>'
+                  '<div class="foot" id="goods-none" style="display:none">查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。</div>'
                   + src_line("data_life/goods.json 設定檔", None, goods.get("updated"), manual=True)
                   + '<div class="foot">為什麼不是即時價：台灣沒有官方即時超市比價 API，'
                     '上面是查證來源後填入的價格（每格標來源、查價日期與原始規格），'
@@ -794,7 +860,11 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>生活總覽</title><style>{CSS}</style></head>
 <body><div class="wrap">
-<h1>生活總覽</h1>
+<div class="headrow"><h1>生活總覽</h1>
+<select class="langsel" id="lang-sel" onchange="setLang(this.value)" aria-label="Language">
+<option value="zh">繁體中文</option><option value="en">English</option>
+<option value="vi">Tiếng Việt</option><option value="th">ไทย</option>
+<option value="es">Español</option><option value="de">Deutsch</option></select></div>
 <div class="sub">匯率、油金、天氣、機票、籃球、電影、演唱會、民生用品 · 頁面產生時間 {esc(generated_at)}（台北）<br>
 刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。</div>
 <div class="alert">{alert_html}</div>

@@ -5,8 +5,10 @@
 純 Python 3.10+ 標準函式庫。網路抓不到時仍會產生頁面，
 抓不到的區塊顯示「資料暫缺」，不會編數字。
 
-機票歷史：每次執行把設定檔裡的查價存進 cache/flight_history.json
-（GitHub Actions 快取會保留 cache/）。每個目的地每天只記一筆
+機票歷史：每次執行把設定檔裡的查價存進 cache/flight_history.json。
+這份紀錄存在 GitHub Actions 的快取裡，不在 repo、也不在使用者電腦；
+快取若被 GitHub 清除，基準會重新累積（設定檔種子紀錄保留第一筆）。
+每個目的地每天只記一筆
 （同一天多次重建以最後一次查價為準）；平常價基準 = 最近 30 天
 查價的中位數，3-13 個查價日為暫定基準、>=14 個為正式基準，
 跌幅排名與最優惠排序依基準啟用。
@@ -33,6 +35,9 @@ def apply_flight_history(base, configs):
             history = json.load(f)
     except Exception:
         history = {}
+    for key, entries in (flights.get("history_seed") or {}).items():
+        if key not in history:
+            history[key] = list(entries)
     today = fetchers.now_taipei().strftime("%Y-%m-%d")
     today_d = date.fromisoformat(today)
     for d in dests:

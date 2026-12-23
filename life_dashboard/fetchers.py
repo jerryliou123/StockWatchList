@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -225,6 +226,58 @@ def fetch_history():
     return out if out["series"] else None
 
 
+def _fetch_freeway_tdx():
+    """TDX 國道即時路況（需免費註冊 key，放 GitHub Secrets，不進 repo）。
+
+    環境變數 TDX_CLIENT_ID / TDX_CLIENT_SECRET 有設定才啟用；
+    無 key 時 TDX 一律回 401，所以不嘗試。
+    """
+    cid, secret = os.environ.get("TDX_CLIENT_ID"), os.environ.get("TDX_CLIENT_SECRET")
+    if not cid or not secret:
+        return None
+    import urllib.parse
+    body = urllib.parse.urlencode({
+        "grant_type": "client_credentials", "client_id": cid,
+        "client_secret": secret}).encode()
+    req = urllib.request.Request(
+        "https://tdx.transportdata.tw/auth/realms/TDXConnect/protocol/openid-connect/token",
+        data=body, headers={**UA, "Content-Type": "application/x-www-form-urlencoded"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        token = json.load(resp)["access_token"]
+    url = ("https://tdx.transportdata.tw/api/basic/v2/Road/Traffic/Live/Highway"
+           "?%24top=3000&%24format=JSON")
+    req = urllib.request.Request(url, headers={**UA, "Authorization": f"Bearer {token}"})
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        payload = json.load(resp)
+    sections = []
+    def walk(node):
+        if isinstance(node, dict):
+            speed = None
+            for k in ("TravelSpeed", "Speed", "AvgSpeed"):
+                try:
+                    speed = float(node.get(k))
+                    break
+                except (TypeError, ValueError):
+                    continue
+            if speed is not None and 0 <= speed <= 130:
+                name = (node.get("SectionName") or node.get("RoadName")
+                        or node.get("SectionID") or "路段")
+                sections.append({"name": str(name), "speed": speed})
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+    walk(payload)
+    if not sections:
+        return None
+    sections.sort(key=lambda x: x["speed"])
+    return {"slowest": sections[:8], "total": len(sections),
+            "source": "交通部 TDX 國道即時路況",
+            "source_url": "https://tdx.transportdata.tw",
+            "data_time": now_taipei().strftime("%Y-%m-%d %H:%M")}
+
+
 def fetch_freeway():
     """國道即時路段速率：高公局交通資料庫 TISVCloud（免金鑰 XML.gz）。
 
@@ -233,6 +286,13 @@ def fetch_freeway():
     """
     import gzip
     import xml.etree.ElementTree as ET
+
+    try:
+        tdx = _fetch_freeway_tdx()
+        if tdx:
+            return tdx
+    except Exception:
+        pass
 
     # data.gov.tw 資料集 37658/37662/37652 的正式資源檔名為 .xml（非 .xml.gz）
     urls = [
