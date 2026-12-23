@@ -687,7 +687,7 @@ window.addEventListener('hashchange',routeHash);
 // 15秒抓不到就維持舊價、倒數後重試；連續失敗自動拉長間隔（30/60秒）避免被來源限流。
 let liveOn=localStorage.getItem('wl-live')!=='0';
 let liveTimer=null,liveTick=null,liveNextAt=null,liveBusy=false,liveState='waiting',liveAt=null,liveProxyIdx=0,liveFailStreak=0;
-let liveSource='',liveErrKind='';
+let liveSource='',liveErrKind='',liveSnapAt='',liveSnapAge=null;
 function liveErrClassify(e){const m=String((e&&e.message)||e||'');
   if(e&&e.name==='AbortError')return 'timeout';
   if(/HTTP 429/.test(m))return 'rate';
@@ -852,6 +852,28 @@ async function fetchLiveTV(codes){
     for(const row of (j.data||[]))if(rev[row.s])put(rev[row.s],row.d);
   }catch(e){/* 指數抓不到不影響個股 */}
   return out;
+}
+async function fetchLiveSnapshot(){
+  // 同源快照優先（2026-12-24）：使用者瀏覽器/網路會擋跨域報價網域
+  // （CNBC/TradingView 直連都失敗），改由 GitHub Actions 伺服器端約每10分鐘
+  // 抓價寫成網站同源 quotes_{tw,us}.json，瀏覽器只讀自己網站的檔案。
+  // 快照年齡 <=20 分鐘且檔數過半才用；太舊/抓不到回 null，改走直連來源。
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),8000);
+  let j;
+  try{
+    const r=await fetch('quotes_'+D.market+'.json?t='+Date.now(),
+      {signal:ctl.signal,cache:'no-store'});
+    if(!r.ok)return null;
+    j=await r.json();
+  }catch(e){return null}finally{clearTimeout(to)}
+  if(!j||!j.quotes||!j.generated_at_utc)return null;
+  const ageMin=(Date.now()-Date.parse(j.generated_at_utc))/60000;
+  const stocks=Object.values(D.stocks).filter(s=>s.industry!=='指數');
+  const have=stocks.filter(s=>j.quotes[s.code]).length;
+  if(!(ageMin>=-1&&ageMin<=20)||have<stocks.length/2)return null;
+  liveSnapAt=String(j.generated_at_taipei||'').slice(11,16);
+  liveSnapAge=Math.max(0,Math.round(ageMin));
+  return j.quotes;
 }
 async function fetchLiveTW(){
   const codes=Object.values(D.stocks).filter(s=>s.industry!=='指數');
@@ -1045,7 +1067,10 @@ function liveStatusRender(){
   else if(!open)txt=t('live_closed');
   else if(liveAt)txt=t('live_open')+'｜'+t('live_updated')+' '+liveAt
     +(liveSource?'｜'+t('live_source')+'：'
-      +(liveSource==='backup'?t('live_src_backup'):liveSource):'');
+      +(liveSource==='backup'?t('live_src_backup')
+        :liveSource==='snapshot'?t('live_src_snapshot')+' '+liveSnapAt
+          +'（'+liveSnapAge+' '+t('live_min_ago')+'）'
+        :liveSource):'');
   else txt=t('live_waiting');
   if(liveAt&&liveState!=='fail'&&(!open||!liveOn))
     txt+='｜'+t('live_updated')+' '+liveAt;
@@ -1070,10 +1095,17 @@ async function liveRefresh(manual){
   const wasAtEnd=detailOpen&&view.end>=oldLen;
   const wasSelLast=detailOpen&&!window.__chartScrubbing&&selectedK!=null&&selectedK>=oldLen-1;
   try{
-    const quotes=D.market==='tw'?await fetchLiveTW():await fetchLiveUS();
-    const n=applyLive(quotes);
+    // 順序：同源快照（伺服器端約每10分鐘更新）→ 直連 CNBC/TradingView/Yahoo。
+    // 快照套用不到今日價（例如假日舊日期）時再試直連，不直接判失敗。
+    let quotes=await fetchLiveSnapshot();
+    let n=quotes?applyLive(quotes):0;
+    if(n)liveSource='snapshot';
     if(!n){
-      const dates=Object.values(quotes).map(q=>q.date).filter(Boolean);
+      quotes=D.market==='tw'?await fetchLiveTW():await fetchLiveUS();
+      n=applyLive(quotes);
+    }
+    if(!n){
+      const dates=Object.values(quotes||{}).map(q=>q.date).filter(Boolean);
       throw new Error(dates.length&&marketOpenNow()
         &&dates.every(d=>d<marketToday())?'stale':'no quotes');
     }
