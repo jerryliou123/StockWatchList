@@ -1,0 +1,178 @@
+{
+  "_說明": "便宜機票追蹤清單。current_price_twd=目前查到的來回含稅價（台北出發），usual_price_twd=近30日平常價（中位數）；兩者都填了，頁面才會算跌幅並在總覽排名。沒填就顯示待更新，不會亂編價格。更新時請一併改 updated 日期。",
+  "updated": null,
+  "origin": "台北 (TPE)",
+  "destinations": [
+    {
+      "country": "日本",
+      "city": "大阪",
+      "city_en": "Osaka",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Osaka"
+    },
+    {
+      "country": "日本",
+      "city": "東京",
+      "city_en": "Tokyo",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Tokyo"
+    },
+    {
+      "country": "日本",
+      "city": "福岡",
+      "city_en": "Fukuoka",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Fukuoka"
+    },
+    {
+      "country": "韓國",
+      "city": "首爾",
+      "city_en": "Seoul",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Seoul"
+    },
+    {
+      "country": "韓國",
+      "city": "釜山",
+      "city_en": "Busan",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Busan"
+    },
+    {
+      "country": "越南",
+      "city": "胡志明市",
+      "city_en": "Ho Chi Minh City",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Ho+Chi+Minh+City"
+    },
+    {
+      "country": "越南",
+      "city": "峴港",
+      "city_en": "Da Nang",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Da+Nang"
+    },
+    {
+      "country": "泰國",
+      "city": "曼谷",
+      "city_en": "Bangkok",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Bangkok"
+    },
+    {
+      "country": "泰國",
+      "city": "清邁",
+      "city_en": "Chiang Mai",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Chiang+Mai"
+    },
+    {
+      "country": "菲律賓",
+      "city": "宿霧",
+      "city_en": "Cebu",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Cebu"
+    },
+    {
+      "country": "馬來西亞",
+      "city": "吉隆坡",
+      "city_en": "Kuala Lumpur",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Kuala+Lumpur"
+    },
+    {
+      "country": "新加坡",
+      "city": "新加坡",
+      "city_en": "Singapore",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Singapore"
+    },
+    {
+      "country": "印尼",
+      "city": "峇里島",
+      "city_en": "Bali",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Bali"
+    },
+    {
+      "country": "澳洲",
+      "city": "雪梨",
+      "city_en": "Sydney",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Sydney"
+    },
+    {
+      "country": "澳洲",
+      "city": "墨爾本",
+      "city_en": "Melbourne",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Melbourne"
+    },
+    {
+      "country": "美國",
+      "city": "洛杉磯",
+      "city_en": "Los Angeles",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Los+Angeles"
+    },
+    {
+      "country": "美國",
+      "city": "舊金山",
+      "city_en": "San Francisco",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+San+Francisco"
+    },
+    {
+      "country": "歐洲",
+      "city": "倫敦",
+      "city_en": "London",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+London"
+    },
+    {
+      "country": "歐洲",
+      "city": "巴黎",
+      "city_en": "Paris",
+      "current_price_twd": null,
+      "usual_price_twd": null,
+      "travel_dates_note": null,
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Paris"
+    }
+  ]
+}

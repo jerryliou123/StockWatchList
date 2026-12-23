@@ -1,0 +1,27 @@
+{
+  "_說明": "房貸／定存／信貸利率：沒有免費即時 API，用設定檔手動更新。value 填數字（%），updated 填日期；沒填顯示待更新並附來源連結。",
+  "updated": null,
+  "items": [
+    {
+      "label": "房貸利率（主要銀行牌告起）",
+      "value": null,
+      "unit": "%",
+      "source_name": "中央銀行／各銀行牌告",
+      "source_url": "https://www.cbc.gov.tw"
+    },
+    {
+      "label": "定存利率（1年期，大型行庫）",
+      "value": null,
+      "unit": "%",
+      "source_name": "中央銀行／各銀行牌告",
+      "source_url": "https://www.cbc.gov.tw"
+    },
+    {
+      "label": "信貸利率（一般信用貸款）",
+      "value": null,
+      "unit": "%",
+      "source_name": "各銀行牌告／金管會",
+      "source_url": "https://www.fsc.gov.tw"
+    }
+  ]
+}

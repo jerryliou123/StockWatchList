@@ -1,0 +1,203 @@
+{
+  "_說明": "民生用品比價：同一品項換算單位價後，傳統市場／超市／百貨超市分欄。price 填單位價數字，promo_type 填 特價/會員價/買一送一/原價，date 填查價日期，source 填來源（例：全聯DM、家樂福線上、農產品批發市場）。沒填顯示待更新。",
+  "updated": null,
+  "channels": {
+    "market": "傳統市場",
+    "supermarket": "超市",
+    "department": "百貨超市"
+  },
+  "items": [
+    {
+      "name": "雞蛋",
+      "unit": "每顆",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "department": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        }
+      }
+    },
+    {
+      "name": "鮮奶",
+      "unit": "每公升",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "department": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        }
+      }
+    },
+    {
+      "name": "青菜",
+      "unit": "每公斤",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "department": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        }
+      }
+    },
+    {
+      "name": "衛生紙",
+      "unit": "每抽",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "department": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        }
+      }
+    },
+    {
+      "name": "白米",
+      "unit": "每公斤",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "department": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        }
+      }
+    },
+    {
+      "name": "豬肉",
+      "unit": "每公斤",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "department": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        }
+      }
+    },
+    {
+      "name": "雞肉",
+      "unit": "每公斤",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "department": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        }
+      }
+    },
+    {
+      "name": "食用油",
+      "unit": "每公升",
+      "channels": {
+        "market": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "supermarket": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        },
+        "department": {
+          "price": null,
+          "promo_type": null,
+          "date": null,
+          "source": null
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "_說明": "房價指數、水電價：月更新或公告制，用設定檔手動更新。value 填文字或數字，updated 填資料日期。",
+  "updated": null,
+  "items": [
+    {
+      "label": "房價指數（全台）",
+      "value": null,
+      "unit": "",
+      "source_name": "內政部不動產資訊平台",
+      "source_url": "https://pip.moi.gov.tw"
+    },
+    {
+      "label": "房價指數（六都）",
+      "value": null,
+      "unit": "",
+      "source_name": "內政部不動產資訊平台",
+      "source_url": "https://pip.moi.gov.tw"
+    },
+    {
+      "label": "電價（住宅）",
+      "value": null,
+      "unit": "",
+      "source_name": "台灣電力公司",
+      "source_url": "https://www.taipower.com.tw"
+    },
+    {
+      "label": "水價",
+      "value": null,
+      "unit": "",
+      "source_name": "台灣自來水公司",
+      "source_url": "https://www.water.gov.tw"
+    },
+    {
+      "label": "台灣零售油價（95無鉛）",
+      "value": null,
+      "unit": "元/公升",
+      "source_name": "台灣中油",
+      "source_url": "https://www.cpc.com.tw"
+    }
+  ]
+}

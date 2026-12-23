@@ -1,0 +1,45 @@
+{
+  "_說明": "演唱會：singer_watchlist 填你想追蹤的歌手名字（之後再給也可以）；concerts 手動填熱門場次（名稱/日期/售票日/連結）。電影：movies 只填少數大作或評價最好的（片名/上映日/標籤）。台灣職籃：taiwan_basketball 手動填今日賽事或附連結。沒填的區塊顯示待更新＋來源連結，不亂編。",
+  "updated": null,
+  "singer_watchlist": [],
+  "concerts": [],
+  "concert_sources": [
+    {
+      "name": "拓元售票",
+      "url": "https://tixcraft.com"
+    },
+    {
+      "name": "KKTIX",
+      "url": "https://kktix.com"
+    },
+    {
+      "name": "年代售票",
+      "url": "https://www.ticket.com.tw"
+    }
+  ],
+  "movies": [],
+  "movie_sources": [
+    {
+      "name": "Yahoo奇摩電影",
+      "url": "https://movies.yahoo.com.tw"
+    },
+    {
+      "name": "開眼電影網",
+      "url": "http://www.atmovies.com.tw"
+    }
+  ],
+  "taiwan_basketball": {
+    "note": null,
+    "games": [],
+    "sources": [
+      {
+        "name": "P. LEAGUE+",
+        "url": "https://pleagueofficial.com"
+      },
+      {
+        "name": "TPBL",
+        "url": "https://tpbl.basketball"
+      }
+    ]
+  }
+}
