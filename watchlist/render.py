@@ -614,14 +614,18 @@ window.addEventListener('hashchange',routeHash);
 // 免費公開報價：美股 CNBC restQuote 批次直連（有 CORS、2026-12-23 實測
 // 120/120 檔＋S&P/Nasdaq/SOX 全通；Yahoo spark 無 CORS、公開 proxy 當時
 // allorigins 逾時/corsproxy 401/codetabs 521，故 Yahoo 只當備援）；
-// 台股 TWSE mis 批次，失敗時 CNBC 備援（上市股＋加權指數 .TWII，上櫃 CNBC 無）。
+// 台股主來源 CNBC 直連（上市股＋加權指數 .TWII，延遲約20分鐘、2026-12-23
+// 盤中實測 90/90 上市股＋指數有今日價；上櫃 CNBC 無）。TWSE mis 無 CORS
+// 標頭、瀏覽器直連被擋，公開 proxy 當時全滅（allorigins 522/corsproxy 401/
+// codetabs 521），故 mis 只作平行直連嘗試（能通就用即時價、含上櫃），
+// 不再逐一等 proxy 逾時拖慢刷新；合併時同日優先 mis、跨日優先較新日期。
 // 更新大盤/熱力圖/卡片現價與漲跌，並用即時報價的開高低收量補上/更新今日K棒
 // （頁面資料停在前一交易日時新增一根，詳情頁開著也會同步跳動；
 // 均線/EMA9 以今日即時收盤重算）。訊號、紙上紀錄、
 // 參考進場/止盈/止損維持收盤資料，不因盤中價改寫。盤外自動停止。
 // 15秒抓不到就維持舊價、倒數後重試；連續失敗自動拉長間隔（30/60秒）避免被來源限流。
 let liveOn=localStorage.getItem('wl-live')!=='0';
-let liveTimer=null,liveTick=null,liveNextAt=null,liveBusy=false,liveState='waiting',liveAt=null,liveProxyIdx=0,liveFailStreak=0,liveAppliedDate=null;
+let liveTimer=null,liveTick=null,liveNextAt=null,liveBusy=false,liveState='waiting',liveAt=null,liveProxyIdx=0,liveFailStreak=0;
 const LIVE_MS=15000;
 const livePrev={}; // code -> 昨收（由收盤資料 close/gain 反推，首次固定）
 function livePrevClose(code){
@@ -737,40 +741,55 @@ async function fetchLiveCNBC(symbols){
   return out;
 }
 async function fetchLiveTW(){
-  // TWSE mis 批次：tse_=上市、otc_=上櫃（依 Yahoo 代號 .TW/.TWO 判斷）
   const codes=Object.values(D.stocks).filter(s=>s.industry!=='指數');
-  const out={};
-  try{
-    const ex=codes.map(s=>((s.yahoo||'').endsWith('.TWO')?'otc_':'tse_')+s.code+'.tw').join('|');
-    const j=await liveFetchJSON('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch='
-      +encodeURIComponent(ex)+'&json=1&delay=0');
-    for(const m of (j.msgArray||[])){
-      const price=parseFloat(m.z),prev=parseFloat(m.y);
-      const num=v=>{const n=parseFloat(v);return isFinite(n)&&n>0?n:null};
-      const lots=parseFloat(m.v); // v=累計成交量（張）
-      if(m.c&&isFinite(price)&&price>0)
-        out[m.c]={price,prev:isFinite(prev)&&prev>0?prev:null,
-          open:num(m.o),high:num(m.h),low:num(m.l),
-          volume:isFinite(lots)&&lots>0?lots*1000:null,
-          date:m.d&&m.d.length===8?m.d.slice(0,4)+'-'+m.d.slice(4,6)+'-'+m.d.slice(6,8):null,
-          amount:isFinite(lots)?price*lots*1000:null};
-    }
-  }catch(e){/* mis 連不上就走 CNBC 備援 */}
-  if(Object.keys(out).length<codes.length/2){
-    // CNBC 備援：上市股代號加 -TW（上櫃 CNBC 查不到，維持收盤資料）
+  const listed=codes.filter(s=>!(s.yahoo||'').endsWith('.TWO'));
+  const bySrc={};
+  // CNBC 主來源：上市股＋加權指數（直連有 CORS，延遲約20分鐘）
+  const cnbcP=(async()=>{
     try{
-      const listed=codes.filter(s=>!(s.yahoo||'').endsWith('.TWO'));
-      const raw=await fetchLiveCNBC(listed.map(s=>s.code+'-TW'));
-      for(const s of listed){const q=raw[s.code+'-TW'];if(q&&!out[s.code])out[s.code]=q}
-    }catch(e){}
-  }
-  // 加權指數走 CNBC .TWII（直連有 CORS），失敗再試 Yahoo
-  try{
-    const raw=await fetchLiveCNBC(['.TWII']);
-    if(raw['.TWII'])out['^TWII']=raw['.TWII'];
-  }catch(e){}
-  if(!out['^TWII']){
-    try{Object.assign(out,await fetchLiveYahoo(['^TWII']))}catch(e){}
+      const raw=await fetchLiveCNBC([...listed.map(s=>s.code+'-TW'),'.TWII']);
+      const o={};
+      for(const s of listed){const q=raw[s.code+'-TW'];if(q)o[s.code]=q}
+      if(raw['.TWII'])o['^TWII']=raw['.TWII'];
+      bySrc.cnbc=o;
+    }catch(e){bySrc.cnbc={}}
+  })();
+  // TWSE mis 平行直連嘗試（無 CORS 通常被瀏覽器擋、快速失敗不拖慢；
+  // 若環境能通則即時價優先，且上櫃只有這條路）
+  const misP=(async()=>{
+    try{
+      const ex=codes.map(s=>((s.yahoo||'').endsWith('.TWO')?'otc_':'tse_')+s.code+'.tw')
+        .concat(['tse_t00.tw']).join('|');
+      const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),6000);
+      let j;
+      try{
+        const r=await fetch('https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch='
+          +encodeURIComponent(ex)+'&json=1&delay=0',
+          {signal:ctl.signal,cache:'no-store'});
+        if(!r.ok)throw new Error('HTTP '+r.status);
+        j=await r.json();
+      }finally{clearTimeout(to)}
+      const o={};
+      for(const m of (j.msgArray||[])){
+        const price=parseFloat(m.z),prev=parseFloat(m.y);
+        const num=v=>{const n=parseFloat(v);return isFinite(n)&&n>0?n:null};
+        const lots=parseFloat(m.v); // v=累計成交量（張）
+        const code=m.c==='t00'?'^TWII':m.c;
+        if(code&&isFinite(price)&&price>0)
+          o[code]={price,prev:isFinite(prev)&&prev>0?prev:null,
+            open:num(m.o),high:num(m.h),low:num(m.l),
+            volume:isFinite(lots)&&lots>0?lots*1000:null,
+            date:m.d&&m.d.length===8?m.d.slice(0,4)+'-'+m.d.slice(4,6)+'-'+m.d.slice(6,8):null,
+            amount:isFinite(lots)?price*lots*1000:null};
+      }
+      bySrc.mis=o;
+    }catch(e){bySrc.mis={}}
+  })();
+  await Promise.all([cnbcP,misP]);
+  const out={...(bySrc.cnbc||{})};
+  for(const [code,q] of Object.entries(bySrc.mis||{})){
+    const cur=out[code];
+    if(!cur||!cur.date||(q.date&&q.date>=cur.date))out[code]=q;
   }
   return out;
 }
@@ -833,7 +852,11 @@ function applyLive(quotes){
   let n=0;
   // 以本批最新報價日期為準，舊日期報價（來源延遲）不覆寫，避免價格/K棒倒退
   const maxDate=Object.values(quotes).map(q=>q.date).filter(Boolean).sort().pop()||null;
-  const fresh=q=>q&&(!q.date||((!maxDate||q.date>=maxDate)
+  // 盤中只接受今日報價：延遲來源開盤初期還回昨收時不覆寫、不算刷新成功，
+  // 避免狀態列顯示已更新但價格其實沒跳
+  const today=marketOpenNow()?marketToday():null;
+  const fresh=q=>q&&(!q.date||((!today||q.date>=today)
+    &&(!maxDate||q.date>=maxDate)
     &&(!liveAppliedDate||q.date>=liveAppliedDate)));
   const upd=(obj,code)=>{
     const q=quotes[code];if(!fresh(q))return;
@@ -873,10 +896,11 @@ function liveStatusRender(){
   if(btn){btn.textContent=t('live_title')+'：'+(liveOn?t('live_on'):t('live_off'));
     btn.className=liveOn?'on':''}
   const nowBtn=document.getElementById('liveNow');if(nowBtn)nowBtn.textContent=t('live_now');
-  const note=document.getElementById('liveNote');if(note)note.textContent=t('live_note');
+  const note=document.getElementById('liveNote');if(note)note.textContent=t(D.market==='tw'?'live_note_tw':'live_note');
   let txt;
   if(!liveOn)txt=t('live_closed');
   else if(liveState==='fail')txt=t('live_fail');
+  else if(liveState==='stale')txt=t('live_stale');
   else if(!open)txt=t('live_closed');
   else if(liveAt)txt=t('live_open')+'｜'+t('live_updated')+' '+liveAt;
   else txt=t('live_waiting');
@@ -905,11 +929,15 @@ async function liveRefresh(manual){
   try{
     const quotes=D.market==='tw'?await fetchLiveTW():await fetchLiveUS();
     const n=applyLive(quotes);
-    if(!n)throw new Error('no quotes');
+    if(!n){
+      const dates=Object.values(quotes).map(q=>q.date).filter(Boolean);
+      throw new Error(dates.length&&marketOpenNow()
+        &&dates.every(d=>d<marketToday())?'stale':'no quotes');
+    }
     liveState='ok';
     liveAt=new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',hour:'2-digit',
       minute:'2-digit',second:'2-digit',hour12:false}).format(new Date());
-    liveFailStreak=0,liveAppliedDate=null;
+    liveFailStreak=0;
     renderIndices();renderList();renderRotation();
     if(currentTheme&&document.getElementById('theme').style.display!=='none')
       showTheme(currentTheme,true);
@@ -925,7 +953,7 @@ async function liveRefresh(manual){
       const g=document.getElementById('ddGain');
       if(g){g.textContent=pct(st.gain_pct);g.className=cls(st.gain_pct)}
     }
-  }catch(e){liveState='fail';liveFailStreak++}
+  }catch(e){liveState=(e&&e.message==='stale')?'stale':'fail';liveFailStreak++}
   liveBusy=false;
   // 成功每15秒刷新；連續失敗拉長間隔（30秒、60秒封頂）避免被來源限流，成功即恢復15秒
   const delay=liveState==='fail'
