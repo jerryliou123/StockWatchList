@@ -1,25 +1,31 @@
 {
   "_說明": "便宜機票追蹤清單。current_price_twd=目前查到的來回含稅價（台北出發），usual_price_twd=近30日平常價（中位數）；兩者都填了，頁面才會算跌幅並在總覽排名。沒填就顯示待更新，不會亂編價格。更新時請一併改 updated 日期。",
-  "updated": null,
+  "updated": "2026-12-23",
   "origin": "台北 (TPE)",
   "destinations": [
     {
       "country": "日本",
       "city": "大阪",
       "city_en": "Osaka",
-      "current_price_twd": null,
+      "current_price_twd": 6168,
       "usual_price_twd": null,
-      "travel_dates_note": null,
-      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Osaka"
+      "travel_dates_note": "台北出發來回經濟艙 · 彈性日期最低來回（Skyscanner近4天搜尋估算，含稅費）；廉航可能未含托運行李",
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Osaka",
+      "source_name": "Skyscanner",
+      "source_url": "https://www.skyscanner.com.tw/routes/tpet/osaa/taipei-to-osaka.html",
+      "price_date": "2026-12-23"
     },
     {
       "country": "日本",
       "city": "東京",
       "city_en": "Tokyo",
-      "current_price_twd": null,
+      "current_price_twd": 9086,
       "usual_price_twd": null,
-      "travel_dates_note": null,
-      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Tokyo"
+      "travel_dates_note": "台北出發來回經濟艙 · 4/30-5/4 TPE-NRT 直飛最低來回（KAYAK 2026-12-22 更新）",
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Tokyo",
+      "source_name": "KAYAK",
+      "source_url": "https://www.tw.kayak.com/%E8%88%AA%E7%8F%AD/%E5%8F%B0%E7%81%A3-TW0/%E6%9D%B1%E4%BA%AC-%E6%88%90%E7%94%B0%E5%9C%8B%E9%9A%9B%E6%A9%9F%E5%A0%B4-NRT",
+      "price_date": "2026-12-23"
     },
     {
       "country": "日本",
@@ -34,10 +40,13 @@
       "country": "韓國",
       "city": "首爾",
       "city_en": "Seoul",
-      "current_price_twd": null,
+      "current_price_twd": 4457,
       "usual_price_twd": null,
-      "travel_dates_note": null,
-      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Seoul"
+      "travel_dates_note": "台北出發來回經濟艙 · 彈性日期最低來回 TPE-ICN（Skyscanner近4天搜尋估算，含稅費）",
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Seoul",
+      "source_name": "Skyscanner",
+      "source_url": "https://www.skyscanner.com.tw/routes/tpe/icn/taipei-taiwan-taoyuan-to-incheon-international.html",
+      "price_date": "2026-12-23"
     },
     {
       "country": "韓國",
@@ -52,10 +61,13 @@
       "country": "越南",
       "city": "胡志明市",
       "city_en": "Ho Chi Minh City",
-      "current_price_twd": null,
+      "current_price_twd": 5137,
       "usual_price_twd": null,
-      "travel_dates_note": null,
-      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Ho+Chi+Minh+City"
+      "travel_dates_note": "台北出發來回經濟艙 · 彈性日期最低來回（Skyscanner估算，含稅費）",
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Ho+Chi+Minh+City",
+      "source_name": "Skyscanner",
+      "source_url": "https://www.skyscanner.com.tw/routes/tpet/sgn/taipei-to-ho-chi-minh-city.html?market=TW&locale=zh-TW",
+      "price_date": "2026-12-23"
     },
     {
       "country": "越南",
@@ -70,10 +82,13 @@
       "country": "泰國",
       "city": "曼谷",
       "city_en": "Bangkok",
-      "current_price_twd": null,
+      "current_price_twd": 7207,
       "usual_price_twd": null,
-      "travel_dates_note": null,
-      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Bangkok"
+      "travel_dates_note": "台北出發來回經濟艙 · 1/11-1/14 TPE-DMK 直飛（泰國獅子航空，KAYAK 2026-12-14 更新）",
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Bangkok",
+      "source_name": "KAYAK",
+      "source_url": "https://www.tw.kayak.com/%E8%88%AA%E7%8F%AD/%E5%8F%B0%E5%8C%97-%E8%87%BA%E7%81%A3%E6%A1%83%E5%9C%92%E5%9C%8B%E9%9A%9B%E6%A9%9F%E5%A0%B4-TPE/%E6%9B%BC%E8%B0%B7-TH1",
+      "price_date": "2026-12-23"
     },
     {
       "country": "泰國",
@@ -106,10 +121,13 @@
       "country": "新加坡",
       "city": "新加坡",
       "city_en": "Singapore",
-      "current_price_twd": null,
+      "current_price_twd": 8061,
       "usual_price_twd": null,
-      "travel_dates_note": null,
-      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Singapore"
+      "travel_dates_note": "台北出發來回經濟艙 · 3/24-4/3 TPE-SIN 直飛（酷航，KAYAK 2026-12-21 更新）；轉機最低 6,192",
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Singapore",
+      "source_name": "KAYAK",
+      "source_url": "https://www.tw.kayak.com/%E8%88%AA%E7%8F%AD/%E5%8F%B0%E7%81%A3-TW0/%E6%96%B0%E5%8A%A0%E5%9D%A1-%E6%A8%9F%E5%AE%9C%E6%A9%9F%E5%A0%B4-SIN",
+      "price_date": "2026-12-23"
     },
     {
       "country": "印尼",
@@ -124,10 +142,13 @@
       "country": "澳洲",
       "city": "雪梨",
       "city_en": "Sydney",
-      "current_price_twd": null,
+      "current_price_twd": 14036,
       "usual_price_twd": null,
-      "travel_dates_note": null,
-      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Sydney"
+      "travel_dates_note": "台北出發來回經濟艙 · 2/24-3/3 1次中停（酷航）；直飛最低 27,311（星宇）",
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Sydney",
+      "source_name": "KAYAK",
+      "source_url": "https://www.tw.kayak.com/%E8%88%AA%E7%8F%AD/%E5%8F%B0%E7%81%A3-TW0/%E9%9B%AA%E6%A2%A8%E6%A9%9F%E5%A0%B4-SYD",
+      "price_date": "2026-12-23"
     },
     {
       "country": "澳洲",
@@ -142,10 +163,13 @@
       "country": "美國",
       "city": "洛杉磯",
       "city_en": "Los Angeles",
-      "current_price_twd": null,
+      "current_price_twd": 21182,
       "usual_price_twd": null,
-      "travel_dates_note": null,
-      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Los+Angeles"
+      "travel_dates_note": "台北出發來回經濟艙 · 3/9-3/21 1次中停（聯合航空）；直飛最低 27,404（星宇）",
+      "google_flights_url": "https://www.google.com/travel/flights?q=Flights+from+Taipei+to+Los+Angeles",
+      "source_name": "KAYAK",
+      "source_url": "https://www.tw.kayak.com/%E8%88%AA%E7%8F%AD/%E5%8F%B0%E7%81%A3-TW1/%E6%B4%9B%E6%9D%89%E7%A3%AF%E5%9C%8B%E9%9A%9B%E6%A9%9F%E5%A0%B4-LAX",
+      "price_date": "2026-12-23"
     },
     {
       "country": "美國",

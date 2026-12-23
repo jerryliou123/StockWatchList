@@ -163,14 +163,23 @@ def fetch_basketball():
 
 
 def fetch_other_sports():
-    """其他運動（進娛樂分頁才搜尋）：ESPN 公開 scoreboard。"""
+    """其他運動（進娛樂分頁才搜尋）：ESPN 公開 scoreboard。
+
+    只保留今天（台北）進行中或已結束的比賽；未開打的未來賽程
+    （例如 MLB 明年 2 月、英超未開踢場次顯示 0-0）不列出，
+    頁面只留搜尋框。
+    """
     leagues = [("baseball/mlb", "棒球", "MLB"),
                ("football/nfl", "美式足球", "NFL"),
                ("soccer/eng.1", "足球", "英超")]
+    today = now_taipei().strftime("%m/%d")
     events, ok = [], False
     for path, sport, league in leagues:
         try:
-            events += _espn_events(path, sport, league)
+            for e in _espn_events(path, sport, league):
+                if e.get("state") in ("in", "post") and \
+                        str(e.get("time_taipei", "")).startswith(today):
+                    events.append(e)
             ok = True
         except Exception:
             continue
@@ -179,3 +188,90 @@ def fetch_other_sports():
     return {"events": events, "source": "ESPN",
             "source_url": "https://www.espn.com/scores",
             "data_time": now_taipei().strftime("%Y-%m-%d %H:%M")}
+
+
+def _yahoo_history(symbol: str, days_range: str = "3mo"):
+    url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
+           + urllib.parse.quote(symbol) + f"?range={days_range}&interval=1d")
+    d = _get_json(url)
+    res = d["chart"]["result"][0]
+    stamps = res.get("timestamp") or []
+    closes = (res.get("indicators", {}).get("quote", [{}])[0]
+              .get("close") or [])
+    series = []
+    for ts, c in zip(stamps, closes):
+        if c is None:
+            continue
+        day = datetime.fromtimestamp(ts, TAIPEI).strftime("%Y-%m-%d")
+        series.append([day, float(c)])
+    return series
+
+
+def fetch_history():
+    """近 90 日走勢：匯率（USDTWD/JPYTWD/EURTWD）、原油、金價（Yahoo Finance）。"""
+    symbols = {"usd": "USDTWD=X", "jpy": "JPYTWD=X", "eur": "EURTWD=X",
+               "wti": "CL=F", "brent": "BZ=F", "gold": "GC=F"}
+    out = {"source": "Yahoo Finance", "source_url": "https://finance.yahoo.com",
+           "data_time": now_taipei().strftime("%Y-%m-%d %H:%M"), "series": {}}
+    for key, sym in symbols.items():
+        try:
+            s = _yahoo_history(sym)
+            if len(s) >= 10:
+                out["series"][key] = s
+        except Exception:
+            continue
+    return out if out["series"] else None
+
+
+def fetch_freeway():
+    """國道即時路段速率：高公局交通資料庫 TISVCloud（免金鑰 XML.gz）。
+
+    依序嘗試已知檔案位置；全部失敗回傳 None，頁面改連 1968 官方頁。
+    解析 SectionLive 類 XML：找含 Speed 的路段節點，取最慢路段。
+    """
+    import gzip
+    import xml.etree.ElementTree as ET
+
+    urls = [
+        "https://tisvcloud.freeway.gov.tw/history/motc20/Section.xml.gz",
+        "https://tisvcloud.freeway.gov.tw/history/motc20/Section/SectionLive.xml.gz",
+        "https://tisvcloud.freeway.gov.tw/history/motc20/VD.xml.gz",
+    ]
+    for url in urls:
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                raw = resp.read()
+            try:
+                text = gzip.decompress(raw).decode("utf-8", "replace")
+            except Exception:
+                text = raw.decode("utf-8", "replace")
+            root = ET.fromstring(text)
+            sections = []
+            for el in root.iter():
+                tag = el.tag.split("}")[-1]
+                if tag not in ("SectionLive", "Section", "VDLive"):
+                    continue
+                fields = {c.tag.split("}")[-1]: (c.text or "").strip()
+                          for c in el.iter() if c is not el}
+                speed = None
+                for k in ("Speed", "AvgSpeed", "speed"):
+                    try:
+                        speed = float(fields.get(k, ""))
+                        break
+                    except (TypeError, ValueError):
+                        continue
+                if speed is None or speed < 0 or speed > 130:
+                    continue
+                name = (fields.get("SectionName") or fields.get("RoadName")
+                        or fields.get("SectionID") or fields.get("VDID") or "路段")
+                sections.append({"name": name, "speed": speed})
+            if sections:
+                sections.sort(key=lambda s: s["speed"])
+                return {"slowest": sections[:8], "total": len(sections),
+                        "source": "高公局交通資料庫 TISVCloud",
+                        "source_url": "https://tisvcloud.freeway.gov.tw",
+                        "data_time": now_taipei().strftime("%Y-%m-%d %H:%M")}
+        except Exception:
+            continue
+    return None

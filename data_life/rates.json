@@ -1,27 +1,33 @@
 {
   "_說明": "房貸／定存／信貸利率：沒有免費即時 API，用設定檔手動更新。value 填數字（%），updated 填日期；沒填顯示待更新並附來源連結。",
-  "updated": null,
+  "updated": "2026-12-23",
   "items": [
     {
-      "label": "房貸利率（主要銀行牌告起）",
-      "value": null,
+      "label": "房貸利率（五大銀行新承做購屋貸款加權平均）",
+      "value": 2.357,
       "unit": "%",
-      "source_name": "中央銀行／各銀行牌告",
-      "source_url": "https://www.cbc.gov.tw"
+      "date": "2026-11（央行 2026-12-22 公布）",
+      "note": "含青安貸款平均；12月升息後變化待2027-01公布",
+      "source_name": "中央銀行",
+      "source_url": "https://www.cbc.gov.tw/tw/cp-302-197391-7c8eb-1.html"
     },
     {
-      "label": "定存利率（1年期，大型行庫）",
-      "value": null,
+      "label": "定存利率（臺銀一年期定儲固定）",
+      "value": 1.85,
       "unit": "%",
-      "source_name": "中央銀行／各銀行牌告",
-      "source_url": "https://www.cbc.gov.tw"
+      "date": "2026-12-23 掛牌",
+      "note": "機動 1.840%；2026-12-21 起上調 0.125 個百分點",
+      "source_name": "臺灣銀行牌告",
+      "source_url": "https://www.bot.com.tw/tw/personal-banking/new-taiwan-dollar-deposit"
     },
     {
-      "label": "信貸利率（一般信用貸款）",
-      "value": null,
+      "label": "信貸利率（五大銀行新承做消費性貸款加權平均）",
+      "value": 2.582,
       "unit": "%",
-      "source_name": "各銀行牌告／金管會",
-      "source_url": "https://www.fsc.gov.tw"
+      "date": "2026-11（央行 2026-12-22 公布）",
+      "note": "實際新承做平均，非廣告最低利率；個人條件差異大",
+      "source_name": "中央銀行",
+      "source_url": "https://www.cbc.gov.tw/tw/dl-231330-8f22fd6ac6a241efb5326911b8e94551.html"
     }
   ]
 }

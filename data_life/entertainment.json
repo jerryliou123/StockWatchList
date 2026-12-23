@@ -1,8 +1,44 @@
 {
   "_說明": "演唱會：singer_watchlist 填你想追蹤的歌手名字（之後再給也可以）；concerts 手動填熱門場次（名稱/日期/售票日/連結）。電影：movies 只填少數大作或評價最好的（片名/上映日/標籤）。台灣職籃：taiwan_basketball 手動填今日賽事或附連結。沒填的區塊顯示待更新＋來源連結，不亂編。",
-  "updated": null,
+  "updated": "2026-12-23",
   "singer_watchlist": [],
-  "concerts": [],
+  "concerts": [
+    {
+      "name": "米津玄師 KENSHI YONEZU WORLD TOUR / GHOST",
+      "date": "2026-12-26、12-27 18:00",
+      "venue": "台北大巨蛋",
+      "ticket_date": "已完售（整理站標示，餘票以遠大為準）",
+      "url": "https://www.businessweekly.com.tw/style/blog/3023463"
+    },
+    {
+      "name": "Mr.Children Tour 2026 “Saturday in the park”",
+      "date": "2026-12-26 17:00、12-27 16:00",
+      "venue": "台北小巨蛋",
+      "ticket_date": "實名登記抽選（遠大）",
+      "url": "https://taiwanplays.com/guides/taiwan-concerts"
+    },
+    {
+      "name": "YOASOBI Asia Dome & Stadium Tour “SUPER PLANET” in Taipei",
+      "date": "2027-01-09、01-10 18:00",
+      "venue": "台北大巨蛋",
+      "ticket_date": "實名抽選制（遠大）",
+      "url": "https://taiwanplays.com/guides/taiwan-concerts"
+    },
+    {
+      "name": "蔡依林 JOLIN PLEASURE 世界巡迴演唱會 TAIPEI 2027",
+      "date": "2027-01-22–01-24、01-29–01-31",
+      "venue": "台北大巨蛋",
+      "ticket_date": "2026-12-18 曾重新釋票（遠大）",
+      "url": "http://www.businessweekly.com.tw/style/blog/3023592"
+    },
+    {
+      "name": "IU 2027 World Tour in Kaohsiung",
+      "date": "2027-02-13、02-14",
+      "venue": "高雄國家體育場（世運主場館）",
+      "ticket_date": "會員優先購 2026-12-25 12:00；全面開賣 2026-12-26 12:00（拓元）",
+      "url": "http://www.businessweekly.com.tw/style/blog/3023592"
+    }
+  ],
   "concert_sources": [
     {
       "name": "拓元售票",
@@ -17,7 +53,36 @@
       "url": "https://www.ticket.com.tw"
     }
   ],
-  "movies": [],
+  "movies": [
+    {
+      "title": "沙丘：第三部",
+      "tag": "大作 · 爛番茄 78%（觀眾 89%）",
+      "release_date": "2026-12-16",
+      "rating": "爛番茄 78%",
+      "url": "https://woman.tvbs.com.tw/entertainment/68825"
+    },
+    {
+      "title": "復仇者聯盟：末日崛起",
+      "tag": "大作 · 影評低（爛番茄 42%）觀眾 84-85%",
+      "release_date": "2026-12-16",
+      "rating": "觀眾 84-85%",
+      "url": "https://style.udn.com/style/story/121034/9948492"
+    },
+    {
+      "title": "憤怒鳥玩電影3：全家總動員",
+      "tag": "跨年檔動畫大作",
+      "release_date": "2026-12-31",
+      "rating": "",
+      "url": "https://www.showtimes.com.tw/programs/13016/"
+    },
+    {
+      "title": "五月天5525大電影：昨日重現",
+      "tag": "台灣本土話題大作",
+      "release_date": "2026-12-31",
+      "rating": "",
+      "url": "https://www.showtimes.com.tw/programs/13225/"
+    }
+  ],
   "movie_sources": [
     {
       "name": "Yahoo奇摩電影",
@@ -29,8 +94,58 @@
     }
   ],
   "taiwan_basketball": {
-    "note": null,
-    "games": [],
+    "note": "2026-12-23 查證；本週 PLG 無賽事（整理站資訊），賽程以聯盟公告為準",
+    "games": [
+      {
+        "time": "2026-12-23 19:00",
+        "name": "新北國王 vs 桃園台啤永豐雲豹",
+        "venue": "TPBL · 桃園巨蛋",
+        "score": "",
+        "url": "https://www.linego.me/news/6926"
+      },
+      {
+        "time": "2026-12-25 19:00",
+        "name": "新北中信特攻 vs 桃園台啤永豐雲豹",
+        "venue": "TPBL · 桃園巨蛋",
+        "score": "",
+        "url": "https://www.linego.me/news/6926"
+      },
+      {
+        "time": "2026-12-26 14:30",
+        "name": "新竹御嵿攻城獅 vs 高雄全家海神",
+        "venue": "TPBL · 高雄巨蛋",
+        "score": "",
+        "url": "https://www.linego.me/news/6926"
+      },
+      {
+        "time": "2026-12-26 17:00",
+        "name": "新北國王 vs 臺北台新戰神",
+        "venue": "TPBL · 和平籃球館",
+        "score": "",
+        "url": "https://www.linego.me/news/6926"
+      },
+      {
+        "time": "2026-12-27 14:30",
+        "name": "福爾摩沙夢想家 vs 高雄全家海神",
+        "venue": "TPBL · 高雄巨蛋",
+        "score": "",
+        "url": "https://www.linego.me/news/6926"
+      },
+      {
+        "time": "2026-12-27 17:00",
+        "name": "新北中信特攻 vs 臺北台新戰神",
+        "venue": "TPBL · 和平籃球館",
+        "score": "",
+        "url": "https://www.linego.me/news/6926"
+      },
+      {
+        "time": "2026-12-30 19:00",
+        "name": "新竹御嵿攻城獅 vs 臺北台新戰神",
+        "venue": "TPBL · 和平籃球館",
+        "score": "",
+        "url": "https://www.linego.me/news/6926"
+      }
+    ],
     "sources": [
       {
         "name": "P. LEAGUE+",

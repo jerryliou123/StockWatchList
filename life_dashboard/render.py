@@ -1,4 +1,11 @@
-"""把抓到的資料 + 設定檔渲染成單一 life.html（五分頁，純靜態）。"""
+"""把抓到的資料 + 設定檔渲染成單一 life.html（五分頁，純靜態 + 瀏覽器即時刷新）。
+
+- 總覽卡片可點，跳到對應分頁細項。
+- 天氣：瀏覽器定位（需使用者允許）+ Open-Meteo 即時抓所在地區；
+  定位被拒/失敗時顯示伺服器端台北資料並標明。
+- NBA：開頁後瀏覽器端向 ESPN 即時刷新比分（CORS 允許）。
+- 匯率/油價/金價：近 90 日走勢圖 + 高低點與距離。
+"""
 from __future__ import annotations
 
 import html
@@ -21,6 +28,8 @@ h1{font-size:24px;margin:0}.sub{color:var(--muted);font-size:13px;margin-top:4px
 @media(min-width:1100px){.grid{grid-template-columns:repeat(3,1fr)}}
 @media(min-width:1500px){.grid{grid-template-columns:repeat(4,1fr)}}
 .card{border:1px solid var(--border);background:var(--surface);border-radius:14px;padding:14px}
+.card.click{cursor:pointer}.card.click:hover{border-color:var(--accent)}
+.more{float:right;color:var(--accent);font-size:12px}
 .label{font-size:12px;color:var(--muted);margin-bottom:6px}
 .value{font-size:22px;font-weight:700;line-height:1.35}
 .note{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.65}
@@ -30,7 +39,7 @@ a{color:var(--accent);text-decoration:none}
 .row{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;border-top:1px solid var(--border);font-size:14px;align-items:center}
 .row:first-child{border-top:none}.muted{color:var(--muted);font-size:12px;margin-top:2px;line-height:1.55}
 .right{text-align:right;white-space:nowrap}
-.section{font-size:15px;font-weight:700;margin:18px 0 10px}
+.section{font-size:15px;font-weight:700;margin:18px 0 10px;scroll-margin-top:64px}
 .search{width:100%;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:12px;padding:12px;font-size:15px;margin-bottom:12px}
 .down{color:#159467;font-weight:700}.up{color:#d64545;font-weight:700}.warn{color:#d97706;font-weight:700}
 table{width:100%;border-collapse:collapse;font-size:14px;background:var(--surface)}
@@ -39,13 +48,21 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12
 .tblwrap{border:1px solid var(--border);border-radius:14px;overflow-x:auto}
 .panel{display:none}.panel.on{display:block}
 .foot{color:var(--muted);font-size:12px;line-height:1.7;margin-top:18px}
+.chart{width:100%;height:auto;display:block;margin-top:8px}
+.spark{width:100%;height:34px;display:block;margin-top:8px}
 """
 
 JS = """
 function showTab(id,btn){
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id==='panel-'+id));
-  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t===btn));
-  window.scrollTo({top:0});
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.tab===id));
+  if(!btn) window.scrollTo({top:0});
+}
+function goTab(id,anchor){
+  showTab(id,true);
+  var el=anchor&&document.getElementById(anchor);
+  if(el){el.scrollIntoView({behavior:'smooth',block:'start'});}
+  else window.scrollTo({top:0});
 }
 function filterRows(inputId,listId){
   var q=document.getElementById(inputId).value.trim().toLowerCase();
@@ -53,6 +70,58 @@ function filterRows(inputId,listId){
     r.style.display=(!q||r.dataset.search.toLowerCase().includes(q))?'flex':'none';
   });
 }
+var WX_TEXT={0:'晴',1:'大致晴朗',2:'多雲',3:'陰',45:'霧',48:'霧',51:'毛毛雨',53:'毛毛雨',55:'毛毛雨',61:'小雨',63:'雨',65:'大雨',71:'小雪',73:'雪',75:'大雪',80:'陣雨',81:'陣雨',82:'大陣雨',95:'雷雨',96:'雷雨',99:'雷雨'};
+function setAll(cls,txt){document.querySelectorAll('.'+cls).forEach(function(e){e.textContent=txt;});}
+function liveWeather(lat,lon,place){
+  var u='https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+
+    '&current=temperature_2m,weather_code&hourly=precipitation_probability&forecast_days=2&timezone=auto';
+  fetch(u).then(function(r){return r.json();}).then(function(d){
+    var cur=d.current, times=d.hourly.time, probs=d.hourly.precipitation_probability;
+    var nowH=String(cur.time).slice(0,13), fut=[];
+    for(var i=0;i<times.length;i++){if(times[i].slice(0,13)>=nowH&&probs[i]!=null)fut.push(probs[i]);}
+    fut=fut.slice(0,12);
+    var rain=fut.length?Math.max.apply(null,fut):null;
+    setAll('wx-place',place);
+    setAll('wx-main',(WX_TEXT[cur.weather_code]||'—')+' '+cur.temperature_2m+'°C');
+    setAll('wx-rain',rain==null?'—':rain+'%');
+    setAll('wx-live','即時刷新 '+new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})+'（所在地區，Open-Meteo）');
+  }).catch(function(){});
+  fetch('https://air-quality-api.open-meteo.com/v1/air-quality?latitude='+lat+'&longitude='+lon+'&current=us_aqi&timezone=auto')
+    .then(function(r){return r.json();}).then(function(d){setAll('wx-aqi',d.current.us_aqi);}).catch(function(){});
+}
+function initWeather(){
+  if(!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(function(pos){
+    var lat=pos.coords.latitude.toFixed(3), lon=pos.coords.longitude.toFixed(3);
+    liveWeather(lat,lon,'所在地區');
+    fetch('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude='+lat+'&longitude='+lon+'&localityLanguage=zh-Hant')
+      .then(function(r){return r.json();}).then(function(d){
+        var name=d.city||d.locality||d.principalSubdivision;
+        if(name) setAll('wx-place',name);
+      }).catch(function(){});
+    setInterval(function(){liveWeather(lat,lon,document.querySelector('.wx-place').textContent);},600000);
+  },function(){/* 定位被拒：維持台北伺服器資料，頁面已標明 */},{timeout:8000});
+}
+function liveNBA(){
+  fetch('https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard')
+    .then(function(r){return r.json();}).then(function(d){
+      var evs=d.events||[];
+      setAll('nba-count',evs.length+' 場');
+      var box=document.getElementById('nba-list');
+      if(box&&evs.length){
+        box.innerHTML=evs.map(function(e){
+          var comp=(e.competitions||[{}])[0];
+          var score=(comp.competitors||[]).map(function(c){return c.team.displayName+' '+(c.score||'');}).join(' - ');
+          var st=(e.status&&e.status.type&&e.status.type.detail)||'';
+          return '<div class="row"><div><b>'+score+'</b></div><div class="right"><b>'+st+'</b></div></div>';
+        }).join('');
+      }
+      setAll('nba-live','即時刷新 '+new Date().toLocaleTimeString('zh-TW',{hour:'2-digit',minute:'2-digit'})+'（ESPN）');
+    }).catch(function(){});
+}
+document.addEventListener('DOMContentLoaded',function(){
+  initWeather(); liveNBA(); setInterval(liveNBA,60000);
+});
 """
 
 
@@ -67,8 +136,59 @@ def src_line(source, url, when, manual=False):
     return f'<div class="src">{tag}：{link}{date}</div>'
 
 
-def missing_card(label, source, url):
-    return (f'<div class="card"><div class="label">{esc(label)}</div>'
+def chart_svg(series, height=90, spark=False):
+    """series: [[date, value], ...] → inline SVG 折線。"""
+    if not series or len(series) < 2:
+        return ""
+    vals = [v for _, v in series]
+    lo, hi = min(vals), max(vals)
+    span = (hi - lo) or 1
+    w, h, pad = 320, height, 6
+    pts = []
+    for i, v in enumerate(vals):
+        x = pad + i * (w - 2 * pad) / (len(vals) - 1)
+        y = pad + (hi - v) / span * (h - 2 * pad)
+        pts.append(f"{x:.1f},{y:.1f}")
+    hi_i, lo_i = vals.index(hi), vals.index(lo)
+    def dot(i, color):
+        x = pad + i * (w - 2 * pad) / (len(vals) - 1)
+        y = pad + (hi - vals[i]) / span * (h - 2 * pad)
+        return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" fill="{color}"/>'
+    cls = "spark" if spark else "chart"
+    return (f'<svg class="{cls}" viewBox="0 0 {w} {h}" preserveAspectRatio="none" '
+            f'role="img" aria-label="近90日走勢圖">'
+            f'<polyline points="{" ".join(pts)}" fill="none" '
+            f'stroke="var(--accent)" stroke-width="2"/>'
+            f'{dot(hi_i, "#d64545")}{dot(lo_i, "#159467")}</svg>')
+
+
+def hi_lo_note(series, fmt="{:,.2f}"):
+    if not series:
+        return ""
+    vals = [v for _, v in series]
+    hi, lo, cur = max(vals), min(vals), vals[-1]
+    hi_d = series[vals.index(hi)][0]
+    lo_d = series[vals.index(lo)][0]
+    from_hi = (cur - hi) / hi * 100 if hi else 0
+    from_lo = (cur - lo) / lo * 100 if lo else 0
+    return (f'近90日高 <b>{fmt.format(hi)}</b>（{esc(hi_d)}）· '
+            f'低 <b>{fmt.format(lo)}</b>（{esc(lo_d)}）<br>'
+            f'目前距高點 {from_hi:+.1f}% · 距低點 {from_lo:+.1f}%')
+
+
+def trend_card(label, value_html, series, fmt, source, url, when, tab=None, anchor=None):
+    click = f' class="card click" onclick="goTab(\'{tab}\',\'{anchor}\')"' if tab else ' class="card"'
+    more = '<span class="more">點看細項 ›</span>' if tab else ''
+    return (f'<div{click}><div class="label">{esc(label)}{more}</div>'
+            f'<div class="value">{value_html}</div>'
+            f'{chart_svg(series)}'
+            f'<div class="note">{hi_lo_note(series, fmt)}</div>'
+            f'{src_line(source, url, when)}</div>')
+
+
+def missing_card(label, source, url, tab=None, anchor=None):
+    click = f' class="card click" onclick="goTab(\'{tab}\',\'{anchor}\')"' if tab else ' class="card"'
+    return (f'<div{click}><div class="label">{esc(label)}</div>'
             f'<div class="value">資料暫缺</div>'
             f'<div class="note">來源連不上或尚未更新，不顯示猜測數字。</div>'
             f'{src_line(source, url, None)}</div>')
@@ -80,13 +200,19 @@ def config_rows(cfg, empty_note):
         val = it.get("value")
         shown = (f"{esc(val)}{esc(it.get('unit',''))}" if val is not None
                  else '<span class="warn">待更新</span>')
+        src = esc(it.get("source_name", ""))
+        if it.get("source_url"):
+            src = f'<a href="{esc(it["source_url"])}" target="_blank" rel="noopener">{src}</a>'
+        meta = " · ".join(x for x in [src, esc(it.get("date") or ""),
+                                      esc(it.get("note") or "")] if x)
         rows.append(
             f'<div class="row"><div><b>{esc(it.get("label"))}</b>'
-            f'<div class="muted">{esc(it.get("source_name",""))}</div></div>'
+            f'<div class="muted">{meta}</div></div>'
             f'<div class="right"><b>{shown}</b></div></div>')
     body = "".join(rows) or f'<div class="row">{esc(empty_note)}</div>'
     return f'<div class="rows">{body}</div>' + src_line(
-        "data_life 設定檔（手動更新）", None, cfg.get("updated"), manual=True)
+        "data_life 設定檔（查證後填入，依公告/月更新）", None,
+        cfg.get("updated"), manual=True)
 
 
 def flight_drop(d):
@@ -99,17 +225,27 @@ def flight_drop(d):
 def render(data: dict, configs: dict, generated_at: str) -> str:
     fx, go, wx = data.get("fx"), data.get("gold_oil"), data.get("weather")
     nba, other = data.get("nba"), data.get("other_sports")
+    hist = (data.get("history") or {}).get("series", {})
+    hist_src = (data.get("history") or {}).get("source", "Yahoo Finance")
+    hist_url = (data.get("history") or {}).get("source_url", "https://finance.yahoo.com")
+    hist_time = (data.get("history") or {}).get("data_time")
+    freeway = data.get("freeway")
     flights = configs["flights"]
     dests = flights.get("destinations", [])
     ranked = sorted([d for d in dests if flight_drop(d) is not None],
                     key=flight_drop)
+    priced = sorted([d for d in dests if d.get("current_price_twd")],
+                    key=lambda d: d["current_price_twd"])
 
-    # ---- 總覽警示（只用真實抓到/設定檔有的資訊）----
+    # ---- 總覽警示 ----
     alerts = []
     if wx and wx.get("rain_prob_12h") is not None and wx["rain_prob_12h"] >= 60:
         alerts.append(f"台北未來12小時降雨機率最高 {wx['rain_prob_12h']}%")
     if wx and wx.get("aqi") is not None and wx["aqi"] > 100:
         alerts.append(f"台北空氣品質 AQI {wx['aqi']}，敏感族群注意")
+    if freeway and freeway["slowest"] and freeway["slowest"][0]["speed"] < 40:
+        s = freeway["slowest"][0]
+        alerts.append(f"國道最慢路段 {s['name']} {s['speed']:.0f} km/h")
     if ranked:
         d = ranked[0]
         alerts.append(f"機票跌最兇：{d['country']} {d['city']} 比平常 {flight_drop(d):.0f}%")
@@ -118,96 +254,212 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     alert_html = ("今日提醒　" + " · ".join(esc(a) for a in alerts)) if alerts \
         else "今日提醒　目前沒有特別警示（或部分來源暫缺，見各分頁標示）"
 
-    # ---- 總覽卡片 ----
-    cards = []
+    # ---- 天氣卡（總覽 + 出行共用，class 供即時刷新）----
     if wx:
         rain = wx.get("rain_prob_12h")
-        cards.append(f'<div class="card"><div class="label">天氣警示 · 台北</div>'
-                     f'<div class="value">{esc(wx.get("weather_text","—"))} {esc(wx.get("temp_c",""))}°C</div>'
-                     f'<div class="note">未來12小時降雨機率最高 {esc(rain if rain is not None else "—")}%'
-                     f' · AQI {esc(wx.get("aqi","—"))}<br>只放警示，完整天氣用手機 app</div>'
-                     f'{src_line(wx["source"], wx["source_url"], wx.get("data_time"))}</div>')
+        wx_card = (
+            '<div class="card click" onclick="goTab(\'travel\',\'sec-weather\')">'
+            '<div class="label">天氣 · <span class="wx-place">台北</span>'
+            '<span class="more">點看細項 ›</span></div>'
+            f'<div class="value wx-main">{esc(wx.get("weather_text","—"))} {esc(wx.get("temp_c",""))}°C</div>'
+            f'<div class="note">未來12小時降雨機率最高 <b class="wx-rain">{esc(str(rain) + "%" if rain is not None else "—")}</b>'
+            f' · AQI <span class="wx-aqi">{esc(wx.get("aqi","—"))}</span><br>'
+            '<span class="wx-live">允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北</span></div>'
+            f'{src_line(wx["source"], wx["source_url"], wx.get("data_time"))}</div>')
     else:
-        cards.append(missing_card("天氣警示", "Open-Meteo", "https://open-meteo.com"))
+        wx_card = missing_card("天氣", "Open-Meteo", "https://open-meteo.com",
+                               "travel", "sec-weather")
+
+    # ---- 總覽卡片（全部可點）----
+    cards = [wx_card]
     if fx:
-        cards.append(f'<div class="card"><div class="label">美元匯率</div>'
-                     f'<div class="value">{fx["usd_twd"]:.2f}</div>'
-                     f'<div class="note">日圓 {fx["jpy_twd"]:.4f} · 歐元 {fx["eur_twd"]:.2f}（對台幣）</div>'
-                     f'{src_line(fx["source"], fx["source_url"], fx.get("data_time"))}</div>')
+        cards.append(
+            '<div class="card click" onclick="goTab(\'money\',\'sec-fx\')">'
+            '<div class="label">美元匯率<span class="more">點看趨勢 ›</span></div>'
+            f'<div class="value">{fx["usd_twd"]:.2f}</div>'
+            f'{chart_svg(hist.get("usd"), height=40, spark=True)}'
+            f'<div class="note">日圓 {fx["jpy_twd"]:.4f} · 歐元 {fx["eur_twd"]:.2f}（對台幣）<br>'
+            f'{hi_lo_note(hist.get("usd"))}</div>'
+            f'{src_line(fx["source"], fx["source_url"], fx.get("data_time"))}</div>')
     else:
-        cards.append(missing_card("匯率", "ExchangeRate-API", "https://www.exchangerate-api.com"))
+        cards.append(missing_card("匯率", "ExchangeRate-API",
+                                  "https://www.exchangerate-api.com", "money", "sec-fx"))
     if go and go.get("wti_usd"):
-        cards.append(f'<div class="card"><div class="label">國際油價（西德州原油）</div>'
-                     f'<div class="value">US$ {go["wti_usd"]:.2f} / 桶</div>'
-                     f'<div class="note">布蘭特 US$ {go.get("brent_usd") or "—"} · 台灣零售油價見錢與房分頁</div>'
-                     f'{src_line(go["source"], go["source_url"], go.get("wti_time"))}</div>')
+        cards.append(
+            '<div class="card click" onclick="goTab(\'money\',\'sec-oil\')">'
+            '<div class="label">國際油價（西德州原油）<span class="more">點看趨勢 ›</span></div>'
+            f'<div class="value">US$ {go["wti_usd"]:.2f} / 桶</div>'
+            f'{chart_svg(hist.get("wti"), height=40, spark=True)}'
+            f'<div class="note">布蘭特 US$ {go.get("brent_usd") or "—"}<br>'
+            f'{hi_lo_note(hist.get("wti"))}</div>'
+            f'{src_line(go["source"], go["source_url"], go.get("wti_time"))}</div>')
     else:
-        cards.append(missing_card("國際油價", "Yahoo Finance", "https://finance.yahoo.com"))
+        cards.append(missing_card("國際油價", "Yahoo Finance",
+                                  "https://finance.yahoo.com", "money", "sec-oil"))
     if go and go.get("gold_usd_oz"):
         qian = go.get("gold_twd_per_qian")
-        cards.append(f'<div class="card"><div class="label">國際金價</div>'
-                     f'<div class="value">US$ {go["gold_usd_oz"]:,.0f} / 盎司</div>'
-                     f'<div class="note">' + (f'換算約 NT$ {qian:,.0f} / 錢（參考）' if qian else '') + '</div>'
-                     f'{src_line(go["source"], go["source_url"], go.get("gold_time"))}</div>')
+        cards.append(
+            '<div class="card click" onclick="goTab(\'money\',\'sec-gold\')">'
+            '<div class="label">國際金價<span class="more">點看趨勢 ›</span></div>'
+            f'<div class="value">US$ {go["gold_usd_oz"]:,.0f} / 盎司</div>'
+            f'{chart_svg(hist.get("gold"), height=40, spark=True)}'
+            '<div class="note">'
+            + (f'換算約 NT$ {qian:,.0f} / 錢（參考）<br>' if qian else '')
+            + f'{hi_lo_note(hist.get("gold"), "{:,.0f}")}</div>'
+            f'{src_line(go["source"], go["source_url"], go.get("gold_time"))}</div>')
     else:
-        cards.append(missing_card("國際金價", "Yahoo Finance", "https://finance.yahoo.com"))
+        cards.append(missing_card("國際金價", "Yahoo Finance",
+                                  "https://finance.yahoo.com", "money", "sec-gold"))
     if ranked:
         top = " · ".join(f'{esc(d["country"])} {esc(d["city"])} '
                          f'<span class="down">{flight_drop(d):.0f}%</span>'
                          for d in ranked[:3])
-        cards.append(f'<div class="card"><div class="label">便宜機票 · 比平常跌最兇</div>'
-                     f'<div class="value" style="font-size:18px">{top}</div>'
-                     f'<div class="note">跟近30日平常價比。點「出行」搜尋想去的國家。</div>'
-                     f'{src_line("data_life/flights.json 設定檔", None, flights.get("updated"), manual=True)}</div>')
+        cards.append(
+            '<div class="card click" onclick="goTab(\'travel\',\'sec-flights\')">'
+            '<div class="label">便宜機票 · 比平常跌最兇<span class="more">點看細項 ›</span></div>'
+            f'<div class="value" style="font-size:18px">{top}</div>'
+            '<div class="note">跟平常價比。點進出行搜尋想去的國家。</div>'
+            f'{src_line("data_life/flights.json 設定檔", None, flights.get("updated"), manual=True)}</div>')
+    elif priced:
+        top = " · ".join(f'{esc(d["country"])} {esc(d["city"])} NT$ {d["current_price_twd"]:,}'
+                         for d in priced[:3])
+        cards.append(
+            '<div class="card click" onclick="goTab(\'travel\',\'sec-flights\')">'
+            '<div class="label">便宜機票 · 目前查到最低<span class="more">點看細項 ›</span></div>'
+            f'<div class="value" style="font-size:17px">{top}</div>'
+            '<div class="note">台北出發來回含稅查價（日期見出行分頁）；'
+            '平常價基準累積中，跌幅排名之後啟用。</div>'
+            f'{src_line("data_life/flights.json 設定檔", None, flights.get("updated"), manual=True)}</div>')
     else:
-        cards.append(f'<div class="card"><div class="label">便宜機票</div>'
-                     f'<div class="value" style="font-size:18px">價格資料待更新</div>'
-                     f'<div class="note">追蹤 {len(dests)} 個目的地，點「出行」可搜尋國家並連到 Google Flights 查即時價。</div>'
-                     f'{src_line("data_life/flights.json 設定檔", None, flights.get("updated"), manual=True)}</div>')
+        cards.append(
+            '<div class="card click" onclick="goTab(\'travel\',\'sec-flights\')">'
+            '<div class="label">便宜機票<span class="more">點看細項 ›</span></div>'
+            '<div class="value" style="font-size:18px">價格資料待更新</div>'
+            f'<div class="note">追蹤 {len(dests)} 個目的地，點進出行搜尋國家並連到 Google Flights 查即時價。</div>'
+            f'{src_line("data_life/flights.json 設定檔", None, flights.get("updated"), manual=True)}</div>')
     if nba:
-        cards.append(f'<div class="card"><div class="label">今日籃球 · NBA</div>'
-                     f'<div class="value">{len(nba["events"])} 場</div>'
-                     f'<div class="note">比分見娛樂分頁；台灣職籃與其他運動也在娛樂分頁</div>'
-                     f'{src_line(nba["source"], nba["source_url"], nba.get("data_time"))}</div>')
+        cards.append(
+            '<div class="card click" onclick="goTab(\'fun\',\'sec-nba\')">'
+            '<div class="label">今日籃球 · NBA<span class="more">點看比分 ›</span></div>'
+            f'<div class="value nba-count">{len(nba["events"])} 場</div>'
+            '<div class="note">開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁<br>'
+            '<span class="nba-live"></span></div>'
+            f'{src_line(nba["source"], nba["source_url"], nba.get("data_time"))}</div>')
     else:
-        cards.append(missing_card("今日籃球 · NBA", "ESPN", "https://www.espn.com/nba/scoreboard"))
+        cards.append(missing_card("今日籃球 · NBA", "ESPN",
+                                  "https://www.espn.com/nba/scoreboard", "fun", "sec-nba"))
     ent = configs["entertainment"]
-    cards.append(f'<div class="card"><div class="label">娛樂精選</div>'
-                 f'<div class="value" style="font-size:18px">電影 {len(ent.get("movies",[]))} 部 · 演唱會 {len(ent.get("concerts",[]))} 場</div>'
-                 f'<div class="note">電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。</div>'
-                 f'{src_line("data_life/entertainment.json 設定檔", None, ent.get("updated"), manual=True)}</div>')
+    cards.append(
+        '<div class="card click" onclick="goTab(\'fun\',\'sec-movies\')">'
+        '<div class="label">娛樂精選<span class="more">點看細項 ›</span></div>'
+        f'<div class="value" style="font-size:18px">電影 {len(ent.get("movies",[]))} 部 · 演唱會 {len(ent.get("concerts",[]))} 場</div>'
+        '<div class="note">電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。</div>'
+        f'{src_line("data_life/entertainment.json 設定檔", None, ent.get("updated"), manual=True)}</div>')
     goods = configs["goods"]
-    cards.append(f'<div class="card"><div class="label">民生用品</div>'
-                 f'<div class="value" style="font-size:18px">市場 / 超市 / 百貨分欄比</div>'
-                 f'<div class="note">同品項換算單位價，見民生用品分頁。</div>'
-                 f'{src_line("data_life/goods.json 設定檔", None, goods.get("updated"), manual=True)}</div>')
+    cards.append(
+        '<div class="card click" onclick="goTab(\'goods\',\'sec-goods\')">'
+        '<div class="label">民生用品<span class="more">點看比價 ›</span></div>'
+        '<div class="value" style="font-size:18px">市場 / 超市 / 百貨分欄比</div>'
+        '<div class="note">同品項換算單位價，點進去看三欄比價表。</div>'
+        f'{src_line("data_life/goods.json 設定檔", None, goods.get("updated"), manual=True)}</div>')
 
     # ---- 錢與房 ----
-    money = ['<div class="section">匯率 / 油價 / 金價（即時抓取）</div><div class="grid">']
-    money += cards[1:4]
-    money.append('</div><div class="section">利率（房貸 / 定存 / 信貸）</div>')
+    money = ['<div class="section" id="sec-fx">匯率趨勢（近90日）</div><div class="grid">']
+    if fx:
+        money.append(trend_card("美元 / 台幣", f'{fx["usd_twd"]:.2f}',
+                                hist.get("usd"), "{:,.2f}",
+                                hist_src, hist_url, hist_time))
+        money.append(trend_card("日圓 / 台幣（1日圓）", f'{fx["jpy_twd"]:.4f}',
+                                hist.get("jpy"), "{:,.4f}",
+                                hist_src, hist_url, hist_time))
+        money.append(trend_card("歐元 / 台幣", f'{fx["eur_twd"]:.2f}',
+                                hist.get("eur"), "{:,.2f}",
+                                hist_src, hist_url, hist_time))
+    else:
+        money.append(missing_card("匯率", "ExchangeRate-API",
+                                  "https://www.exchangerate-api.com"))
+    money.append('</div><div class="foot">紅點＝近90日高點、綠點＝低點；'
+                 '匯率為參考價，不是銀行買賣牌告價。</div>')
+    money.append('<div class="section" id="sec-oil">油價趨勢（近90日）</div><div class="grid">')
+    if go and go.get("wti_usd"):
+        money.append(trend_card("西德州原油 US$/桶", f'{go["wti_usd"]:.2f}',
+                                hist.get("wti"), "{:,.2f}",
+                                hist_src, hist_url, hist_time))
+    if go and go.get("brent_usd"):
+        money.append(trend_card("布蘭特原油 US$/桶", f'{go["brent_usd"]:.2f}',
+                                hist.get("brent"), "{:,.2f}",
+                                hist_src, hist_url, hist_time))
+    if not (go and (go.get("wti_usd") or go.get("brent_usd"))):
+        money.append(missing_card("國際油價", "Yahoo Finance", "https://finance.yahoo.com"))
+    money.append('</div><div class="section" id="sec-gold">金價趨勢（近90日）</div><div class="grid">')
+    if go and go.get("gold_usd_oz"):
+        qian = go.get("gold_twd_per_qian")
+        money.append(trend_card(
+            "國際金價 US$/盎司", f'{go["gold_usd_oz"]:,.0f}',
+            hist.get("gold"), "{:,.0f}", hist_src, hist_url, hist_time))
+        if qian:
+            money.append(f'<div class="card"><div class="label">換算台幣（參考）</div>'
+                         f'<div class="value">NT$ {qian:,.0f} / 錢</div>'
+                         '<div class="note">以美元匯率換算，未含銀樓買賣價差與工錢。</div>'
+                         f'{src_line(go["source"], go["source_url"], go.get("gold_time"))}</div>')
+    else:
+        money.append(missing_card("國際金價", "Yahoo Finance", "https://finance.yahoo.com"))
+    money.append('</div><div class="section" id="sec-rates">利率（房貸 / 定存 / 信貸）</div>')
     money.append(config_rows(configs["rates"], "尚未設定"))
-    money.append('<div class="section">房價指數 / 水電價 / 台灣零售油價</div>')
+    money.append('<div class="section" id="sec-house">房價指數 / 水電價 / 台灣零售油價</div>')
     money.append(config_rows(configs["house_utilities"], "尚未設定"))
-    money.append('<div class="foot">利率、房價指數、水電價沒有免費即時 API，用設定檔手動更新並標日期；來源連結在 data_life 設定檔裡。</div>')
+    money.append('<div class="foot">利率、房價指數、水電價沒有免費即時 API：'
+                 '以下數字是查證官方來源後填入設定檔，標資料日期，'
+                 '依公告或每月更新，不是即時跳動的數字。</div>')
 
     # ---- 出行 ----
-    travel = ['<div class="section">天氣警示（台北）</div><div class="grid">', cards[0], '</div>']
+    travel = ['<div class="section" id="sec-weather">天氣（所在地區）</div>'
+              '<div class="grid">', wx_card, '</div>',
+              '<div class="foot">允許瀏覽器定位後，這裡自動改顯示你所在地區的'
+              '氣溫與未來12小時降雨機率（Open-Meteo，每10分鐘刷新）；'
+              '拒絕定位或定位失敗就顯示台北。位置只在你的瀏覽器使用，不會上傳。</div>']
     fw = configs["freeway"]
-    travel.append('<div class="section">國道壅塞</div><div class="rows"><div class="row">'
-                  f'<div><b>{esc(fw.get("status") or "即時路況請點官方查詢")}</b>'
-                  f'<div class="muted">即時路況需要交通部 TDX 金鑰，本站不放金鑰，改連官方頁。</div></div>'
-                  f'<div class="right"><a href="{esc(fw.get("source_url"))}" target="_blank" rel="noopener">1968 即時路況</a></div></div></div>'
-                  + src_line(fw.get("source_name", ""), fw.get("source_url"), fw.get("updated"), manual=True))
-    travel.append('<div class="section">便宜機票 · 搜尋想去的國家或城市</div>')
+    travel.append('<div class="section" id="sec-freeway">國道壅塞</div>')
+    if freeway and freeway.get("slowest"):
+        rows = "".join(
+            f'<div class="row"><div><b>{esc(s["name"])}</b></div>'
+            f'<div class="right"><b class="{"warn" if s["speed"] < 60 else ""}">'
+            f'{s["speed"]:.0f} km/h</b></div></div>'
+            for s in freeway["slowest"])
+        travel.append(f'<div class="rows">{rows}</div>')
+        travel.append(src_line(freeway["source"], freeway["source_url"],
+                               freeway.get("data_time")))
+        travel.append('<div class="foot">上面是目前最慢的路段（頁面產生當下）；'
+                      '即時路況請點 <a href="https://1968.freeway.gov.tw" '
+                      'target="_blank" rel="noopener">1968 官方即時路況</a>。</div>')
+    else:
+        travel.append(
+            '<div class="rows"><div class="row">'
+            '<div><b>即時路段速率暫時抓不到，點官方頁看即時路況</b>'
+            '<div class="muted">高公局開放資料（TISVCloud）本次連不上；'
+            '程式每次產生頁面都會再試，抓到就會在這裡列最慢路段。'
+            '出發前請以 1968 官方即時路況為準。</div></div>'
+            f'<div class="right"><a href="{esc(fw.get("source_url") or "https://1968.freeway.gov.tw")}" '
+            'target="_blank" rel="noopener">1968 即時路況</a></div></div></div>')
+        travel.append(src_line(fw.get("source_name", "高速公路局 1968 即時路況"),
+                               fw.get("source_url"), fw.get("updated"), manual=True))
+    travel.append('<div class="section" id="sec-flights">便宜機票 · 搜尋想去的國家或城市</div>')
     travel.append('<input class="search" id="flight-q" placeholder="搜尋國家或城市，例如：日本、東京、越南、澳洲" oninput="filterRows(\'flight-q\',\'flight-list\')">')
     rows = []
     for d in dests:
         drop = flight_drop(d)
-        if drop is not None:
-            price = (f'<b>NT$ {d["current_price_twd"]:,}</b>'
-                     f'<div class="muted">平常 NT$ {d["usual_price_twd"]:,} · '
-                     f'<span class="{"down" if drop < 0 else "up"}">{drop:.0f}%</span></div>')
+        if d.get("current_price_twd"):
+            price = f'<b>NT$ {d["current_price_twd"]:,}</b>'
+            if drop is not None:
+                price += (f'<div class="muted">平常 NT$ {d["usual_price_twd"]:,} · '
+                          f'<span class="{"down" if drop < 0 else "up"}">{drop:.0f}%</span></div>')
+            else:
+                price += '<div class="muted">平常價基準累積中</div>'
+            if d.get("source_name"):
+                src = esc(d["source_name"])
+                if d.get("source_url"):
+                    src = f'<a href="{esc(d["source_url"])}" target="_blank" rel="noopener">{src}</a>'
+                price += f'<div class="muted">{src} · 查價 {esc(d.get("price_date") or "")}</div>'
         else:
             price = '<b>價格待更新</b><div class="muted">點右邊查即時價</div>'
         note = esc(d.get("travel_dates_note") or "台北出發來回 · 彈性日期")
@@ -217,37 +469,47 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
                     f'<div class="muted"><a href="{esc(d.get("google_flights_url"))}" target="_blank" rel="noopener">Google Flights 查價</a></div></div></div>')
     travel.append(f'<div class="rows" id="flight-list">{"".join(rows)}</div>')
     travel.append(src_line("data_life/flights.json 設定檔", None, flights.get("updated"), manual=True))
-    travel.append('<div class="foot">機票價格由設定檔更新（目前價 vs 近30日平常價），總覽依跌幅排名；訂票前請點 Google Flights 確認即時可訂價格與行李條件。</div>')
+    travel.append('<div class="foot">為什麼機票不是即時價：沒有免費的即時票價 API，'
+                  '上面是查證來源後填入的查價結果（標來源與查價日期）；'
+                  '每次頁面重建會把查價存進歷史紀錄，累積夠多筆後，'
+                  '平常價（中位數）與跌幅排名會自動啟用。'
+                  '訂票前請點 Google Flights 確認即時可訂價格與行李條件。</div>')
 
     # ---- 娛樂 ----
-    fun = ['<div class="section">籃球（主要）· NBA</div>']
+    fun = ['<div class="section" id="sec-nba">籃球（主要）· NBA</div>']
     if nba and nba["events"]:
         rows = []
         for e in nba["events"]:
             score = " - ".join(f'{esc(t["name"])} {esc(t["score"])}' for t in e["teams"])
-            rows.append(f'<div class="row" data-search="{esc(e["name"])}"><div><b>{score}</b>'
+            rows.append(f'<div class="row"><div><b>{score}</b>'
                         f'<div class="muted">{esc(e["time_taipei"])} 台北時間</div></div>'
                         f'<div class="right"><b>{esc(e["status"])}</b></div></div>')
-        fun.append(f'<div class="rows">{"".join(rows)}</div>')
+        fun.append(f'<div class="rows" id="nba-list">{"".join(rows)}</div>')
+        fun.append('<div class="foot"><span class="nba-live">開頁後每分鐘向 ESPN 即時刷新比分。</span></div>')
         fun.append(src_line(nba["source"], nba["source_url"], nba.get("data_time")))
     elif nba:
-        fun.append('<div class="rows"><div class="row">今日 NBA 無賽事（ESPN 資料）</div></div>')
+        fun.append('<div class="rows" id="nba-list"><div class="row">今日 NBA 無賽事（ESPN 資料）</div></div>')
         fun.append(src_line(nba["source"], nba["source_url"], nba.get("data_time")))
     else:
-        fun.append('<div class="rows"><div class="row">NBA 資料暫缺，來源連不上。</div></div>')
+        fun.append('<div class="rows" id="nba-list"><div class="row">NBA 資料暫缺，來源連不上（開頁後會再向 ESPN 即時抓）。</div></div>')
     tb = ent.get("taiwan_basketball", {})
     tb_links = " · ".join(f'<a href="{esc(s["url"])}" target="_blank" rel="noopener">{esc(s["name"])}</a>'
                           for s in tb.get("sources", []))
+    fun.append('<div class="section" id="sec-twbb">台灣職籃</div>')
     if tb.get("games"):
-        grows = "".join(f'<div class="row"><div><b>{esc(g.get("name"))}</b>'
-                        f'<div class="muted">{esc(g.get("time",""))}</div></div>'
-                        f'<div class="right"><b>{esc(g.get("score",""))}</b></div></div>'
-                        for g in tb["games"])
-        fun.append(f'<div class="section">台灣職籃</div><div class="rows">{grows}</div>')
+        grows = "".join(
+            f'<div class="row"><div><b>{esc(g.get("name"))}</b>'
+            f'<div class="muted">{esc(g.get("time",""))}'
+            + (f' · {esc(g["venue"])}' if g.get("venue") else '')
+            + (f' · <a href="{esc(g["url"])}" target="_blank" rel="noopener">來源</a>' if g.get("url") else '')
+            + f'</div></div><div class="right"><b>{esc(g.get("score",""))}</b></div></div>'
+            for g in tb["games"])
+        fun.append(f'<div class="rows">{grows}</div>')
+        fun.append(f'<div class="foot">官方連結：{tb_links}；賽程以聯盟公告為準。</div>')
     else:
-        fun.append(f'<div class="section">台灣職籃</div><div class="rows"><div class="row">'
+        fun.append(f'<div class="rows"><div class="row">'
                    f'<div><b>賽程／比分待更新</b><div class="muted">沒有免費即時 API，先附官方連結：{tb_links}</div></div></div></div>')
-    fun.append('<div class="section">其他運動（搜尋隊伍或賽事）</div>')
+    fun.append('<div class="section" id="sec-sports">其他運動（搜尋隊伍或賽事）</div>')
     fun.append('<input class="search" id="sport-q" placeholder="搜尋其他運動，例如：MLB、英超、隊伍名" oninput="filterRows(\'sport-q\',\'sport-list\')">')
     if other and other["events"]:
         rows = []
@@ -259,33 +521,40 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         fun.append(f'<div class="rows" id="sport-list">{"".join(rows)}</div>')
         fun.append(src_line(other["source"], other["source_url"], other.get("data_time")))
     else:
-        fun.append('<div class="rows" id="sport-list"><div class="row">其他運動今日無賽事或資料暫缺（ESPN）。</div></div>')
-    fun.append('<div class="section">電影精選（只挑大作 / 評價最好）</div>')
+        fun.append('<div class="rows" id="sport-list"><div class="row">今天沒有進行中或已結束的其他運動比賽（未開打的未來賽程不列出，可用上面搜尋框找隊伍/賽事；資料來源 ESPN）。</div></div>')
+    fun.append('<div class="section" id="sec-movies">電影精選（只挑大作 / 評價最好）</div>')
     if ent.get("movies"):
-        rows = "".join(f'<div class="row"><div><b>{esc(m.get("title"))}</b>'
-                       f'<div class="muted">{esc(m.get("tag",""))} · 上映 {esc(m.get("release_date",""))}</div></div>'
-                       f'<div class="right"><b>{esc(m.get("rating",""))}</b></div></div>'
-                       for m in ent["movies"])
+        rows = "".join(
+            f'<div class="row"><div><b>{esc(m.get("title"))}</b>'
+            f'<div class="muted">{esc(m.get("tag",""))} · 上映 {esc(m.get("release_date",""))}'
+            + (f' · <a href="{esc(m["url"])}" target="_blank" rel="noopener">來源</a>' if m.get("url") else '')
+            + f'</div></div><div class="right"><b>{esc(m.get("rating",""))}</b></div></div>'
+            for m in ent["movies"])
         fun.append(f'<div class="rows">{rows}</div>')
     else:
         links = " · ".join(f'<a href="{esc(s["url"])}" target="_blank" rel="noopener">{esc(s["name"])}</a>'
                            for s in ent.get("movie_sources", []))
         fun.append(f'<div class="rows"><div class="row"><div><b>本週精選待更新</b>'
                    f'<div class="muted">只挑少數大作或評價最好的，不列全部新片。來源：{links}</div></div></div></div>')
-    fun.append('<div class="section">演唱會（先列熱門場次）</div>')
+    fun.append('<div class="section" id="sec-concerts">演唱會（先列熱門場次）</div>')
     watch = ent.get("singer_watchlist", [])
     if ent.get("concerts"):
-        rows = "".join(f'<div class="row"><div><b>{esc(c.get("name"))}</b>'
-                       f'<div class="muted">{esc(c.get("date",""))} · 售票 {esc(c.get("ticket_date",""))}</div></div>'
-                       f'<div class="right">' + (f'<a href="{esc(c["url"])}" target="_blank" rel="noopener">售票頁</a>' if c.get("url") else '') + '</div></div>'
-                       for c in ent["concerts"])
+        rows = "".join(
+            f'<div class="row"><div><b>{esc(c.get("name"))}</b>'
+            f'<div class="muted">{esc(c.get("date",""))}'
+            + (f' · {esc(c["venue"])}' if c.get("venue") else '')
+            + (f' · 售票 {esc(c["ticket_date"])}' if c.get("ticket_date") else '')
+            + '</div></div><div class="right">'
+            + (f'<a href="{esc(c["url"])}" target="_blank" rel="noopener">售票/來源</a>' if c.get("url") else '')
+            + '</div></div>'
+            for c in ent["concerts"])
         fun.append(f'<div class="rows">{rows}</div>')
     else:
         links = " · ".join(f'<a href="{esc(s["url"])}" target="_blank" rel="noopener">{esc(s["name"])}</a>'
                            for s in ent.get("concert_sources", []))
         fun.append(f'<div class="rows"><div class="row"><div><b>熱門場次待更新</b>'
                    f'<div class="muted">售票來源：{links}</div></div></div></div>')
-    fun.append(f'<div class="foot">追蹤歌手名單：{esc("、".join(watch)) if watch else "尚未設定（之後給名單，填進 data_life/entertainment.json 的 singer_watchlist）"}。</div>')
+    fun.append(f'<div class="foot">追蹤歌手名單：{esc("、".join(watch)) if watch else "尚未設定（之後給名單，填進 data_life/entertainment.json 的 singer_watchlist）"}。餘票以官方售票頁為準。</div>')
     fun.append(src_line("data_life/entertainment.json 設定檔", None, ent.get("updated"), manual=True))
 
     # ---- 民生用品 ----
@@ -298,20 +567,29 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         for k in ("market", "supermarket", "department"):
             c = it.get("channels", {}).get(k, {})
             if c.get("price") is not None:
+                src = esc(c.get("source") or "")
+                if c.get("source_url"):
+                    src = f'<a href="{esc(c["source_url"])}" target="_blank" rel="noopener">{src}</a>'
+                spec = f'<br>{esc(c["spec"])}' if c.get("spec") else ''
                 tds.append(f'<td><b>{esc(c["price"])}</b>'
-                           f'<div class="muted">{esc(c.get("promo_type") or "")} · {esc(c.get("date") or "")}<br>{esc(c.get("source") or "")}</div></td>')
+                           f'<div class="muted">{esc(c.get("promo_type") or "")} · {esc(c.get("date") or "")}<br>{src}{spec}</div></td>')
             else:
                 tds.append('<td><span class="warn">待更新</span></td>')
         trs.append(f'<tr><td><b>{esc(it.get("name"))}</b><div class="muted">{esc(it.get("unit"))}</div></td>{"".join(tds)}</tr>')
-    goods_html = (f'<div class="section">民生用品比價（單位價）</div>'
+    goods_html = (f'<div class="section" id="sec-goods">民生用品比價（單位價）</div>'
                   f'<div class="tblwrap"><table><tr><th>品項</th>{head}</tr>{"".join(trs)}</table></div>'
                   + src_line("data_life/goods.json 設定檔", None, goods.get("updated"), manual=True)
-                  + '<div class="foot">比較方法：同一品項換算單位價（每顆／每公升／每公斤／每抽），傳統市場、超市、百貨超市分欄；特價、會員價、買一送一分開標，每筆標查價日期與來源。台灣沒有官方即時超市比價 API，這裡每週手動更新特價與重點品項，不假裝即時。</div>')
+                  + '<div class="foot">為什麼不是即時價：台灣沒有官方即時超市比價 API，'
+                    '上面是查證來源後填入的價格（每格標來源、查價日期與原始規格），'
+                    '每週更新。同一品項換算單位價（每顆／每公升／每公斤／每抽），'
+                    '傳統市場、超市、百貨超市分欄；特價、會員價、買一送一分開標。'
+                    '查不到可靠價格的格子顯示待更新，不編數字。</div>')
 
     tabs = [("overview", "總覽"), ("money", "錢與房"), ("travel", "出行"),
             ("fun", "娛樂"), ("goods", "民生用品")]
     tab_html = "".join(
-        f'<button class="tab{" on" if i == 0 else ""}" onclick="showTab(\'{tid}\',this)">{name}</button>'
+        f'<button class="tab{" on" if i == 0 else ""}" data-tab="{tid}" '
+        f'onclick="showTab(\'{tid}\')">{name}</button>'
         for i, (tid, name) in enumerate(tabs))
     panels = {
         "overview": f'<div class="grid">{"".join(cards)}</div>',
@@ -328,11 +606,12 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
 <title>生活總覽</title><style>{CSS}</style></head>
 <body><div class="wrap">
 <h1>生活總覽</h1>
-<div class="sub">匯率、油金、天氣警示、機票、籃球、電影、演唱會、民生用品 · 產生時間 {esc(generated_at)}（台北）· 每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字</div>
+<div class="sub">匯率、油金、天氣、機票、籃球、電影、演唱會、民生用品 · 頁面產生時間 {esc(generated_at)}（台北）<br>
+刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。</div>
 <div class="alert">{alert_html}</div>
 <nav class="tabs">{tab_html}</nav>
 {panel_html}
-<div class="foot">即時抓取：匯率（ExchangeRate-API）、國際金價/油價（Yahoo Finance）、台北天氣/AQI（Open-Meteo）、NBA 與其他運動比分（ESPN）。設定檔手動更新：機票價格、利率、房價指數、水電價、國道提醒、電影、演唱會、台灣職籃、民生用品價格（data_life/*.json）。</div>
+<div class="foot">自動抓取：匯率（ExchangeRate-API）、匯率/油價/金價近90日走勢（Yahoo Finance）、天氣/AQI（Open-Meteo，定位後改所在地區）、NBA 與其他運動比分（ESPN，開頁即時刷新）、國道最慢路段（高公局 TISVCloud，抓不到改連 1968）。查證後填入設定檔：機票查價、利率、房價指數、水電價、電影、演唱會、台灣職籃、民生用品價格（data_life/*.json，標來源與日期）。</div>
 </div><script>{JS}</script></body></html>
 """
 

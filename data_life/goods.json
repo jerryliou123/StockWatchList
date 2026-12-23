@@ -1,6 +1,6 @@
 {
   "_說明": "民生用品比價：同一品項換算單位價後，傳統市場／超市／百貨超市分欄。price 填單位價數字，promo_type 填 特價/會員價/買一送一/原價，date 填查價日期，source 填來源（例：全聯DM、家樂福線上、農產品批發市場）。沒填顯示待更新。",
-  "updated": null,
+  "updated": "2026-12-23",
   "channels": {
     "market": "傳統市場",
     "supermarket": "超市",
@@ -12,22 +12,28 @@
       "unit": "每顆",
       "channels": {
         "market": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 5.5,
+          "promo_type": "行情",
+          "date": "2026-12-21",
+          "source": "UDN/遠見（批發52元/台斤，餐飲叫貨約5.5元/顆）",
+          "source_url": "https://udn.com/news/story/7266/9953254",
+          "spec": "批發/叫貨口徑，非零售散蛋"
         },
         "supermarket": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 9.9,
+          "promo_type": "原價",
+          "date": "2026-12-23",
+          "source": "全聯小時達",
+          "source_url": "https://shop.pxgo.com.tw/hourArrive/activity/124",
+          "spec": "台農初農鮮蛋10入99元"
         },
         "department": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 13.5,
+          "promo_type": "原價",
+          "date": "2026-12-23",
+          "source": "Mia C'bon（Uber Eats片段）",
+          "source_url": "https://www.ubereats.com/tw/store/mia-cbon-台北101店/cNT4N4ZiUiSFTZVwvrH0uA",
+          "spec": "非籠飼冷藏蛋10入135元"
         }
       }
     },
@@ -42,16 +48,20 @@
           "source": null
         },
         "supermarket": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 83.5,
+          "promo_type": "原價",
+          "date": "2026-12-23",
+          "source": "全聯小時達",
+          "source_url": "https://shop.pxgo.com.tw/hourArrive/activity/124",
+          "spec": "義美全脂鮮乳2000ml 167元"
         },
         "department": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 85.5,
+          "promo_type": "原價",
+          "date": "2026-12-23",
+          "source": "Mia C'bon（foodpanda片段）",
+          "source_url": "https://www.foodpanda.com.tw/shop/c70z/mia-cbon-tai-bei-he-ping-dian",
+          "spec": "義美全脂2000ml 171元"
         }
       }
     },
@@ -60,16 +70,20 @@
       "unit": "每公斤",
       "channels": {
         "market": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 36.9,
+          "promo_type": "批發行情",
+          "date": "2026-12-23",
+          "source": "台北農產運銷速報",
+          "source_url": "https://www.facebook.com/groups/1327775595359203/permalink/1746708463465912/",
+          "spec": "蔬菜平均批發價，非零售"
         },
         "supermarket": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 69,
+          "promo_type": "原價",
+          "date": "2026-12-23",
+          "source": "全聯小時達",
+          "source_url": "https://shop.pxgo.com.tw/hourArrive/activity/111",
+          "spec": "甘藍(高麗菜)1000g 69元；青江菜76元/公斤"
         },
         "department": {
           "price": null,
@@ -90,16 +104,20 @@
           "source": null
         },
         "supermarket": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 0.12,
+          "promo_type": "特價",
+          "date": "2026-12-23",
+          "source": "全聯小時達",
+          "source_url": "https://shop.pxgo.com.tw/hourArrive/activity/124",
+          "spec": "春風100抽x8包93元(原價189)"
         },
         "department": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 0.33,
+          "promo_type": "特價",
+          "date": "2026-12-23",
+          "source": "Mia C'bon（Uber Eats片段）",
+          "source_url": "https://www.ubereats.com/tw/store/mia-cbon-台北101店/cNT4N4ZiUiSFTZVwvrH0uA",
+          "spec": "Tempo三層180抽59元(原價96)"
         }
       }
     },
@@ -114,10 +132,12 @@
           "source": null
         },
         "supermarket": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 55.3,
+          "promo_type": "特價",
+          "date": "2026-12-23",
+          "source": "全聯小時達",
+          "source_url": "https://shop.pxgo.com.tw/hourArrive/activity/124",
+          "spec": "三好米3.4kg 188元(原價229)"
         },
         "department": {
           "price": null,
@@ -132,16 +152,20 @@
       "unit": "每公斤",
       "channels": {
         "market": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 267,
+          "promo_type": "零售行情",
+          "date": "2026-12-17",
+          "source": "民視財經（南門市場業者）",
+          "source_url": "https://finance.ftvnews.com.tw/news/detail/2026C17F02M1",
+          "spec": "約160元/台斤換算，部位未明示"
         },
         "supermarket": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 459,
+          "promo_type": "原價",
+          "date": "2026-12-23",
+          "source": "全聯小時達",
+          "source_url": "https://shop.pxgo.com.tw/hourArrive/activity/173",
+          "spec": "豬梅花火鍋片1kg 459元"
         },
         "department": {
           "price": null,
@@ -156,22 +180,28 @@
       "unit": "每公斤",
       "channels": {
         "market": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 200,
+          "promo_type": "行情",
+          "date": "2026-12-17",
+          "source": "鏡報引中央畜產會",
+          "source_url": "https://prod.mirrordaily.news/story/104470",
+          "spec": "去骨雞腿排行情價"
         },
         "supermarket": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 282.8,
+          "promo_type": "原價",
+          "date": "2026-12-23",
+          "source": "全聯小時達",
+          "source_url": "https://shop.pxgo.com.tw/hourArrive/activity/173",
+          "spec": "雞胸肉(去皮)290g 82元；去骨腿排約368.5元/公斤"
         },
         "department": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 495,
+          "promo_type": "原價",
+          "date": "2026-12-23",
+          "source": "Mia C'bon（Uber Eats片段）",
+          "source_url": "https://www.ubereats.com/tw/store/mia-cbon-台北101店/cNT4N4ZiUiSFTZVwvrH0uA",
+          "spec": "產銷履歷去骨雞腿排約200g 99元"
         }
       }
     },
@@ -180,16 +210,20 @@
       "unit": "每公升",
       "channels": {
         "market": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 61.1,
+          "promo_type": "營業用行情",
+          "date": "2026-12-07",
+          "source": "Rti中央廣播電臺",
+          "source_url": "https://www.rti.org.tw/news?uid=3&pid=1056053",
+          "spec": "18公升營業用沙拉油出廠價約1,100元/桶"
         },
         "supermarket": {
-          "price": null,
-          "promo_type": null,
-          "date": null,
-          "source": null
+          "price": 99.6,
+          "promo_type": "原價",
+          "date": "2026-12-23",
+          "source": "全聯小時達",
+          "source_url": "https://shop.pxgo.com.tw/hourArrive/goods/253403-31010045-4710043032246",
+          "spec": "得意的一天純芥花油2.4L 239元"
         },
         "department": {
           "price": null,
