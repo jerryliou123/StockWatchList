@@ -288,6 +288,11 @@ UI = {
  "live_next": {"zh-Hant":"下次刷新","en":"Next refresh in","vi":"Cập nhật tiếp sau","th":"รีเฟรชครั้งถัดไปใน","es":"Próxima actualización en","de":"Nächste Aktualisierung in"},
  "live_sec": {"zh-Hant":"秒","en":"s","vi":"giây","th":"วินาที","es":"s","de":"s"},
  "live_refreshing": {"zh-Hant":"刷新中…","en":"Refreshing…","vi":"Đang cập nhật…","th":"กำลังรีเฟรช…","es":"Actualizando…","de":"Aktualisiere…"},
+ "live_source": {"zh-Hant":"即時來源","en":"Live source","vi":"Nguồn trực tiếp","th":"แหล่งสด","es":"Fuente en vivo","de":"Live-Quelle"},
+ "live_src_backup": {"zh-Hant":"備援（TradingView，可能延遲）","en":"Backup (TradingView, may be delayed)","vi":"Dự phòng (TradingView, có thể chậm)","th":"สำรอง (TradingView อาจช้า)","es":"Respaldo (TradingView, posible retraso)","de":"Ersatz (TradingView, ggf. verzögert)"},
+ "live_fail_blocked": {"zh-Hant":"來源可能被瀏覽器或擋廣告軟體擋下","en":"source may be blocked by browser/ad-blocker","vi":"nguồn có thể bị trình duyệt/chặn quảng cáo chặn","th":"แหล่งอาจถูกเบราว์เซอร์/ตัวบล็อกโฆษณาบล็อก","es":"la fuente puede estar bloqueada por el navegador/bloqueador","de":"Quelle ggf. durch Browser/Adblocker blockiert"},
+ "live_fail_rate": {"zh-Hant":"來源限流，稍後自動重試","en":"source rate-limited, retrying","vi":"nguồn giới hạn tốc độ, sẽ thử lại","th":"แหล่งจำกัดอัตรา จะลองใหม่","es":"fuente limitada, reintentando","de":"Quelle limitiert, neuer Versuch folgt"},
+ "live_fail_timeout": {"zh-Hant":"來源逾時，稍後自動重試","en":"source timed out, retrying","vi":"nguồn hết thời gian chờ, sẽ thử lại","th":"แหล่งหมดเวลา จะลองใหม่","es":"la fuente agotó el tiempo, reintentando","de":"Quelle Zeitüberschreitung, neuer Versuch folgt"},
  "lang_label": {"zh-Hant":"語言","en":"Language","vi":"Ngôn ngữ","th":"ภาษา","es":"Idioma","de":"Sprache"},
 }
 

@@ -687,6 +687,12 @@ window.addEventListener('hashchange',routeHash);
 // 15秒抓不到就維持舊價、倒數後重試；連續失敗自動拉長間隔（30/60秒）避免被來源限流。
 let liveOn=localStorage.getItem('wl-live')!=='0';
 let liveTimer=null,liveTick=null,liveNextAt=null,liveBusy=false,liveState='waiting',liveAt=null,liveProxyIdx=0,liveFailStreak=0;
+let liveSource='',liveErrKind='';
+function liveErrClassify(e){const m=String((e&&e.message)||e||'');
+  if(e&&e.name==='AbortError')return 'timeout';
+  if(/HTTP 429/.test(m))return 'rate';
+  if(/Failed to fetch|NetworkError|Load failed/i.test(m))return 'blocked';
+  return 'blocked'}
 const LIVE_MS=15000;
 const livePrev={}; // code -> 昨收（由收盤資料 close/gain 反推，首次固定）
 function livePrevClose(code){
@@ -801,6 +807,52 @@ async function fetchLiveCNBC(symbols){
   }
   return out;
 }
+
+async function fetchLiveTV(codes){
+  // TradingView scanner 備援（2026-12-24 實測：POST text/plain 簡單請求免 preflight、
+  // 回 Access-Control-Allow-Origin 允許跨站；美股/台股含上櫃皆有開高低收量與
+  // update_time；可能延遲，狀態列會標備援來源）。CNBC 被瀏覽器擋下時改走這條。
+  const market=D.market==='tw'?'taiwan':'america';
+  const tz=D.market==='tw'?'Asia/Taipei':'America/New_York';
+  const out={};
+  const put=(code,d)=>{
+    const price=d[1];if(!(price>0))return;
+    const chg=d[6];
+    let date=null;
+    if(d[7]){const parts=new Intl.DateTimeFormat('en-US',{timeZone:tz,year:'numeric',
+      month:'2-digit',day:'2-digit'}).formatToParts(new Date(d[7]*1000));
+      const g=k=>(parts.find(x=>x.type===k)||{}).value;
+      date=g('year')+'-'+g('month')+'-'+g('day')}
+    out[code]={price,prev:(chg!=null&&chg>-100)?price/(1+chg/100):null,
+      open:d[2]>0?d[2]:null,high:d[3]>0?d[3]:null,low:d[4]>0?d[4]:null,
+      volume:d[5]>0?d[5]:null,date,amount:d[5]>0?price*d[5]:null};
+  };
+  const post=async payload=>{
+    const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),12000);
+    try{
+      const r=await fetch('https://scanner.tradingview.com/'+market+'/scan',
+        {method:'POST',headers:{'Content-Type':'text/plain'},
+         body:JSON.stringify(payload),signal:ctl.signal,cache:'no-store'});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return await r.json();
+    }finally{clearTimeout(to)}
+  };
+  const cols=['name','close','open','high','low','volume','change','update_time'];
+  for(let i=0;i<codes.length;i+=60){
+    const j=await post({filter:[{left:'name',operation:'in_range',
+      right:codes.slice(i,i+60)}],columns:cols,range:[0,80]});
+    for(const row of (j.data||[]))if(row.d&&row.d[0])put(row.d[0],row.d);
+  }
+  const idx=D.market==='tw'?{'^TWII':'TWSE:IX0001'}
+    :{'^GSPC':'SP:SPX','^IXIC':'NASDAQ:IXIC','^SOX':'NASDAQ:SOX'};
+  try{
+    const j=await post({symbols:{tickers:Object.values(idx),query:{types:[]}},
+      columns:cols});
+    const rev={};for(const [c,t] of Object.entries(idx))rev[t]=c;
+    for(const row of (j.data||[]))if(rev[row.s])put(rev[row.s],row.d);
+  }catch(e){/* 指數抓不到不影響個股 */}
+  return out;
+}
 async function fetchLiveTW(){
   const codes=Object.values(D.stocks).filter(s=>s.industry!=='指數');
   const listed=codes.filter(s=>!(s.yahoo||'').endsWith('.TWO'));
@@ -846,12 +898,24 @@ async function fetchLiveTW(){
       bySrc.mis=o;
     }catch(e){bySrc.mis={}}
   })();
-  await Promise.all([cnbcP,misP]);
-  const out={...(bySrc.cnbc||{})};
-  for(const [code,q] of Object.entries(bySrc.mis||{})){
-    const cur=out[code];
-    if(!cur||!cur.date||(q.date&&q.date>=cur.date))out[code]=q;
-  }
+  const tvP=(async()=>{
+    try{bySrc.tv=await fetchLiveTV(codes.map(s=>s.code))}
+    catch(e){bySrc.tv={};bySrc.tvErr=e}
+  })();
+  await Promise.all([cnbcP,misP,tvP]);
+  // 合併優先序：同日 mis（即時）> CNBC（延遲約20分）> TradingView 備援（含上櫃）；
+  // 日期較新者優先，避免舊報價蓋掉新報價
+  const out={};
+  for(const src of ['tv','cnbc','mis'])
+    for(const [code,q] of Object.entries(bySrc[src]||{})){
+      const cur=out[code];
+      if(!cur||!cur.date||(q.date&&q.date>=cur.date))out[code]=q;
+    }
+  const nMis=Object.keys(bySrc.mis||{}).length,nCnbc=Object.keys(bySrc.cnbc||{}).length,
+        nTv=Object.keys(bySrc.tv||{}).length;
+  liveSource=nMis>=codes.length/2?'TWSE':(nCnbc>=codes.length/2?'CNBC'
+    :(nTv?'backup':''));
+  if(!Object.keys(out).length&&bySrc.tvErr)throw bySrc.tvErr;
   return out;
 }
 async function fetchLiveYahoo(symbols){
@@ -891,22 +955,37 @@ async function fetchLiveYahoo(symbols){
 const CNBC_INDEX={'^GSPC':'.SPX','^IXIC':'.IXIC','^SOX':'.SOX'};
 async function fetchLiveUS(){
   const stocks=Object.values(D.stocks).filter(s=>s.industry!=='指數');
+  const out={};let cnbcErr=null;
   // 主來源 CNBC 直連（代號與頁面相同，BRK.B 亦可；指數用 .SPX/.IXIC/.SOX）
   try{
     const raw=await fetchLiveCNBC([...stocks.map(s=>s.code),
       ...Object.values(CNBC_INDEX)]);
-    const out={};
     for(const s of stocks){const q=raw[s.code];if(q)out[s.code]=q}
     for(const [code,sym] of Object.entries(CNBC_INDEX))
       if(raw[sym])out[code]=raw[sym];
-    if(Object.keys(out).length>=stocks.length/2)return out;
-  }catch(e){/* CNBC 連不上才走 Yahoo 備援 */}
-  const syms=Object.values(D.stocks).map(s=>(s.yahoo||s.code).replace('.','-'));
-  const raw=await fetchLiveYahoo([...new Set(syms)]);
-  const out={};
-  for(const s of Object.values(D.stocks)){
-    const q=raw[(s.yahoo||s.code).replace('.','-')];if(q)out[s.code]=q;
+  }catch(e){cnbcErr=e}
+  const have=()=>stocks.filter(s=>out[s.code]).length;
+  if(have()>=stocks.length/2){liveSource='CNBC';return out}
+  // 備援一：TradingView scanner（瀏覽器可直連、含開高低收量，可能延遲）
+  let tvErr=null;
+  try{
+    const raw=await fetchLiveTV(stocks.map(s=>s.code));
+    for(const [code,q] of Object.entries(raw))if(!out[code])out[code]=q;
+  }catch(e){tvErr=e}
+  if(have()>=stocks.length/2){
+    liveSource=have()&&Object.keys(out).length&&cnbcErr?'backup':'backup';
+    return out;
   }
+  // 備援二：Yahoo spark（無 CORS，靠公開 proxy，成功率低，只當最後手段）
+  try{
+    const syms=Object.values(D.stocks).map(s=>(s.yahoo||s.code).replace('.','-'));
+    const raw=await fetchLiveYahoo([...new Set(syms)]);
+    for(const s of Object.values(D.stocks)){
+      const q=raw[(s.yahoo||s.code).replace('.','-')];
+      if(q&&!out[s.code])out[s.code]=q;
+    }
+  }catch(e){if(!have())throw tvErr||cnbcErr||e}
+  if(have())liveSource='backup';
   return out;
 }
 function applyLive(quotes){
@@ -960,10 +1039,13 @@ function liveStatusRender(){
   const note=document.getElementById('liveNote');if(note)note.textContent=t(D.market==='tw'?'live_note_tw':'live_note');
   let txt;
   if(!liveOn)txt=t('live_closed');
-  else if(liveState==='fail')txt=t('live_fail');
+  else if(liveState==='fail')txt=t('live_fail')
+    +(liveErrKind?'（'+t('live_fail_'+liveErrKind)+'）':'');
   else if(liveState==='stale')txt=t('live_stale');
   else if(!open)txt=t('live_closed');
-  else if(liveAt)txt=t('live_open')+'｜'+t('live_updated')+' '+liveAt;
+  else if(liveAt)txt=t('live_open')+'｜'+t('live_updated')+' '+liveAt
+    +(liveSource?'｜'+t('live_source')+'：'
+      +(liveSource==='backup'?t('live_src_backup'):liveSource):'');
   else txt=t('live_waiting');
   if(liveAt&&liveState!=='fail'&&(!open||!liveOn))
     txt+='｜'+t('live_updated')+' '+liveAt;
@@ -995,7 +1077,7 @@ async function liveRefresh(manual){
       throw new Error(dates.length&&marketOpenNow()
         &&dates.every(d=>d<marketToday())?'stale':'no quotes');
     }
-    liveState='ok';
+    liveState='ok';liveErrKind='';
     liveAt=new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',hour:'2-digit',
       minute:'2-digit',second:'2-digit',hour12:false}).format(new Date());
     liveFailStreak=0;
@@ -1014,7 +1096,8 @@ async function liveRefresh(manual){
       const g=document.getElementById('ddGain');
       if(g){g.textContent=pct(st.gain_pct);g.className=cls(st.gain_pct)}
     }
-  }catch(e){liveState=(e&&e.message==='stale')?'stale':'fail';liveFailStreak++}
+  }catch(e){liveState=(e&&e.message==='stale')?'stale':'fail';
+    liveErrKind=liveErrClassify(e);liveFailStreak++}
   liveBusy=false;
   // 成功每15秒刷新；連續失敗拉長間隔（30秒、60秒封頂）避免被來源限流，成功即恢復15秒
   const delay=liveState==='fail'
