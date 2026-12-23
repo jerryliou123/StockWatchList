@@ -3,6 +3,13 @@
 只用 Python 標準函式庫。抓到的原始 JSON 快取在套件的 cache/ 目錄，
 抓取失敗時退回舊快取並警告；沒有快取又抓不到就明確報錯，不編造資料。
 
+Yahoo 缺漏日備援（2026-12-24）：Yahoo 曾整批回傳某交易日 OHLCV 全空
+（美股 2026-12-22），頁面資料日期因此停在前一交易日。偵測到近 60 天
+有缺漏日、或最新已收盤交易日整根缺失時，改抓 CNBC chart 日線
+（ts-api.cnbc.com harmony 1Y，約 500 根）只補 Yahoo 沒有的日期，
+不覆蓋 Yahoo 已有資料；補不到就維持原資料並警告，頁面誠實標示舊日期。
+台股上櫃（.TWO）CNBC 查不到，不補（上市與加權指數可補）。
+
 外資買賣超改用官方來源（2026-12-23）：證交所 T86（上市）與櫃買
 insti/dailyTrade（上櫃）都是「一天一請求、全市場一次回來」，不再像
 FinMind 逐檔抓 120 次撞免費額度（402）。逐日快取 cache/insti_YYYYMMDD.json，
@@ -81,6 +88,72 @@ def _cache_path(name):
     return os.path.join(CACHE, name)
 
 
+_CNBC_INDEX = {"^GSPC": ".SPX", "^IXIC": ".IXIC", "^SOX": ".SOX",
+               "^TWII": ".TWII"}
+
+
+def _cnbc_symbol(ticker):
+    """Yahoo 代號 -> CNBC 代號；CNBC 查不到的回 None（台股上櫃 .TWO）。"""
+    if ticker in _CNBC_INDEX:
+        return _CNBC_INDEX[ticker]
+    if ticker.endswith(".TWO"):
+        return None
+    if ticker.endswith(".TW"):
+        return ticker[:-3] + "-TW"
+    return ticker.replace("-", ".")  # BRK-B -> BRK.B
+
+
+def _fetch_cnbc_bars(ticker, refresh=True):
+    """CNBC chart 日線（約 500 根）：回 {date: {open,high,low,close,volume}}。
+
+    只在 Yahoo 缺漏時呼叫。原始 JSON 快取 cache/cnbc_<代號>.json，
+    抓取失敗退回快取；都沒有就回空 dict（呼叫端維持 Yahoo 原資料）。
+    """
+    sym = _cnbc_symbol(ticker)
+    if not sym:
+        return {}
+    os.makedirs(CACHE, exist_ok=True)
+    safe = "".join(c if c.isalnum() else "_" for c in ticker)
+    path = _cache_path(f"cnbc_{safe}.json")
+    data = None
+    if refresh:
+        url = ("https://ts-api.cnbc.com/harmony/app/charts/1Y.json?symbol="
+               + urllib.parse.quote(sym))
+        try:
+            data = _get_json(url, retries=2)
+            if not ((data.get("barData") or {}).get("priceBars")):
+                raise RuntimeError("CNBC 回傳空結果")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            time.sleep(0.15)  # 尊重來源，不要轟炸
+        except Exception as e:  # noqa: BLE001
+            print(f"  警告：{ticker} CNBC 備援抓取失敗（{e}），"
+                  f"改用舊快取或維持 Yahoo 資料", file=sys.stderr)
+            data = None
+    if data is None:
+        if not os.path.exists(path):
+            return {}
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:  # noqa: BLE001 - 壞快取就當沒有
+            return {}
+    bars = {}
+    for b in (data.get("barData") or {}).get("priceBars") or []:
+        try:
+            d = date(int(b["tradeTime"][:4]), int(b["tradeTime"][4:6]),
+                     int(b["tradeTime"][6:8]))
+            o, h = float(b["open"]), float(b["high"])
+            lo, c = float(b["low"]), float(b["close"])
+            v = int(float(b.get("volume") or 0))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if d.weekday() >= 5 or c <= 0 or h < lo:
+            continue  # 週末列/壞列不採用
+        bars[d] = {"open": o, "high": h, "low": lo, "close": c, "volume": v}
+    return bars
+
+
 def fetch_yahoo(ticker, tz_name, refresh=True, years=3):
     """回傳日線 list[dict]（還原價），剔除未收盤的盤中 K 棒。"""
     os.makedirs(CACHE, exist_ok=True)
@@ -114,6 +187,9 @@ def fetch_yahoo(ticker, tz_name, refresh=True, years=3):
     rows = []
     meta = res.get("meta") or {}
     last_ratio = 1.0
+    missing_dates = []   # Yahoo 有交易日時間戳但 OHLCV 全空的日期
+    raw_by_date = {}     # 未還原收盤（與 CNBC 原始價對齊校驗用）
+    ratio_by_date = {}   # 還原係數 adjclose/close（補漏日換算用）
     for i, ts in enumerate(res.get("timestamp") or []):
         close = q["close"][i]
         if close is None:
@@ -126,11 +202,14 @@ def fetch_yahoo(ticker, tz_name, refresh=True, years=3):
                     and q["open"][i] is not None:
                 close = mp
             else:
+                missing_dates.append(d0)
                 continue
         ratio = (adj[i] / close) if i < len(adj) and adj[i] else last_ratio
         if i < len(adj) and adj[i]:
             last_ratio = ratio
         d = _local_from_ts(ts, tz_name).date()
+        raw_by_date[d] = close
+        ratio_by_date[d] = ratio
         rows.append({
             "date": d,
             "open": (q["open"][i] or close) * ratio,
@@ -144,9 +223,79 @@ def fetch_yahoo(ticker, tz_name, refresh=True, years=3):
     # 剔除未收盤盤中棒：台股 13:45 前、美股美東 16:15 前，當日棒不算收盤
     close_hm = (13, 45) if tz_name == "Asia/Taipei" else (16, 15)
     now = _now_local(tz_name)
-    if rows and rows[-1]["date"] == now.date() and (now.hour, now.minute) < close_hm:
-        rows = rows[:-1]
-    return rows
+
+    def _completed(rs):
+        if rs and rs[-1]["date"] == now.date() \
+                and (now.hour, now.minute) < close_hm:
+            return rs[:-1]
+        return rs
+
+    # 最新應已收盤的交易日（不判假日：假日當天會多抓一次 CNBC，
+    # 查無該日 K 棒就不補、日期維持前一交易日，不會編造）
+    expect = now.date() if (now.hour, now.minute) >= close_hm \
+        else now.date() - timedelta(days=1)
+    while expect.weekday() >= 5:
+        expect -= timedelta(days=1)
+    done = _completed(rows)
+    recent_missing = [d for d in missing_dates
+                      if expect - timedelta(days=60) <= d <= expect]
+    stale = bool(done) and done[-1]["date"] < expect
+    if rows and (recent_missing or stale) and _cnbc_symbol(ticker):
+        bars = _fetch_cnbc_bars(ticker, refresh=refresh)
+        have = {r["date"] for r in rows}
+        # 對齊校驗：最近一個兩邊都有的已收盤日，CNBC 原始收盤應與
+        # Yahoo 未還原收盤一致；差異大時以該日比例縮放補漏棒，
+        # 避免單位/拆股口徑不同把序列接歪
+        scale = 1.0
+        common = [d for d in bars if d in raw_by_date and d <= expect]
+        if common:
+            cd = max(common)
+            if bars[cd]["close"] > 0:
+                ratio_c = raw_by_date[cd] / bars[cd]["close"]
+                if abs(ratio_c - 1) > 0.005:
+                    scale = ratio_c
+        # 只補兩種日期，避免把 CNBC 的種子/假日合成棒（量=0，如上市前
+        # 一天、感恩節）誤填進序列：(1) Yahoo 明確有交易日時間戳但
+        # OHLCV 全空的缺漏日；(2) 最新收盤之後、應已收盤的尾端日期。
+        # 個股另要求成交量 > 0；指數 CNBC 量口徑與 Yahoo 不一致，
+        # 補漏棒量一律記 0，不畫出假量柱。
+        is_index = ticker.startswith("^")
+        want = set(recent_missing)
+        if stale:
+            want |= {d for d in bars
+                     if done[-1]["date"] < d <= expect}
+        filled = []
+        for d in sorted(bars):
+            if d in have or d not in want:
+                continue
+            if not is_index and bars[d]["volume"] <= 0:
+                continue
+            # 還原係數取缺漏日之後最近一根 Yahoo 的（除權息日當天
+            # 係數已換新），沒有才取之前最近一根
+            after = [x for x in ratio_by_date if x > d]
+            before = [x for x in ratio_by_date if x < d]
+            adj_ratio = (ratio_by_date[min(after)] if after else
+                         ratio_by_date[max(before)] if before else 1.0)
+            b = bars[d]
+            k = scale * adj_ratio
+            rows.append({
+                "date": d,
+                "open": b["open"] * k,
+                "high": b["high"] * k,
+                "low": b["low"] * k,
+                "close": b["close"] * k,
+                "volume": 0 if is_index else b["volume"],
+            })
+            filled.append(d)
+        if filled:
+            rows.sort(key=lambda r: r["date"])
+            print(f"  {ticker} Yahoo 缺漏 {', '.join(str(d) for d in filled)}"
+                  f"，已用 CNBC 日線補齊", file=sys.stderr)
+        elif recent_missing or stale:
+            print(f"  警告：{ticker} Yahoo 缺漏且 CNBC 備援補不到"
+                  f"（最新收盤 {done[-1]['date'] if done else '無'}），"
+                  f"頁面維持實際資料日期", file=sys.stderr)
+    return _completed(rows)
 
 
 def _num(v):
