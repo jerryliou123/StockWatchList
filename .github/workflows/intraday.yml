@@ -1,0 +1,90 @@
+# 盤中報價快照：伺服器端約每 10 分鐘抓價，寫 quotes_tw.json / quotes_us.json
+# 跟現有頁面一起發布。頁面瀏覽器只讀同源快照，不再直連跨域報價網域
+# （使用者瀏覽器/網路會擋 quote.cnbc.com、scanner.tradingview.com）。
+#
+# 排程（GitHub cron 一律 UTC；腳本會再判市場是否開盤，盤外不寫檔不發布）：
+#   台股盤中：台北週一至週五 09:00–13:45 = UTC 01:00–05:45
+#   美股盤中：美東週一至週五 09:30–16:15；EST=UTC-5、EDT=UTC-4，
+#             cron 涵蓋 UTC 13:00–21:15，實際開盤由腳本依美東時間判斷
+# GitHub 排程最短間隔 5 分鐘且常延遲數分鐘，價格約每 10 分鐘更新一次，
+# 不是逐秒即時；頁面狀態列會顯示快照時間與年齡。
+#
+# 安全原則：先把現站 index/tw/us/life 頁面下載回來，跟新快照一起發布；
+# 現站抓不到就中止、絕不只發布快照把網站洗掉。
+# concurrency group 與 daily.yml 相同（pages），兩邊發布不會互相覆蓋。
+name: 盤中報價快照
+
+on:
+  schedule:
+    - cron: "*/10 1-5 * * 1-5"    # 台股盤中（UTC 01:00–05:50，腳本判盤）
+    - cron: "*/10 13-21 * * 1-5"  # 美股盤中（涵蓋 EST/EDT，腳本判盤）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      updated: ${{ steps.quotes.outputs.updated }}
+    steps:
+      - name: 下載程式碼
+        uses: actions/checkout@v4
+
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 現站頁面必須全部抓得到才繼續；任一失敗就中止，不發布半套網站
+      - name: 下載現站頁面
+        run: |
+          mkdir -p output
+          base="https://jerryliou123.github.io/StockWatchList"
+          for f in index.html tw.html us.html life.html; do
+            curl -fsSL --retry 3 "$base/$f" -o "output/$f"
+          done
+          # 舊快照抓回來當保留底：新抓價失敗時腳本不會用空快照覆蓋它
+          for f in quotes_tw.json quotes_us.json; do
+            curl -fsSL --retry 2 "$base/$f" -o "output/$f" || rm -f "output/$f"
+          done
+          ls -lh output/
+
+      - name: 抓盤中報價快照
+        id: quotes
+        run: python fetch_quotes.py --only-open
+
+      - name: 檢查產出
+        if: steps.quotes.outputs.updated == 'true'
+        run: |
+          ls -lh output/
+          test -f output/index.html
+          test -f output/tw.html
+          test -f output/us.html
+          test -f output/life.html
+
+      - name: 上傳網站檔案
+        if: steps.quotes.outputs.updated == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: output
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.updated == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 發布到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

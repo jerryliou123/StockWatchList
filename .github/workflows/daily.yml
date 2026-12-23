@@ -74,13 +74,23 @@ jobs:
         run: python run_daily.py --market "${{ steps.pick.outputs.market }}"
 
       - name: 產生生活 dashboard
+        env:
+          TDX_CLIENT_ID: ${{ secrets.TDX_CLIENT_ID }}
+          TDX_CLIENT_SECRET: ${{ secrets.TDX_CLIENT_SECRET }}
         run: python run_life.py
+
+      # 盤中報價快照（同源備援）：頁面先讀 quotes_*.json，
+      # 盤中另由 intraday.yml 約每 10 分鐘更新；來源失敗時保留舊快照
+      - name: 抓報價快照
+        run: python fetch_quotes.py
 
       - name: 檢查產出
         run: |
           ls -lh output/
           test -f output/index.html
           test -f output/life.html
+          test -f output/quotes_tw.json
+          test -f output/quotes_us.json
           # 排程跑 all 時三頁都必須存在；手動單一市場至少要有該市場頁
           if [ "${{ steps.pick.outputs.market }}" = "all" ]; then
             test -f output/tw.html && test -f output/us.html
