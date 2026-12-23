@@ -4,6 +4,9 @@
 # 排程（GitHub cron 一律 UTC，下表換算台北時間 UTC+8）：
 #   台股收盤後：台北週一至週五 20:54  = UTC 12:54 Mon-Fri
 #   美股收盤後：台北週二至週六 08:23  = UTC 00:23 Tue-Sat
+#   生活 dashboard：台北每天 07:10 = UTC 23:10（前一天）
+# 生活頁（life.html）跟台股／美股頁同一個 workflow、同一次發布，
+# 避免分開發布互相覆蓋。每次排程都重建全部頁面，沒有一頁會消失。
 # 排程每次都跑 --market all：兩頁一起重建，另一市場不會消失；
 # 未收盤市場的盤中 K 棒會被程式剔除，頁面誠實標示實際資料日期。
 # 手動執行（workflow_dispatch）可選 tw / us / all；只跑單一市場時，
@@ -14,6 +17,7 @@ on:
   schedule:
     - cron: "54 12 * * 1-5"   # 台北週一至週五 20:54（台股收盤後）
     - cron: "23 0 * * 2-6"    # 台北週二至週六 08:23（美股收盤後）
+    - cron: "10 23 * * *"     # 台北每天 07:10（生活 dashboard 刷新）
   workflow_dispatch:
     inputs:
       market:
@@ -69,10 +73,14 @@ jobs:
       - name: 抓資料並產生網頁
         run: python run_daily.py --market "${{ steps.pick.outputs.market }}"
 
+      - name: 產生生活 dashboard
+        run: python run_life.py
+
       - name: 檢查產出
         run: |
           ls -lh output/
           test -f output/index.html
+          test -f output/life.html
           # 排程跑 all 時三頁都必須存在；手動單一市場至少要有該市場頁
           if [ "${{ steps.pick.outputs.market }}" = "all" ]; then
             test -f output/tw.html && test -f output/us.html
