@@ -442,7 +442,9 @@ function showDetail(code){
 }
 function toggle(k,code){toggles[k]=!toggles[k];document.getElementById('tg-'+k).classList.toggle('off',!toggles[k]);draw(code)}
 function setRange(p,code){const n=D.stocks[code].ohlc.length;const m={'1M':22,'3M':66,'6M':132,'1Y':260,'全部':n}[p];
-  view={start:Math.max(0,n-m),end:n};draw(code)}
+  view={start:Math.max(0,n-m),end:n};
+  if(selectedK==null||selectedK<view.start||selectedK>=view.end)selectedK=view.end-1;
+  draw(code)}
 function fmtVol(v){
   if(v==null||isNaN(v)||v===0)return '—';
   if(v>=1e8)return (v/1e8).toFixed(2)+'億';
@@ -451,41 +453,97 @@ function fmtVol(v){
 }
 function selectKAt(code,clientX){
   if(!chartGeom)return;
-  const cv=document.getElementById('cv'),rect=cv.getBoundingClientRect();
-  const x=clientX-rect.left,n=chartGeom.end-chartGeom.start;
+  const cv=document.getElementById('cv');if(!cv)return;
+  const rect=cv.getBoundingClientRect();
+  const x=Math.max(0,Math.min(chartGeom.plotW,clientX-rect.left));
+  const n=Math.max(1,chartGeom.end-chartGeom.start);
   const i=Math.round(x/Math.max(1,chartGeom.plotW)*(n-1));
-  selectedK=chartGeom.start+Math.max(0,Math.min(n-1,i));draw(code);
+  selectedK=Math.round(chartGeom.start)+Math.max(0,Math.min(n-1,i));draw(code);
 }
 function bindChart(code){
-  const cv=document.getElementById('cv');let drag=null,pinch=null;
-  const clamp=()=>{const n=D.stocks[code].ohlc.length;let w=view.end-view.start;
-    w=Math.max(15,Math.min(n,w));view.start=Math.max(0,Math.min(n-w,view.start));view.end=view.start+w};
-  cv.onwheel=e=>{e.preventDefault();const w=view.end-view.start;const f=e.deltaY>0?1.15:0.87;
-    const c=view.start+w/2;view.start=c-w*f/2;view.end=c+w*f/2;clamp();draw(code)};
-  cv.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,start:view.start,moved:false}};
+  const cv=document.getElementById('cv');if(!cv)return;
+  const pointers=new Map();
+  let drag=null,pinchDist=null,longTimer=null,scrubbing=false;
+  window.__chartScrubbing=false;
+  const clamp=()=>{const n=D.stocks[code].ohlc.length;
+    let w=Math.round(view.end-view.start);
+    w=Math.max(Math.min(15,n),Math.min(n,w));
+    view.start=Math.max(0,Math.min(n-w,Math.round(view.start)));
+    view.end=view.start+w};
+  const clearLong=()=>{if(longTimer){clearTimeout(longTimer);longTimer=null}};
+  const endScrub=()=>{scrubbing=false;window.__chartScrubbing=false;
+    cv.style.outline='';cv.style.cursor=''};
+  cv.oncontextmenu=e=>e.preventDefault();
+  cv.onwheel=e=>{e.preventDefault();const w=view.end-view.start;
+    const f=e.deltaY>0?1.15:0.87;const c=view.start+w/2;
+    view.start=c-w*f/2;view.end=c+w*f/2;clamp();draw(code)};
+  cv.onpointerdown=e=>{
+    try{cv.setPointerCapture(e.pointerId)}catch(_){}
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pointers.size===2){clearLong();endScrub();drag=null;
+      const pts=[...pointers.values()];
+      pinchDist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);return}
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:view.start,moved:false};
+    if(e.pointerType!=='mouse'){
+      clearLong();
+      longTimer=setTimeout(()=>{longTimer=null;
+        if(drag&&drag.id===e.pointerId&&!drag.moved&&pointers.size===1){
+          scrubbing=true;window.__chartScrubbing=true;
+          cv.style.outline='2px solid #f59e0b';cv.style.cursor='crosshair';
+          selectKAt(code,e.clientX);
+        }},250);
+    }
+  };
   cv.onpointermove=e=>{
-    if(!drag){if(e.pointerType==='mouse')selectKAt(code,e.clientX);return}
-    if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>6)drag.moved=true;
+    if(pointers.has(e.pointerId))pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(pointers.size===2&&pinchDist){
+      const pts=[...pointers.values()];
+      const d=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);
+      if(d>0){const w=view.end-view.start;const f=pinchDist/d;
+        const c=view.start+w/2;view.start=c-w*f/2;view.end=c+w*f/2;
+        clamp();draw(code);pinchDist=d}
+      return;
+    }
+    if(scrubbing){selectKAt(code,e.clientX);return}
+    if(!drag){if(e.pointerType==='mouse'&&e.buttons===0)selectKAt(code,e.clientX);return}
+    if(e.pointerId!==drag.id)return;
+    if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>8){
+      if(!drag.moved)clearLong();
+      drag.moved=true;
+    }
     if(!drag.moved)return;
     const w=view.end-view.start;
-    view.start=drag.start-(e.clientX-drag.x)/cv.clientWidth*w;view.end=view.start+w;clamp();draw(code)};
-  cv.onpointerup=e=>{const wasDrag=drag&&drag.moved;drag=null;
-    if(!wasDrag)selectKAt(code,e.clientX)};
-  cv.onpointerleave=()=>drag=null;
-  cv.ontouchmove=e=>{if(e.touches.length===2){e.preventDefault();
-    const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
-    if(pinch){const w=view.end-view.start;const f=pinch/d;const c=view.start+w/2;
-      view.start=c-w*f/2;view.end=c+w*f/2;clamp();draw(code)}pinch=d}};
-  cv.ontouchend=()=>pinch=null;
+    view.start=drag.start-(e.clientX-drag.x)/Math.max(1,cv.clientWidth)*w;
+    view.end=view.start+w;clamp();draw(code);
+  };
+  const finish=e=>{
+    const wasScrub=scrubbing;
+    pointers.delete(e.pointerId);
+    if(pointers.size<2)pinchDist=null;
+    clearLong();endScrub();
+    if(drag&&e.pointerId===drag.id){
+      const wasDrag=drag.moved;drag=null;
+      if(!wasDrag&&!wasScrub&&e.type==='pointerup')selectKAt(code,e.clientX);
+    }
+    // One finger remains after pinch: restart as fresh drag anchor, no jump.
+    if(pointers.size===1){const [id,p]=[...pointers.entries()][0];
+      drag={id,x:p.x,y:p.y,start:view.start,moved:true}}
+  };
+  cv.onpointerup=finish;
+  cv.onpointercancel=finish;
+  cv.onpointerleave=e=>{if(e.pointerType==='mouse'&&!pointers.size){clearLong();endScrub();drag=null}};
 }
 function draw(code){
   const s=D.stocks[code],cv=document.getElementById('cv');if(!cv)return;
   const dpr=window.devicePixelRatio||1;cv.width=cv.clientWidth*dpr;cv.height=420*dpr;
   const ctx=cv.getContext('2d');ctx.scale(dpr,dpr);
   const W=cv.clientWidth,H=420,padR=64,padB=22,volH=60,priceH=H-padB-volH;
+  view.start=Math.round(view.start);view.end=Math.round(view.end);
+  if(view.end<=view.start)view.end=Math.min(s.ohlc.length,view.start+1);
   const rows=s.ohlc.slice(view.start,view.end);if(!rows.length)return;
   chartGeom={start:view.start,end:view.end,plotW:W-padR};
   let hi=Math.max(...rows.map(r=>r[2])),lo=Math.min(...rows.map(r=>r[3]));
+  if(!isFinite(hi)||!isFinite(lo)){hi=1;lo=0}
   const a=s.aux;
   if(toggles.supply&&a.supply){hi=Math.max(hi,a.supply.high)}
   const pad=(hi-lo)*0.06||1;hi+=pad;lo-=pad;
@@ -532,12 +590,19 @@ function draw(code){
     const y1=Y(Math.max(r[1],r[4])),y2=Y(Math.min(r[1],r[4]));
     ctx.fillRect(X(i)-bw/2,y1,bw,Math.max(1,y2-y1));
     ctx.globalAlpha=.45;ctx.fillRect(X(i)-bw/2,H-padB-r[5]/vmax*volH,bw,r[5]/vmax*volH);ctx.globalAlpha=1});
+  // 軸標籤
+  ctx.fillStyle='#888';
+  for(let g=0;g<=4;g++){const p=lo+(hi-lo)*g/4;ctx.fillText(fmt(p),W-padR+4,Y(p)+4)}
+  ctx.fillText(rows[0][0],2,H-6);ctx.fillText(rows[rows.length-1][0],W-padR-70,H-6);
   // 點選 K 棒：十字線標示 + 下方資訊列顯示當日開高低收與成交量
-  if(selectedK!=null&&selectedK>=view.start&&selectedK<view.end){
-    const r=s.ohlc[selectedK],x=X(selectedK-view.start);
-    ctx.strokeStyle='#f59e0b';ctx.lineWidth=1.4;ctx.setLineDash([5,4]);
-    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H-padB);ctx.stroke();ctx.setLineDash([]);
-    ctx.strokeRect(x-bw/2-2,Y(r[2])-2,bw+4,Y(r[3])-Y(r[2])+4);ctx.lineWidth=1;
+  if(selectedK!=null&&s.ohlc[Math.round(selectedK)]){
+    selectedK=Math.round(selectedK);
+    const r=s.ohlc[selectedK],x=X(Math.max(0,Math.min(rows.length-1,selectedK-view.start)));
+    if(selectedK>=view.start&&selectedK<view.end){
+      ctx.strokeStyle='#f59e0b';ctx.lineWidth=1.4;ctx.setLineDash([5,4]);
+      ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H-padB);ctx.stroke();ctx.setLineDash([]);
+      ctx.strokeRect(x-bw/2-2,Y(r[2])-2,bw+4,Y(r[3])-Y(r[2])+4);ctx.lineWidth=1;
+    }
     const prev=selectedK>0?s.ohlc[selectedK-1][4]:null;
     const chg=prev?(r[4]/prev-1)*100:null;
     const info=document.getElementById('kInfo');
@@ -545,10 +610,6 @@ function draw(code){
       +(chg!=null?` <span class="${cls(chg)}"><b>${pct(chg)}</b></span>`:'')
       +`｜${t('volume')} <b>${fmtVol(r[5])}</b>`;
   }
-  // 軸標籤
-  ctx.fillStyle='#888';
-  for(let g=0;g<=4;g++){const p=lo+(hi-lo)*g/4;ctx.fillText(fmt(p),W-padR+4,Y(p)+4)}
-  ctx.fillText(rows[0][0],2,H-6);ctx.fillText(rows[rows.length-1][0],W-padR-70,H-6);
 }
 function renderIndices(){
   const el=document.getElementById('idx');if(!el)return;
@@ -925,7 +986,7 @@ async function liveRefresh(manual){
     &&D.stocks[currentCode]);
   const oldLen=detailOpen?D.stocks[currentCode].ohlc.length:0;
   const wasAtEnd=detailOpen&&view.end>=oldLen;
-  const wasSelLast=detailOpen&&selectedK!=null&&selectedK>=oldLen-1;
+  const wasSelLast=detailOpen&&!window.__chartScrubbing&&selectedK!=null&&selectedK>=oldLen-1;
   try{
     const quotes=D.market==='tw'?await fetchLiveTW():await fetchLiveUS();
     const n=applyLive(quotes);
@@ -945,7 +1006,7 @@ async function liveRefresh(manual){
       // 詳情頁開著：今日K棒跟著跳，視窗若原本貼齊最新一根就跟著延伸，
       // 選中的若是最新一根也跟到新K棒；使用者在看舊K棒則不打擾
       const st=D.stocks[currentCode],nLen=st.ohlc.length;
-      if(wasAtEnd&&nLen>oldLen){view.start+=nLen-oldLen;view.end=nLen}
+      if(wasAtEnd&&nLen>oldLen&&!window.__chartScrubbing){view.start+=nLen-oldLen;view.end=nLen}
       if(wasSelLast)selectedK=nLen-1;
       draw(currentCode);
       const set=(id,txt)=>{const e=document.getElementById(id);if(e)e.textContent=txt};

@@ -135,6 +135,8 @@ def _espn_events(path: str, sport_zh: str, league_zh: str):
             teams.append({
                 "name": c.get("team", {}).get("displayName", "?"),
                 "score": c.get("score", ""),
+                "logo": c.get("team", {}).get("logo", ""),
+                "abbr": c.get("team", {}).get("abbreviation", ""),
             })
         status = e.get("status", {}).get("type", {})
         when = ""
@@ -232,11 +234,14 @@ def fetch_freeway():
     import gzip
     import xml.etree.ElementTree as ET
 
+    # data.gov.tw 資料集 37658/37662/37652 的正式資源檔名為 .xml（非 .xml.gz）
     urls = [
+        "https://tisvcloud.freeway.gov.tw/history/motc20/LiveTraffic.xml",
+        "https://tisvcloud.freeway.gov.tw/history/motc20/VDLive.xml",
+        "https://tisvcloud.freeway.gov.tw/history/motc20/Section.xml",
         "https://tisvcloud.freeway.gov.tw/history/motc20/Section.xml.gz",
-        "https://tisvcloud.freeway.gov.tw/history/motc20/Section/SectionLive.xml.gz",
-        "https://tisvcloud.freeway.gov.tw/history/motc20/VD.xml.gz",
     ]
+    errors = []
     for url in urls:
         try:
             req = urllib.request.Request(url, headers=UA)
@@ -250,12 +255,12 @@ def fetch_freeway():
             sections = []
             for el in root.iter():
                 tag = el.tag.split("}")[-1]
-                if tag not in ("SectionLive", "Section", "VDLive"):
+                if tag not in ("SectionLive", "Section", "VDLive", "LiveTraffic", "SectionData"):
                     continue
                 fields = {c.tag.split("}")[-1]: (c.text or "").strip()
                           for c in el.iter() if c is not el}
                 speed = None
-                for k in ("Speed", "AvgSpeed", "speed"):
+                for k in ("Speed", "AvgSpeed", "TravelSpeed", "speed"):
                     try:
                         speed = float(fields.get(k, ""))
                         break
@@ -272,6 +277,10 @@ def fetch_freeway():
                         "source": "高公局交通資料庫 TISVCloud",
                         "source_url": "https://tisvcloud.freeway.gov.tw",
                         "data_time": now_taipei().strftime("%Y-%m-%d %H:%M")}
-        except Exception:
+        except Exception as e:
+            errors.append(f"{url} -> {type(e).__name__}: {e}")
             continue
-    return None
+    return {"slowest": [], "errors": errors,
+            "source": "高公局交通資料庫 TISVCloud",
+            "source_url": "https://tisvcloud.freeway.gov.tw",
+            "data_time": now_taipei().strftime("%Y-%m-%d %H:%M")}

@@ -6,13 +6,16 @@
 抓不到的區塊顯示「資料暫缺」，不會編數字。
 
 機票歷史：每次執行把設定檔裡的查價存進 cache/flight_history.json
-（GitHub Actions 快取會保留 cache/），累積 >=3 筆不同日期後，
-以歷史中位數當平常價，跌幅排名自動啟用。
+（GitHub Actions 快取會保留 cache/）。每個目的地每天只記一筆
+（同一天多次重建以最後一次查價為準）；平常價基準 = 最近 30 天
+查價的中位數，3-13 個查價日為暫定基準、>=14 個為正式基準，
+跌幅排名與最優惠排序依基準啟用。
 """
 import json
 import os
 import statistics
 import sys
+from datetime import date, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -31,22 +34,38 @@ def apply_flight_history(base, configs):
     except Exception:
         history = {}
     today = fetchers.now_taipei().strftime("%Y-%m-%d")
+    today_d = date.fromisoformat(today)
     for d in dests:
         key = f'{d.get("country")}-{d.get("city")}'
         price = d.get("current_price_twd")
         obs_date = d.get("price_date") or today
         if price:
             entries = history.setdefault(key, [])
-            if not any(e.get("date") == obs_date for e in entries):
-                entries.append({"date": obs_date, "price": price})
-                entries.sort(key=lambda e: e["date"])
-                del entries[:-60]
-        # 平常價：設定檔有填就用設定檔；否則用歷史中位數（>=3 筆）
-        if not d.get("usual_price_twd"):
-            prices = [e["price"] for e in history.get(key, [])
-                      if e.get("price")]
-            if len(prices) >= 3:
-                d["usual_price_twd"] = int(statistics.median(prices))
+            # 同一天多次重建只留一筆：以當天最後一次查價為準（覆蓋同日舊筆）
+            entries[:] = [e for e in entries if e.get("date") != obs_date]
+            entries.append({"date": obs_date, "price": price})
+            entries.sort(key=lambda e: e["date"])
+            del entries[:-90]
+        # 平常價基準：最近 30 天內查價的中位數（每天一筆）
+        # 3-13 個查價日 = 暫定基準；>=14 個查價日 = 正式基準
+        window = []
+        for e in history.get(key, []):
+            if not e.get("price"):
+                continue
+            try:
+                ed = date.fromisoformat(str(e.get("date"))[:10])
+            except Exception:
+                continue
+            if today_d - timedelta(days=29) <= ed <= today_d:
+                window.append((ed, e["price"]))
+        d["_hist_count"] = len(window)
+        d["_hist_range"] = (f'{window[0][0].isoformat()} 至 {window[-1][0].isoformat()}'
+                            if window else "")
+        d["_baseline_kind"] = ("正式基準" if len(window) >= 14 else
+                               "暫定基準" if len(window) >= 3 else "")
+        if not d.get("usual_price_twd") and len(window) >= 3:
+            d["usual_price_twd"] = int(statistics.median(
+                [pr for _, pr in window]))
     try:
         os.makedirs(cache_dir, exist_ok=True)
         with open(hist_path, "w", encoding="utf-8") as f:
@@ -68,7 +87,11 @@ def main():
         "freeway": fetchers.fetch_freeway(),
     }
     for name, val in data.items():
-        print(f"{name}: {'OK' if val else '資料暫缺（來源連不上）'}")
+        ok = bool(val) and not (name == "freeway" and not val.get("slowest"))
+        print(f"{name}: {'OK' if ok else '資料暫缺（來源連不上）'}")
+        if name == "freeway" and val and val.get("errors"):
+            for e in val["errors"]:
+                print(f"  freeway error: {e}")
     configs = render.load_configs(base)
     apply_flight_history(base, configs)
     generated = fetchers.now_taipei().strftime("%Y-%m-%d %H:%M")
