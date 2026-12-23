@@ -295,6 +295,7 @@ UI = {
  "live_fail_blocked": {"zh-Hant":"來源可能被瀏覽器或擋廣告軟體擋下","en":"source may be blocked by browser/ad-blocker","vi":"nguồn có thể bị trình duyệt/chặn quảng cáo chặn","th":"แหล่งอาจถูกเบราว์เซอร์/ตัวบล็อกโฆษณาบล็อก","es":"la fuente puede estar bloqueada por el navegador/bloqueador","de":"Quelle ggf. durch Browser/Adblocker blockiert"},
  "live_fail_rate": {"zh-Hant":"來源限流，稍後自動重試","en":"source rate-limited, retrying","vi":"nguồn giới hạn tốc độ, sẽ thử lại","th":"แหล่งจำกัดอัตรา จะลองใหม่","es":"fuente limitada, reintentando","de":"Quelle limitiert, neuer Versuch folgt"},
  "live_fail_timeout": {"zh-Hant":"來源逾時，稍後自動重試","en":"source timed out, retrying","vi":"nguồn hết thời gian chờ, sẽ thử lại","th":"แหล่งหมดเวลา จะลองใหม่","es":"la fuente agotó el tiempo, reintentando","de":"Quelle Zeitüberschreitung, neuer Versuch folgt"},
+ "live_fail_error": {"zh-Hant":"頁面程式錯誤（已記錄，請回報）","en":"page script error (logged, please report)","vi":"lỗi mã trang (đã ghi, hãy báo)","th":"ข้อผิดพลาดสคริปต์หน้า (บันทึกแล้ว โปรดแจ้ง)","es":"error de script de la página (registrado, avisa)","de":"Seitenskriptfehler (protokolliert, bitte melden)"},
  "lang_label": {"zh-Hant":"語言","en":"Language","vi":"Ngôn ngữ","th":"ภาษา","es":"Idioma","de":"Sprache"},
 }
 

@@ -688,10 +688,12 @@ window.addEventListener('hashchange',routeHash);
 let liveOn=localStorage.getItem('wl-live')!=='0';
 let liveTimer=null,liveTick=null,liveNextAt=null,liveBusy=false,liveState='waiting',liveAt=null,liveProxyIdx=0,liveFailStreak=0;
 let liveSource='',liveErrKind='',liveSnapAt='',liveSnapAge=null;
+let liveAppliedDate=null; // 已套用的最新報價日期（未宣告會讓 applyLive 丟 ReferenceError、盤中永遠顯示連不上，2026-12-24 修）
 function liveErrClassify(e){const m=String((e&&e.message)||e||'');
   if(e&&e.name==='AbortError')return 'timeout';
   if(/HTTP 429/.test(m))return 'rate';
   if(/Failed to fetch|NetworkError|Load failed/i.test(m))return 'blocked';
+  if(e&&(e.name==='ReferenceError'||e.name==='TypeError'))return 'error';
   return 'blocked'}
 const LIVE_MS=15000;
 const livePrev={}; // code -> 昨收（由收盤資料 close/gain 反推，首次固定）
@@ -857,7 +859,9 @@ async function fetchLiveSnapshot(){
   // 同源快照優先（2026-12-24）：使用者瀏覽器/網路會擋跨域報價網域
   // （CNBC/TradingView 直連都失敗），改由 GitHub Actions 伺服器端約每10分鐘
   // 抓價寫成網站同源 quotes_{tw,us}.json，瀏覽器只讀自己網站的檔案。
-  // 快照年齡 <=20 分鐘且檔數過半才用；太舊/抓不到回 null，改走直連來源。
+  // 快照年齡 <=90 分鐘且檔數過半才用（GitHub 排程常延遲，20 分鐘門檻
+  // 會讓快照明明在、卻被判太舊而掉回被擋的直連；年齡會標在狀態列）；
+  // 太舊/抓不到回 null，改走直連來源。
   const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),8000);
   let j;
   try{
@@ -870,7 +874,7 @@ async function fetchLiveSnapshot(){
   const ageMin=(Date.now()-Date.parse(j.generated_at_utc))/60000;
   const stocks=Object.values(D.stocks).filter(s=>s.industry!=='指數');
   const have=stocks.filter(s=>j.quotes[s.code]).length;
-  if(!(ageMin>=-1&&ageMin<=20)||have<stocks.length/2)return null;
+  if(!(ageMin>=-1&&ageMin<=90)||have<stocks.length/2)return null;
   liveSnapAt=String(j.generated_at_taipei||'').slice(11,16);
   liveSnapAge=Math.max(0,Math.round(ageMin));
   return j.quotes;
@@ -1129,7 +1133,8 @@ async function liveRefresh(manual){
       if(g){g.textContent=pct(st.gain_pct);g.className=cls(st.gain_pct)}
     }
   }catch(e){liveState=(e&&e.message==='stale')?'stale':'fail';
-    liveErrKind=liveErrClassify(e);liveFailStreak++}
+    liveErrKind=liveErrClassify(e);liveFailStreak++;
+    console.error('liveRefresh failed',e)}
   liveBusy=false;
   // 成功每15秒刷新；連續失敗拉長間隔（30秒、60秒封頂）避免被來源限流，成功即恢復15秒
   const delay=liveState==='fail'
