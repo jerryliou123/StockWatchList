@@ -15,12 +15,18 @@
 # 安全原則：先把現站 index/tw/us/life 頁面下載回來，跟新快照一起發布；
 # 現站抓不到就中止、絕不只發布快照把網站洗掉。
 # concurrency group 與 daily.yml 相同（pages），兩邊發布不會互相覆蓋。
+#
+# 國際新聞：同 workflow 順便抓白名單 RSS 寫 news.json（fetch_news.py，
+# 快照不到 25 分鐘就跳過，實際約每 30 分鐘更新）；另加全天每半小時 cron
+# 讓週末/盤外新聞也更新。新聞抓取失敗不擋報價快照發布。
 name: 盤中報價快照
 
 on:
   schedule:
     - cron: "2-57/5 1-5 * * 1-5"  # 台股盤中（UTC 01:02–05:57，錯開整點、腳本判盤）
+    - cron: "2-57/5 7-12 * * 1-5" # 台指期夜盤前段（台北15:02–20:57；21:00後由美股時段 cron 涵蓋到台北05:57）
     - cron: "2-57/5 13-21 * * 1-5" # 美股盤中（涵蓋 EST/EDT，錯開整點、腳本判盤）
+    - cron: "7,37 * * * *"        # 國際新聞快照（全天每半小時，腳本判新鮮度）
   workflow_dispatch:
 
 permissions:
@@ -34,7 +40,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
-      updated: ${{ steps.quotes.outputs.updated }}
+      updated: ${{ steps.quotes.outputs.updated == 'true' || steps.news.outputs.news_updated == 'true' }}
     steps:
       - name: 下載程式碼
         uses: actions/checkout@v4
@@ -53,7 +59,7 @@ jobs:
             curl -fsSL --retry 3 "$base/$f" -o "output/$f"
           done
           # 舊快照抓回來當保留底：新抓價失敗時腳本不會用空快照覆蓋它
-          for f in quotes_tw.json quotes_us.json; do
+          for f in quotes_tw.json quotes_us.json news.json; do
             curl -fsSL --retry 2 "$base/$f" -o "output/$f" || rm -f "output/$f"
           done
           ls -lh output/
@@ -62,8 +68,13 @@ jobs:
         id: quotes
         run: python fetch_quotes.py --only-open
 
+      - name: 抓國際新聞快照
+        id: news
+        continue-on-error: true
+        run: python fetch_news.py
+
       - name: 檢查產出
-        if: steps.quotes.outputs.updated == 'true'
+        if: steps.quotes.outputs.updated == 'true' || steps.news.outputs.news_updated == 'true'
         run: |
           ls -lh output/
           test -f output/index.html
@@ -72,7 +83,7 @@ jobs:
           test -f output/life.html
 
       - name: 上傳網站檔案
-        if: steps.quotes.outputs.updated == 'true'
+        if: steps.quotes.outputs.updated == 'true' || steps.news.outputs.news_updated == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: output
