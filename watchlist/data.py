@@ -89,7 +89,7 @@ def _cache_path(name):
 
 
 _CNBC_INDEX = {"^GSPC": ".SPX", "^IXIC": ".IXIC", "^SOX": ".SOX",
-               "^TWII": ".TWII"}
+               "^TWII": ".TWII", "^TW50": ".FTSETW50", "^TWOII": ".TWOII"}
 
 
 def _cnbc_symbol(ticker):

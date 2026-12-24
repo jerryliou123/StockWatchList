@@ -106,8 +106,16 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12
 .fs-collage .fs-photo{margin:0;aspect-ratio:1/1}
 .fs-collage .fs-photo:first-child{grid-column:1/3;aspect-ratio:16/10}
 .fs-collage .tag2{position:absolute;left:6px;bottom:6px;z-index:2;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:2px 9px;font-size:11px}
-.fs-itemgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:6px}
-@media(max-width:560px){.fs-itemgrid{grid-template-columns:repeat(auto-fit,minmax(58px,1fr))}}
+.fs-itemgrid{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin;-webkit-overflow-scrolling:touch}
+.fs-item{flex:0 0 78px}
+.fs-season{margin-bottom:10px;font-size:14px}
+.fs-mat{color:var(--muted);font-size:11px}
+.fs-badge{display:inline-block;background:var(--accent);color:var(--on-accent);border-radius:999px;padding:0 7px;font-size:10px;font-weight:700}
+.fs-swrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px 0 2px}
+.fs-swlabel{font-size:12px;color:var(--muted)}
+.fs-dot{width:26px;height:26px;border-radius:50%;border:2px solid var(--border);cursor:pointer;padding:0}
+.fs-dot.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+@media(max-width:560px){.fs-item{flex-basis:70px}.fs-dot{width:30px;height:30px}}
 .fs-item{border:2px solid var(--border);background:var(--surface);color:var(--text);border-radius:12px;padding:0;overflow:hidden;cursor:pointer;text-align:center;font-size:11px;line-height:1.4}
 .fs-item.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
 .fs-item .fs-photo{margin:0;border-radius:0;aspect-ratio:1/1}
@@ -145,7 +153,16 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12
 .fs-flash{animation:fsFlash 1.5s ease 2;border-radius:12px}
 .ov-sw{display:flex;gap:6px;margin:8px 0 2px}
 .ov-sw i{flex:1;height:26px;border-radius:8px;border:1px solid var(--border);display:block}
-.news-item{border:1px solid var(--border);background:var(--surface);border-radius:14px;padding:13px 14px;margin-bottom:10px}
+.news-item{display:flex;gap:12px;border:1px solid var(--border);background:var(--surface);border-radius:14px;padding:13px 14px;margin-bottom:10px}
+.news-thumb{flex:0 0 132px;aspect-ratio:3/2;border-radius:10px;overflow:hidden;position:relative;background:var(--accent);align-self:flex-start}
+.news-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.news-thumb .news-ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--on-accent);font-size:12px;font-weight:700;text-align:center;padding:6px}
+.news-body{flex:1;min-width:0}
+@media(max-width:560px){.news-thumb{flex-basis:96px}}
+.news-ov-item{display:flex;gap:10px;align-items:flex-start}
+.news-ov-thumb{flex:0 0 76px;aspect-ratio:3/2;border-radius:8px;overflow:hidden;position:relative;background:var(--accent)}
+.news-ov-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.news-ov-thumb .news-ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--on-accent);font-size:10px;font-weight:700;text-align:center;padding:4px}
 .news-title{font-size:16px;font-weight:700;line-height:1.5;color:var(--text);overflow-wrap:break-word}
 .news-title:hover{color:var(--accent)}
 .news-meta{font-size:12px;color:var(--muted);margin-top:5px;line-height:1.7;overflow-wrap:break-word}
@@ -309,6 +326,11 @@ function newsAgo(iso){
   if(m<1440) return Math.round(m/60)+L.hour;
   return Math.round(m/1440)+L.day;
 }
+function newsThumb(i,cls){
+  var ph='<span class="news-ph">'+newsEsc(i.source)+'</span>';
+  if(!i.image)return '<div class="'+cls+'">'+ph+'</div>';
+  return '<div class="'+cls+'">'+ph+'<img src="'+newsEsc(i.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></div>';
+}
 function renderNews(){
   var L=newsL();
   var items=(newsData&&newsData.items)||[];
@@ -320,17 +342,21 @@ function renderNews(){
         return '<a href="'+newsEsc(a.link)+'" target="_blank" rel="noopener">'+newsEsc(a.source)+'</a>';
       }).join('、'):'';
       var badge=i.multi>=2?'<span class="news-badge">'+L.multi+' ×'+i.multi+'</span>':'';
-      return '<div class="news-item"><a class="news-title" href="'+newsEsc(i.link)+'" target="_blank" rel="noopener">'+newsEsc(i.title)+'</a>'
+      return '<div class="news-item">'+newsThumb(i,'news-thumb')
+        +'<div class="news-body"><a class="news-title" href="'+newsEsc(i.link)+'" target="_blank" rel="noopener">'+newsEsc(i.title)+'</a>'
         +'<div class="news-meta">'+newsEsc(i.source)+' · '+newsAgo(i.published_iso)+'（'+newsEsc(i.published)+' 台北）'
         +' · '+(L.cats[i.category]||i.category)+badge+also+'</div>'
-        +(i.summary?'<div class="news-sum">'+newsEsc(i.summary)+'</div>':'')+'</div>';
+        +(i.summary?'<div class="news-sum">'+newsEsc(i.summary)+'</div>':'')+'</div></div>';
     }).join(''):'<div class="card">'+L.empty+'</div>';
   }
   var ov=document.getElementById('news-ov');
   if(ov){
-    ov.innerHTML=items.slice(0,4).map(function(i){
-      return '<div class="news-ov-item"><b>'+newsEsc(i.title)+'</b>'
-        +'<div class="muted">'+newsEsc(i.source)+' · '+newsAgo(i.published_iso)+'</div></div>';
+    var lead=items.slice(0,8).filter(function(i){return i.image;})[0];
+    var ovItems=lead?[lead].concat(items.filter(function(i){return i!==lead;}).slice(0,3)):items.slice(0,4);
+    ov.innerHTML=ovItems.map(function(i){
+      return '<div class="news-ov-item">'+newsThumb(i,'news-ov-thumb')
+        +'<div style="flex:1;min-width:0"><b>'+newsEsc(i.title)+'</b>'
+        +'<div class="muted">'+newsEsc(i.source)+' · '+newsAgo(i.published_iso)+'</div></div></div>';
     }).join('')||'<div class="news-ov-item">'+L.empty+'</div>';
   }
   var st=document.getElementById('news-status');
@@ -383,31 +409,239 @@ var FS_PALETTES=[
  {name:'落日橘棕',desc:'橘為主、咖啡壓穩、米白打底的暖陽配法，適合秋日外出與約會，照主60／輔30／點綴10比例穿。',en:'Sunset Brown',colors:['#ef8354','#6b4a35','#ece1cf'],names:['橘','咖啡','米白']}];
 /* 亞洲模特兒穿搭照片庫（Pexels，臉孔清楚、人佔主要畫面）：暖>26°C / 涼18-26°C / 冷<18°C，依日期輪替，雨天日常改深色款 */
 var FS_LOOKS={"m": [{"band": "warm", "occ": "日常休閒", "img": 32222712, "items": "深色襯衫＋白短褲＋白運動鞋＋斜背包", "why": "西門町街拍，短褲配襯衫清爽有型", "tags": {"top": ["襯衫", "黑"], "outer": null, "bottom": ["短褲", "白"], "shoes": ["運動鞋", "白"], "acc": ["包", "黑"]}}, {"band": "warm", "occ": "約會／外出", "img": 7593962, "items": "酒紅圖案襯衫＋白背心＋黑長褲", "why": "圖案襯衫有記憶點，適合外出拍照", "tags": {"top": ["襯衫", "酒紅"], "outer": null, "bottom": ["長褲", "黑"], "shoes": ["運動鞋", "黑"], "acc": null}}, {"band": "mild", "occ": "日常休閒", "img": 914472, "items": "白T恤＋灰夾克＋牛仔褲＋白運動鞋", "why": "韓系休閒層次，春秋剛好", "tags": {"top": ["T恤", "白"], "outer": ["夾克", "灰"], "bottom": ["牛仔褲", "牛仔藍"], "shoes": ["運動鞋", "白"], "acc": null}}, {"band": "mild", "occ": "日常休閒", "img": 28144503, "items": "白T恤＋牛仔外套＋牛仔褲＋卡其鞋", "why": "丹寧成套街頭感，日常耐看", "tags": {"top": ["T恤", "白"], "outer": ["牛仔外套", "牛仔藍"], "bottom": ["牛仔褲", "牛仔藍"], "shoes": ["運動鞋", "卡其"], "acc": ["包", "黑"]}}, {"band": "mild", "occ": "上班通勤", "img": 9522561, "items": "灰格紋西裝外套＋白T＋黑褲＋白鞋", "why": "西裝外套配白鞋，正式又不拘謹。", "tags": {"acc": null, "bottom": ["長褲", "黑"], "outer": ["西裝外套", "灰"], "shoes": ["運動鞋", "白"], "top": ["T恤", "白"]}}, {"band": "mild", "occ": "上班通勤", "img": 28446973, "items": "白T恤＋灰西裝外套＋灰西裝褲", "why": "西裝內搭T恤，正式中帶輕鬆", "tags": {"top": ["T恤", "白"], "outer": ["西裝外套", "灰"], "bottom": ["西裝褲", "灰"], "shoes": ["皮鞋", "黑"], "acc": null}}, {"band": "cold", "occ": "日常休閒", "img": 29715857, "items": "深藍長大衣＋黑長褲", "why": "長大衣抗寒，古城街景有氛圍", "tags": {"top": ["大衣", "深藍"], "outer": ["大衣", "深藍"], "bottom": ["長褲", "黑"], "shoes": ["靴", "黑"], "acc": null}}, {"band": "cold", "occ": "上班通勤", "img": 9895712, "items": "黑高領毛衣＋咖啡大衣＋黑長褲", "why": "高領加大衣，日系沉穩通勤", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "咖啡"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": null}}, {"band": "cold", "occ": "約會／外出", "img": 37347065, "items": "黑高領毛衣＋米白大衣＋黑長褲", "why": "米白長大衣韓系氛圍感強", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "米白"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": null}}, {"img": 35145461, "band": "warm", "occ": "約會／外出", "items": "淺藍條紋襯衫＋深藍破洞牛仔褲", "why": "淺藍襯衫配牛仔褲，夏日清爽有型", "tags": {"top": ["襯衫", "淺藍"], "outer": null, "bottom": ["牛仔褲", "深藍"], "shoes": null, "acc": null}}, {"img": 17251267, "band": "warm", "occ": "日常休閒", "items": "米白短袖襯衫＋黑T恤＋黑長褲", "why": "短袖襯衫外搭，夏天層次不悶熱", "tags": {"top": ["襯衫", "米白"], "outer": null, "bottom": ["長褲", "黑"], "shoes": null, "acc": null}}, {"img": 17117908, "band": "warm", "occ": "日常休閒", "items": "牛仔藍圖案短袖襯衫", "why": "圖案短袖襯衫有記憶點，適合外出", "tags": {"top": ["襯衫", "牛仔藍"], "outer": null, "bottom": null, "shoes": null, "acc": null}}, {"img": 35181260, "band": "warm", "occ": "上班通勤", "items": "牛仔藍圖案Polo衫＋灰長褲＋咖啡涼鞋", "why": "Polo衫配長褲，通勤清爽不隨便", "tags": {"top": ["Polo衫", "牛仔藍"], "outer": null, "bottom": ["長褲", "灰"], "shoes": ["涼鞋", "咖啡"], "acc": null}}, {"img": 9775828, "band": "warm", "occ": "日常休閒", "items": "白寬版T恤＋深藍長褲", "why": "白T基本款，夏天最不出錯", "tags": {"top": ["T恤", "白"], "outer": null, "bottom": ["長褲", "深藍"], "shoes": null, "acc": null}}, {"img": 8626755, "band": "warm", "occ": "日常休閒", "items": "白T恤＋卡其長褲＋卡其帽", "why": "白T配卡其褲，乾淨俐落", "tags": {"top": ["T恤", "白"], "outer": null, "bottom": ["長褲", "卡其"], "shoes": null, "acc": ["帽", "卡其"]}}, {"img": 20562307, "band": "warm", "occ": "日常休閒", "items": "深藍襯衫＋卡其長褲＋灰運動鞋＋卡其斜背包", "why": "深藍配卡其，日常街頭感", "tags": {"top": ["襯衫", "深藍"], "outer": null, "bottom": ["長褲", "卡其"], "shoes": ["運動鞋", "灰"], "acc": ["包", "卡其"]}}, {"img": 31862091, "band": "mild", "occ": "約會／外出", "items": "酒紅襯衫＋灰西裝褲", "why": "酒紅襯衫是全身亮點，約會顯氣色", "tags": {"top": ["襯衫", "酒紅"], "outer": null, "bottom": ["西裝褲", "灰"], "shoes": null, "acc": null}}, {"img": 8460436, "band": "mild", "occ": "約會／外出", "items": "粉紅襯衫＋米白長褲＋白運動鞋＋黑西裝外套搭肩", "why": "粉紅配米白柔和乾淨，外套搭肩有型", "tags": {"top": ["襯衫", "粉紅"], "outer": ["西裝外套", "黑"], "bottom": ["長褲", "米白"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 9583920, "band": "mild", "occ": "日常休閒", "items": "咖啡格紋襯衫＋黑長褲＋黑斜背包", "why": "格紋襯衫日系日常，耐看好搭", "tags": {"top": ["襯衫", "咖啡"], "outer": null, "bottom": ["長褲", "黑"], "shoes": null, "acc": ["包", "黑"]}}, {"img": 8114358, "band": "mild", "occ": "日常休閒", "items": "白T恤＋卡其夾克＋黑長褲＋米白運動鞋＋黑包", "why": "卡其夾克工裝感，春秋剛好", "tags": {"top": ["T恤", "白"], "outer": ["夾克", "卡其"], "bottom": ["長褲", "黑"], "shoes": ["運動鞋", "米白"], "acc": ["包", "黑"]}}, {"img": 12168833, "band": "mild", "occ": "日常休閒", "items": "黑T恤＋淺藍牛仔外套＋淺藍牛仔褲", "why": "丹寧成套，街頭感十足", "tags": {"top": ["T恤", "黑"], "outer": ["牛仔外套", "牛仔藍"], "bottom": ["牛仔褲", "淺藍"], "shoes": null, "acc": null}}, {"img": 7066825, "band": "mild", "occ": "日常休閒", "items": "橘T恤＋黑牛仔外套＋咖啡長褲＋黑運動鞋", "why": "橘色內搭跳出黑外套，活力街頭風", "tags": {"top": ["T恤", "橘"], "outer": ["牛仔外套", "黑"], "bottom": ["長褲", "咖啡"], "shoes": ["運動鞋", "黑"], "acc": null}}, {"img": 6434157, "band": "cold", "occ": "約會／外出", "items": "黑圖案襯衫＋墨綠長大衣＋黑長褲＋黑靴", "why": "墨綠大衣是冬日亮點，氣場足", "tags": {"top": ["襯衫", "黑"], "outer": ["大衣", "墨綠"], "bottom": ["長褲", "黑"], "shoes": ["靴", "黑"], "acc": null}}, {"img": 34068193, "band": "cold", "occ": "日常休閒", "items": "黑毛衣＋墨綠長大衣", "why": "墨綠長大衣擋風，低調有質感", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "墨綠"], "bottom": null, "shoes": null, "acc": null}}, {"img": 8460720, "band": "cold", "occ": "上班通勤", "items": "深藍毛衣＋深藍長大衣＋黑長褲＋咖啡皮鞋", "why": "深藍大衣沉穩，冬日通勤經典", "tags": {"top": ["毛衣", "深藍"], "outer": ["大衣", "深藍"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "咖啡"], "acc": null}}, {"img": 30886736, "band": "cold", "occ": "上班通勤", "items": "白襯衫＋墨綠毛衣＋黑長褲", "why": "毛衣內搭襯衫領，正式又保暖", "tags": {"top": ["毛衣", "墨綠"], "outer": null, "bottom": ["長褲", "黑"], "shoes": null, "acc": null}}, {"img": 37846985, "band": "cold", "occ": "約會／外出", "items": "灰條紋襯衫＋駝色風衣＋深藍牛仔褲", "why": "駝色風衣配條紋，秋冬氛圍感", "tags": {"top": ["襯衫", "灰"], "outer": ["風衣", "駝色"], "bottom": ["牛仔褲", "深藍"], "shoes": null, "acc": null}}, {"img": 6213869, "band": "rain", "occ": "上班通勤", "items": "白襯衫＋黑長大衣＋黑長褲＋黑皮鞋＋透明雨傘", "why": "雨天長大衣撐傘，防潑又體面", "tags": {"top": ["襯衫", "白"], "outer": ["大衣", "黑"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": ["雨傘", "白"]}}, {"img": 12303976, "band": "mild", "occ": "日常休閒", "items": "黑T恤＋淺藍牛仔外套＋淺藍牛仔褲＋白運動鞋", "why": "丹寧成套配白鞋，街頭感乾淨俐落", "tags": {"top": ["T恤", "黑"], "outer": ["牛仔外套", "淺藍"], "bottom": ["牛仔褲", "淺藍"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 27384490, "band": "warm", "occ": "上班通勤", "items": "灰Polo衫＋卡其長褲＋白運動鞋＋手錶", "why": "Polo配卡其褲，通勤清爽不隨便", "tags": {"top": ["Polo衫", "灰"], "outer": null, "bottom": ["長褲", "卡其"], "shoes": ["運動鞋", "白"], "acc": ["手錶", "灰"]}}, {"img": 22042267, "band": "warm", "occ": "日常休閒", "items": "白T恤＋米白短褲＋白運動鞋", "why": "白T配米色短褲，夏日最不出錯", "tags": {"top": ["T恤", "白"], "outer": null, "bottom": ["短褲", "米白"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 9461463, "band": "warm", "occ": "日常休閒", "items": "紅T恤＋黑長褲＋咖啡運動鞋＋黑後背包＋黑帽", "why": "紅T加後背包，日常街頭活力感", "tags": {"top": ["T恤", "紅"], "outer": null, "bottom": ["長褲", "黑"], "shoes": ["運動鞋", "咖啡"], "acc": ["包", "黑"]}}, {"img": 17050928, "band": "cold", "occ": "上班通勤", "items": "白襯衫＋駝色長大衣＋黑西裝褲＋咖啡皮鞋", "why": "駝色大衣配皮鞋，冬日通勤經典", "tags": {"top": ["襯衫", "白"], "outer": ["大衣", "駝色"], "bottom": ["西裝褲", "黑"], "shoes": ["皮鞋", "咖啡"], "acc": null}}, {"img": 32222723, "band": "warm", "occ": "日常休閒", "items": "墨綠Polo衫＋黑長褲＋白運動鞋＋咖啡斜背包", "why": "西門町街拍，墨綠Polo沉穩有型", "tags": {"top": ["Polo衫", "墨綠"], "outer": null, "bottom": ["長褲", "黑"], "shoes": ["運動鞋", "白"], "acc": ["包", "咖啡"]}}, {"img": 32222713, "band": "warm", "occ": "日常休閒", "items": "黑襯衫＋白短褲＋白運動鞋＋黑斜背包", "why": "深色襯衫配白短褲，清爽有對比", "tags": {"top": ["襯衫", "黑"], "outer": null, "bottom": ["短褲", "白"], "shoes": ["運動鞋", "白"], "acc": ["包", "黑"]}}, {"img": 28435088, "band": "cold", "occ": "約會／外出", "items": "黑高領毛衣＋深藍長大衣＋黑長褲＋黑靴＋黑帽＋黑包", "why": "夜街長大衣配靴，氛圍感拉滿", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "深藍"], "bottom": ["長褲", "黑"], "shoes": ["靴", "黑"], "acc": ["帽", "黑"]}}, {"img": 31720201, "band": "mild", "occ": "日常休閒", "items": "黑襯衫＋黑夾克＋深藍牛仔褲＋黑皮鞋＋黑後背包", "why": "首爾街頭全黑配牛仔褲，俐落耐看", "tags": {"top": ["襯衫", "黑"], "outer": ["夾克", "黑"], "bottom": ["牛仔褲", "深藍"], "shoes": ["皮鞋", "黑"], "acc": ["包", "黑"]}}, {"img": 8460449, "band": "mild", "occ": "約會／外出", "items": "黑針織上衣＋米白長褲＋白運動鞋＋銀色手錶", "why": "黑上衣配米白褲，約會乾淨有質感", "tags": {"top": ["針織衫", "黑"], "outer": null, "bottom": ["長褲", "米白"], "shoes": ["運動鞋", "白"], "acc": ["手錶", "灰"]}}, {"img": 5604529, "band": "mild", "occ": "日常休閒", "items": "白T恤＋咖啡夾克＋黑牛仔褲＋黑運動鞋", "why": "咖啡夾克配黑牛仔褲，春秋剛好", "tags": {"top": ["T恤", "白"], "outer": ["夾克", "咖啡"], "bottom": ["牛仔褲", "黑"], "shoes": ["運動鞋", "黑"], "acc": null}}, {"img": 8460429, "band": "mild", "occ": "約會／外出", "items": "黑襯衫＋白長褲＋白運動鞋＋手錶", "why": "黑白對比簡潔，約會不出錯", "tags": {"top": ["襯衫", "黑"], "outer": null, "bottom": ["長褲", "白"], "shoes": ["運動鞋", "白"], "acc": ["手錶", "灰"]}}, {"img": 8460708, "band": "cold", "occ": "上班通勤", "items": "黑高領毛衣＋黑長大衣＋黑西裝褲＋咖啡皮鞋", "why": "全黑大衣配咖啡皮鞋，沉穩有氣場", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "黑"], "bottom": ["西裝褲", "黑"], "shoes": ["皮鞋", "咖啡"], "acc": null}}, {"img": 9895709, "band": "cold", "occ": "約會／外出", "items": "黑高領毛衣＋咖啡大衣＋黑長褲＋白運動鞋", "why": "咖啡大衣配白鞋，正式中帶輕鬆", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "咖啡"], "bottom": ["長褲", "黑"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 4083790, "band": "mild", "occ": "日常休閒", "items": "黑連帽上衣＋黑長褲＋黑運動鞋＋灰包", "why": "全黑街頭風，墨鏡加分", "tags": {"top": ["毛衣", "黑"], "outer": null, "bottom": ["長褲", "黑"], "shoes": ["運動鞋", "黑"], "acc": ["包", "灰"]}}, {"img": 5747713, "band": "mild", "occ": "上班通勤", "items": "白襯衫＋牛仔藍牛仔褲＋深藍運動鞋", "why": "白襯衫配藍色運動鞋，通勤清爽", "tags": {"top": ["襯衫", "白"], "outer": null, "bottom": ["牛仔褲", "牛仔藍"], "shoes": ["運動鞋", "深藍"], "acc": null}}, {"img": 3092557, "band": "warm", "occ": "日常休閒", "items": "白T恤＋酒紅短褲＋白運動鞋", "why": "酒紅短褲是全身亮點，夏日有型", "tags": {"top": ["T恤", "白"], "outer": null, "bottom": ["短褲", "酒紅"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 15994966, "band": "mild", "occ": "上班通勤", "items": "深藍Polo衫＋灰西裝外套＋灰西裝褲＋白運動鞋＋手錶", "why": "灰西裝配白鞋，正式又不拘謹", "tags": {"top": ["Polo衫", "深藍"], "outer": ["西裝外套", "灰"], "bottom": ["西裝褲", "灰"], "shoes": ["運動鞋", "白"], "acc": ["手錶", "灰"]}}, {"img": 6181434, "band": "mild", "occ": "日常休閒", "items": "白T恤＋灰牛仔外套＋米白長褲＋黑運動鞋", "why": "白T外搭丹寧，日常耐看好搭", "tags": {"top": ["T恤", "白"], "outer": ["牛仔外套", "灰"], "bottom": ["長褲", "米白"], "shoes": ["運動鞋", "黑"], "acc": null}}, {"img": 3760610, "band": "warm", "occ": "日常休閒", "items": "灰T恤＋黑牛仔褲＋黑運動鞋", "why": "灰T配黑牛仔褲，基本款不出錯", "tags": {"top": ["T恤", "灰"], "outer": null, "bottom": ["牛仔褲", "黑"], "shoes": ["運動鞋", "黑"], "acc": null}}, {"img": 34082634, "band": "cold", "occ": "日常休閒", "items": "黑T恤＋墨綠長大衣＋黑長褲＋黑皮鞋", "why": "墨綠長大衣擋風，低調有質感", "tags": {"top": ["T恤", "黑"], "outer": ["大衣", "墨綠"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": null}}, {"img": 26857746, "band": "cold", "occ": "約會／外出", "items": "米白針織上衣＋駝色長大衣＋灰長褲＋白運動鞋＋手錶", "why": "駝色大衣配白鞋，韓系氛圍感", "tags": {"top": ["針織衫", "米白"], "outer": ["大衣", "駝色"], "bottom": ["長褲", "灰"], "shoes": ["運動鞋", "白"], "acc": ["手錶", "灰"]}}, {"img": 7496001, "band": "mild", "occ": "約會／外出", "items": "白襯衫＋深藍長大衣＋白長褲＋白運動鞋", "why": "深藍大衣配全白下身，清爽亮眼", "tags": {"top": ["襯衫", "白"], "outer": ["大衣", "深藍"], "bottom": ["長褲", "白"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 12304015, "band": "mild", "occ": "日常休閒", "items": "黑T恤＋淺藍牛仔外套＋淺藍牛仔褲＋白運動鞋", "why": "淺色丹寧成套，春日街頭感", "tags": {"top": ["T恤", "黑"], "outer": ["牛仔外套", "淺藍"], "bottom": ["牛仔褲", "淺藍"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 17570081, "band": "warm", "occ": "日常休閒", "items": "卡其T恤＋黑短褲＋白運動鞋＋白帽", "why": "卡其T配黑短褲，夏日街頭風", "tags": {"top": ["T恤", "卡其"], "outer": null, "bottom": ["短褲", "黑"], "shoes": ["運動鞋", "白"], "acc": ["帽", "白"]}}, {"img": 17292984, "band": "mild", "occ": "約會／外出", "items": "米白針織毛衣＋咖啡長褲＋黑皮鞋", "why": "米色毛衣配咖啡褲，溫柔好親近", "tags": {"top": ["毛衣", "米白"], "outer": null, "bottom": ["長褲", "咖啡"], "shoes": ["皮鞋", "黑"], "acc": null}}, {"img": 8250136, "band": "mild", "occ": "上班通勤", "items": "黑高領毛衣＋灰西裝外套＋灰西裝褲＋手錶", "why": "灰西裝配高領，手錶細節清楚", "tags": {"top": ["毛衣", "黑"], "outer": ["西裝外套", "灰"], "bottom": ["西裝褲", "灰"], "shoes": null, "acc": ["手錶", "灰"]}}, {"img": 10509533, "band": "mild", "occ": "約會／外出", "items": "淺藍針織衫＋牛仔藍牛仔褲", "why": "淺藍針織配牛仔褲，清新出片", "tags": {"top": ["針織衫", "淺藍"], "outer": null, "bottom": ["牛仔褲", "牛仔藍"], "shoes": null, "acc": null}}, {"img": 14363369, "band": "cold", "occ": "日常休閒", "items": "灰T恤＋黑夾克＋牛仔藍牛仔褲＋黑靴＋紅圍巾", "why": "雪地紅圍巾是亮點，保暖又亮眼", "tags": {"top": ["T恤", "灰"], "outer": ["夾克", "黑"], "bottom": ["牛仔褲", "牛仔藍"], "shoes": ["靴", "黑"], "acc": ["圍巾", "紅"]}}, {"img": 34982832, "band": "cold", "occ": "約會／外出", "items": "白T恤＋黑大衣＋白長褲＋白運動鞋＋圖案圍巾", "why": "雪景黑大衣配圍巾，冬日氛圍感", "tags": {"top": ["T恤", "白"], "outer": ["大衣", "黑"], "bottom": ["長褲", "白"], "shoes": ["運動鞋", "白"], "acc": ["圍巾", "咖啡"]}}, {"img": 12702233, "band": "cold", "occ": "約會／外出", "items": "黑高領毛衣＋灰長大衣＋黑長褲＋白運動鞋", "why": "圖案長大衣有記憶點，街拍感十足", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "灰"], "bottom": ["長褲", "黑"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 19963771, "band": "cold", "occ": "日常休閒", "items": "灰毛衣＋咖啡長大衣＋黑帽＋黑後背包", "why": "棕色長大衣配帽子後背包，冬夜有型", "tags": {"top": ["毛衣", "灰"], "outer": ["大衣", "咖啡"], "bottom": null, "shoes": null, "acc": ["帽", "黑"]}}], "f": [{"band": "warm", "occ": "日常休閒", "img": 36416950, "items": "藍條紋襯衫＋黑背心＋白長裙＋黑帽", "why": "條紋襯衫配白裙，清爽有層次", "tags": {"acc": ["帽", "黑"], "bottom": ["長裙", "白"], "outer": null, "shoes": ["涼鞋", "白"], "top": ["襯衫", "淺藍"]}}, {"band": "warm", "occ": "日常休閒", "img": 34586553, "items": "白襯衫＋白寬褲＋小包", "why": "全白韓系休閒，寬褲涼快", "tags": {"acc": ["包", "米白"], "bottom": ["寬褲", "白"], "outer": null, "shoes": ["運動鞋", "黑"], "top": ["襯衫", "白"]}}, {"band": "warm", "occ": "約會／外出", "img": 25473737, "items": "淺藍針織上衣＋墨綠蛋糕長裙", "why": "淺藍配墨綠裙，約會清新出片", "tags": {"acc": ["包", "灰"], "bottom": ["長裙", "墨綠"], "outer": null, "shoes": ["涼鞋", "白"], "top": ["針織衫", "淺藍"]}}, {"band": "warm", "occ": "約會／外出", "img": 5592368, "items": "酒紅上衣＋米白披肩＋白長裙", "why": "酒紅配白裙，泰式外出氛圍", "tags": {"acc": null, "bottom": ["長裙", "白"], "outer": ["風衣", "米白"], "shoes": ["涼鞋", "白"], "top": ["針織衫", "酒紅"]}}, {"band": "mild", "occ": "日常休閒", "img": 8456538, "items": "粉紅上衣＋牛仔外套＋牛仔褲＋橘包", "why": "丹寧配橘包，北京街拍活力感", "tags": {"acc": ["包", "橘"], "bottom": ["牛仔褲", "深藍"], "outer": ["牛仔外套", "牛仔藍"], "shoes": ["運動鞋", "粉紅"], "top": ["針織衫", "粉紅"]}}, {"band": "mild", "occ": "上班通勤", "img": 26728093, "items": "黑西裝外套＋黑西裝褲＋白鞋", "why": "全黑西裝韓系通勤，俐落有氣場", "tags": {"acc": null, "bottom": ["西裝褲", "黑"], "outer": ["西裝外套", "黑"], "shoes": ["高跟鞋", "白"], "top": ["襯衫", "黑"]}}, {"band": "mild", "occ": "約會／外出", "img": 6316074, "items": "白針織上衣＋黑百褶裙＋黑靴", "why": "東京街頭黑白配，約會酷甜", "tags": {"acc": null, "bottom": ["百褶裙", "黑"], "outer": null, "shoes": ["靴", "黑"], "top": ["針織衫", "白"]}}, {"band": "mild", "occ": "約會／外出", "img": 31107388, "items": "灰洋裝＋黑夾克＋黑鞋", "why": "洋裝外搭夾克，甜酷約會感", "tags": {"acc": null, "bottom": ["長裙", "灰"], "outer": ["夾克", "黑"], "shoes": ["運動鞋", "黑"], "top": ["洋裝", "灰"]}}, {"band": "rain", "occ": "日常休閒", "img": 28773252, "items": "深藍上衣＋咖啡長大衣＋深藍長褲＋透明雨傘", "why": "雨天長大衣撐傘，優雅不怕濕", "tags": {"acc": ["雨傘", "白"], "bottom": ["長褲", "深藍"], "outer": ["大衣", "咖啡"], "shoes": ["皮鞋", "黑"], "top": ["毛衣", "深藍"]}}, {"band": "warm", "occ": "約會／外出", "img": 24850948, "items": "白露肩洋裝", "why": "白洋裝清爽，夏日約會出片", "tags": {"top": ["洋裝", "白"], "outer": null, "bottom": ["短裙", "白"], "shoes": null, "acc": null}}, {"band": "warm", "occ": "約會／外出", "img": 13706414, "items": "米白細肩帶洋裝", "why": "米白洋裝溫柔，笑容有親和力", "tags": {"top": ["洋裝", "米白"], "outer": null, "bottom": ["長裙", "米白"], "shoes": null, "acc": null}}, {"band": "warm", "occ": "日常休閒", "img": 32502780, "items": "黑T恤＋牛仔短褲＋咖啡靴", "why": "曼谷夜街黑T配短褲，俐落有型", "tags": {"top": ["T恤", "黑"], "outer": null, "bottom": ["短褲", "牛仔藍"], "shoes": ["靴", "咖啡"], "acc": null}}, {"band": "warm", "occ": "約會／外出", "img": 5511506, "items": "白洋裝＋卡其草帽", "why": "白洋裝配草帽，春夏氛圍感強", "tags": {"top": ["洋裝", "白"], "outer": null, "bottom": ["長裙", "白"], "shoes": null, "acc": ["帽", "卡其"]}}, {"band": "warm", "occ": "日常休閒", "img": 24362261, "items": "黑無袖上衣＋黑牛仔褲", "why": "全黑俐落，黑上衣配牛仔褲經典", "tags": {"top": ["背心", "黑"], "outer": null, "bottom": ["牛仔褲", "黑"], "shoes": null, "acc": null}}, {"band": "warm", "occ": "上班通勤", "img": 12836129, "items": "白襯衫＋淺藍牛仔褲", "why": "白襯衫配淺色牛仔褲，乾淨清爽", "tags": {"top": ["襯衫", "白"], "outer": null, "bottom": ["牛仔褲", "淺藍"], "shoes": null, "acc": null}}, {"band": "warm", "occ": "日常休閒", "img": 27593345, "items": "卡其洋裝＋白襯衫外搭＋黑包", "why": "洋裝外搭襯衫，街頭層次感", "tags": {"top": ["洋裝", "卡其"], "outer": ["襯衫", "白"], "bottom": ["長裙", "卡其"], "shoes": null, "acc": ["包", "黑"]}}, {"band": "mild", "occ": "日常休閒", "img": 29563257, "items": "紅長袖上衣＋淺藍牛仔褲", "why": "紅上衣配牛仔褲，亮眼不浮誇", "tags": {"top": ["針織衫", "紅"], "outer": null, "bottom": ["牛仔褲", "淺藍"], "shoes": null, "acc": null}}, {"band": "mild", "occ": "日常休閒", "img": 7870603, "items": "紅針織毛衣＋淺藍牛仔褲", "why": "紅毛衣材質看得見，秋日暖感", "tags": {"top": ["毛衣", "紅"], "outer": null, "bottom": ["牛仔褲", "淺藍"], "shoes": null, "acc": null}}, {"band": "mild", "occ": "日常休閒", "img": 29180811, "items": "黑高領＋墨綠風衣＋黑長褲", "why": "墨綠長風衣俐落，街拍感十足", "tags": {"top": ["毛衣", "黑"], "outer": ["風衣", "墨綠"], "bottom": ["長褲", "黑"], "shoes": null, "acc": null}}, {"band": "mild", "occ": "約會／外出", "img": 29267530, "items": "墨綠外套＋咖啡圍巾", "why": "墨綠外套配圍巾，溫暖好親近", "tags": {"top": ["毛衣", "黑"], "outer": ["風衣", "墨綠"], "bottom": null, "shoes": null, "acc": ["圍巾", "咖啡"]}}, {"band": "mild", "occ": "日常休閒", "img": 9637850, "items": "淺粉紅針織上衣＋黑長褲", "why": "粉紅配黑，柔和又不甜膩", "tags": {"top": ["針織衫", "粉紅"], "outer": null, "bottom": ["長褲", "黑"], "shoes": null, "acc": null}}, {"band": "mild", "occ": "上班通勤", "img": 20074269, "items": "黑高領＋卡其風衣＋黑短裙＋黑包", "why": "風衣配短裙，通勤俐落有型", "tags": {"top": ["毛衣", "黑"], "outer": ["風衣", "卡其"], "bottom": ["短裙", "黑"], "shoes": null, "acc": ["包", "黑"]}}, {"band": "mild", "occ": "上班通勤", "img": 7682077, "items": "白T恤＋米白風衣＋灰長褲＋灰包", "why": "米白風衣乾淨，通勤不出錯", "tags": {"top": ["T恤", "白"], "outer": ["風衣", "米白"], "bottom": ["長褲", "灰"], "shoes": null, "acc": ["包", "灰"]}}, {"band": "mild", "occ": "日常休閒", "img": 2967324, "items": "白T恤＋牛仔外套＋深藍牛仔褲", "why": "丹寧外套配白T，日常耐看", "tags": {"top": ["T恤", "白"], "outer": ["牛仔外套", "牛仔藍"], "bottom": ["牛仔褲", "深藍"], "shoes": null, "acc": null}}, {"band": "mild", "occ": "日常休閒", "img": 19238451, "items": "黑短版上衣＋淺藍牛仔外套＋灰牛仔褲", "why": "黑上衣外搭丹寧，酷感街頭風", "tags": {"top": ["背心", "黑"], "outer": ["牛仔外套", "淺藍"], "bottom": ["牛仔褲", "灰"], "shoes": null, "acc": null}}, {"band": "cold", "occ": "上班通勤", "img": 8360771, "items": "黑高領＋黑長大衣＋黑長褲＋黑皮鞋", "why": "全黑長大衣，冬日氣場拉滿", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "黑"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": null}}, {"band": "cold", "occ": "約會／外出", "img": 20478046, "items": "黑上衣＋米白毛領大衣", "why": "米白大衣配毛領，韓系冬日感", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "米白"], "bottom": null, "shoes": null, "acc": null}}, {"band": "cold", "occ": "上班通勤", "img": 8360777, "items": "黑高領毛衣＋黑大衣", "why": "黑大衣沉穩，臉孔清楚有質感", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "黑"], "bottom": null, "shoes": null, "acc": null}}, {"band": "cold", "occ": "約會／外出", "img": 34578241, "items": "白毛毛外套＋黑長褲＋透明雨傘", "why": "東京夜街白外套，冬夜亮眼", "tags": {"top": ["針織衫", "白"], "outer": ["夾克", "白"], "bottom": ["長褲", "黑"], "shoes": null, "acc": ["雨傘", "白"]}}, {"img": 35099219, "band": "warm", "occ": "日常休閒", "items": "白襯衫＋粉紅條紋長裙＋米白肩背包", "why": "白襯衫配粉裙，街拍自然", "tags": {"top": ["襯衫", "白"], "outer": null, "bottom": ["長裙", "粉紅"], "shoes": null, "acc": ["包", "米白"]}}, {"img": 18883320, "band": "mild", "occ": "約會／外出", "items": "米白襯衫＋粉紅傘裙＋酒紅高跟鞋", "why": "米白襯衫配粉裙全身入鏡，鞋子清楚", "tags": {"top": ["襯衫", "米白"], "outer": null, "bottom": ["長裙", "粉紅"], "shoes": ["高跟鞋", "酒紅"], "acc": null}}, {"img": 39168697, "band": "warm", "occ": "上班通勤", "items": "米白無袖上衣＋灰短裙＋黑高跟鞋", "why": "全身照腿部與高跟鞋完整，通勤俐落", "tags": {"top": ["背心", "米白"], "outer": null, "bottom": ["短裙", "灰"], "shoes": ["高跟鞋", "黑"], "acc": null}}, {"img": 10104015, "band": "warm", "occ": "日常休閒", "items": "白短版上衣＋淺藍牛仔褲＋黑高跟涼鞋＋米白包", "why": "白上衣配淺藍牛仔褲，鞋包都看得到", "tags": {"top": ["T恤", "白"], "outer": null, "bottom": ["牛仔褲", "淺藍"], "shoes": ["涼鞋", "黑"], "acc": ["包", "米白"]}}, {"img": 17894633, "band": "warm", "occ": "約會／外出", "items": "黑洋裝＋米白高跟鞋", "why": "黑洋裝全身街拍，高跟鞋清楚", "tags": {"top": ["洋裝", "黑"], "outer": null, "bottom": ["短裙", "黑"], "shoes": ["高跟鞋", "米白"], "acc": null}}, {"img": 19255683, "band": "mild", "occ": "上班通勤", "items": "米白襯衫＋黑西裝外套＋黑短裙＋白運動鞋", "why": "襯衫西裝外套配運動鞋，通勤又不拘謹", "tags": {"top": ["襯衫", "米白"], "outer": ["西裝外套", "黑"], "bottom": ["短裙", "黑"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 15240414, "band": "warm", "occ": "日常休閒", "items": "駝色背心＋粉紅格紋百褶裙＋白涼鞋", "why": "粉格紋百褶裙全身照，夏日清新", "tags": {"top": ["背心", "駝色"], "outer": null, "bottom": ["百褶裙", "粉紅"], "shoes": ["涼鞋", "白"], "acc": null}}, {"img": 4614895, "band": "warm", "occ": "約會／外出", "items": "黃碎花長洋裝＋米白涼鞋", "why": "海邊黃洋裝全身，夏日約會出片", "tags": {"top": ["洋裝", "黃"], "outer": null, "bottom": ["長裙", "黃"], "shoes": ["涼鞋", "米白"], "acc": null}}, {"img": 19135051, "band": "warm", "occ": "約會／外出", "items": "米白蕾絲上衣＋紅長裙＋駝色涼鞋", "why": "白上衣配紅長裙亮眼，鞋子看得到", "tags": {"top": ["背心", "米白"], "outer": null, "bottom": ["長裙", "紅"], "shoes": ["涼鞋", "駝色"], "acc": null}}, {"img": 19238448, "band": "mild", "occ": "日常休閒", "items": "黑上衣＋牛仔外套＋灰寬版牛仔褲＋灰運動鞋", "why": "丹寧成套全身照，運動鞋清楚", "tags": {"top": ["背心", "黑"], "outer": ["牛仔外套", "牛仔藍"], "bottom": ["牛仔褲", "灰"], "shoes": ["運動鞋", "灰"], "acc": null}}, {"img": 19238454, "band": "mild", "occ": "日常休閒", "items": "黑短版上衣＋牛仔外套＋灰牛仔褲＋白運動鞋", "why": "黑上衣外搭牛仔外套，街頭俐落", "tags": {"top": ["背心", "黑"], "outer": ["牛仔外套", "牛仔藍"], "bottom": ["牛仔褲", "灰"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 16943679, "band": "mild", "occ": "日常休閒", "items": "灰條紋T恤＋淺藍牛仔外套＋淺藍牛仔褲＋黑運動鞋", "why": "淺藍丹寧成套，笑容自然鞋子入鏡", "tags": {"top": ["T恤", "灰"], "outer": ["牛仔外套", "淺藍"], "bottom": ["牛仔褲", "淺藍"], "shoes": ["運動鞋", "黑"], "acc": null}}, {"img": 10341414, "band": "mild", "occ": "上班通勤", "items": "駝色圖案襯衫＋米白寬褲＋駝色高跟鞋＋米白包", "why": "寬褲配高跟鞋全身，包包也清楚", "tags": {"top": ["襯衫", "駝色"], "outer": null, "bottom": ["寬褲", "米白"], "shoes": ["高跟鞋", "駝色"], "acc": ["包", "米白"]}}, {"img": 9480000, "band": "warm", "occ": "日常休閒", "items": "白短版T恤＋米白寬褲＋白運動鞋", "why": "全白寬褲配運動鞋，清爽全身照", "tags": {"top": ["T恤", "白"], "outer": null, "bottom": ["寬褲", "米白"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 36425423, "band": "mild", "occ": "上班通勤", "items": "白襯衫＋黑寬褲＋黑高跟鞋＋咖啡包", "why": "白襯衫配黑寬褲，通勤氣場足", "tags": {"top": ["襯衫", "白"], "outer": null, "bottom": ["寬褲", "黑"], "shoes": ["高跟鞋", "黑"], "acc": ["包", "咖啡"]}}, {"img": 14813704, "band": "warm", "occ": "日常休閒", "items": "粉紅T恤＋白寬褲＋白運動鞋＋黑帽", "why": "粉紅上衣全身配運動鞋與帽子", "tags": {"top": ["T恤", "粉紅"], "outer": null, "bottom": ["寬褲", "白"], "shoes": ["運動鞋", "白"], "acc": ["帽", "黑"]}}, {"img": 12836128, "band": "mild", "occ": "日常休閒", "items": "白襯衫＋淺藍牛仔褲＋白運動鞋", "why": "白襯衫牛仔褲運動鞋，基本款全身照", "tags": {"top": ["襯衫", "白"], "outer": null, "bottom": ["牛仔褲", "淺藍"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 31667491, "band": "mild", "occ": "日常休閒", "items": "米白針織上衣＋淺藍破洞牛仔褲＋灰運動鞋", "why": "米白上衣配牛仔褲，鞋子完整入鏡", "tags": {"top": ["針織衫", "米白"], "outer": null, "bottom": ["牛仔褲", "淺藍"], "shoes": ["運動鞋", "灰"], "acc": null}}, {"img": 35182180, "band": "mild", "occ": "上班通勤", "items": "米白針織上衣＋淺藍牛仔褲＋黑高跟鞋＋白包", "why": "針織上衣配牛仔褲高跟鞋，包包清楚", "tags": {"top": ["針織衫", "米白"], "outer": null, "bottom": ["牛仔褲", "淺藍"], "shoes": ["高跟鞋", "黑"], "acc": ["包", "白"]}}, {"img": 10503464, "band": "warm", "occ": "日常休閒", "items": "白T恤＋白長褲＋白運動鞋", "why": "全白全身照，運動鞋看得很清楚", "tags": {"top": ["T恤", "白"], "outer": null, "bottom": ["長褲", "白"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 16243971, "band": "mild", "occ": "約會／外出", "items": "紅針織上衣＋深藍牛仔長裙＋白包", "why": "紅上衣配牛仔裙，亮眼有型", "tags": {"top": ["針織衫", "紅"], "outer": null, "bottom": ["長裙", "深藍"], "shoes": null, "acc": ["包", "白"]}}, {"img": 6277877, "band": "warm", "occ": "約會／外出", "items": "紅短版上衣＋淺藍牛仔外套＋紅短裙＋黑包", "why": "紅色套裝外搭淺藍牛仔外套，記憶點強", "tags": {"top": ["背心", "紅"], "outer": ["牛仔外套", "淺藍"], "bottom": ["短裙", "紅"], "shoes": null, "acc": ["包", "黑"]}}, {"img": 19238455, "band": "mild", "occ": "日常休閒", "items": "黑上衣＋牛仔外套＋灰牛仔褲＋白運動鞋", "why": "丹寧全身照，鞋子清楚", "tags": {"top": ["背心", "黑"], "outer": ["牛仔外套", "牛仔藍"], "bottom": ["牛仔褲", "灰"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 7682071, "band": "mild", "occ": "上班通勤", "items": "白T恤＋米白風衣＋卡其寬褲＋黑皮鞋＋黑包", "why": "米白風衣配寬褲全身，鞋包完整", "tags": {"top": ["T恤", "白"], "outer": ["風衣", "米白"], "bottom": ["寬褲", "卡其"], "shoes": ["皮鞋", "黑"], "acc": ["包", "黑"]}}, {"img": 7682078, "band": "mild", "occ": "上班通勤", "items": "米白上衣＋米白風衣＋卡其寬褲＋黑靴＋黑包", "why": "風衣寬褲黑靴，秋冬通勤範本", "tags": {"top": ["針織衫", "米白"], "outer": ["風衣", "米白"], "bottom": ["寬褲", "卡其"], "shoes": ["靴", "黑"], "acc": ["包", "黑"]}}, {"img": 37414272, "band": "mild", "occ": "約會／外出", "items": "白露肩針織上衣＋黑長裙＋黑高跟鞋", "why": "白上衣配黑長裙高跟鞋，全身優雅", "tags": {"top": ["針織衫", "白"], "outer": null, "bottom": ["長裙", "黑"], "shoes": ["高跟鞋", "黑"], "acc": null}}, {"img": 28002814, "band": "warm", "occ": "上班通勤", "items": "米白襯衫＋黑長裙＋咖啡高跟鞋", "why": "米白襯衫配黑長裙，鞋子看得到", "tags": {"top": ["襯衫", "米白"], "outer": null, "bottom": ["長裙", "黑"], "shoes": ["高跟鞋", "咖啡"], "acc": null}}, {"img": 35182318, "band": "mild", "occ": "日常休閒", "items": "黑針織上衣＋牛仔藍長裙＋黑高跟鞋", "why": "黑上衣配牛仔長裙高跟鞋，全身照", "tags": {"top": ["針織衫", "黑"], "outer": null, "bottom": ["長裙", "牛仔藍"], "shoes": ["高跟鞋", "黑"], "acc": null}}, {"img": 6145313, "band": "warm", "occ": "約會／外出", "items": "白短版背心＋粉紅寬褲＋白運動鞋＋駝色帽", "why": "粉紅寬褲配白上衣運動鞋，帽子清楚", "tags": {"top": ["背心", "白"], "outer": null, "bottom": ["寬褲", "粉紅"], "shoes": ["運動鞋", "白"], "acc": ["帽", "駝色"]}}, {"img": 15209099, "band": "cold", "occ": "日常休閒", "items": "白上衣＋咖啡風衣＋咖啡圍巾＋駝色帽＋咖啡包", "why": "圍巾帽子包包全清楚，冬日氛圍強", "tags": {"top": ["毛衣", "白"], "outer": ["風衣", "咖啡"], "bottom": null, "shoes": null, "acc": ["圍巾", "咖啡"]}}, {"img": 29284326, "band": "cold", "occ": "日常休閒", "items": "黑高領毛衣＋墨綠風衣", "why": "墨綠風衣街拍，低調有質感", "tags": {"top": ["毛衣", "黑"], "outer": ["風衣", "墨綠"], "bottom": null, "shoes": null, "acc": null}}, {"img": 17894668, "band": "mild", "occ": "上班通勤", "items": "黑洋裝＋墨綠西裝外套", "why": "墨綠外套配黑洋裝，臉孔清楚有氣場", "tags": {"top": ["洋裝", "黑"], "outer": ["西裝外套", "墨綠"], "bottom": ["短裙", "黑"], "shoes": null, "acc": null}}, {"img": 36586215, "band": "warm", "occ": "約會／外出", "items": "粉紅洋裝＋米白肩背包", "why": "粉紅洋裝配米白包，笑容親和", "tags": {"top": ["洋裝", "粉紅"], "outer": null, "bottom": ["短裙", "粉紅"], "shoes": null, "acc": ["包", "米白"]}}]};
-/* 搭配器實體單品照片（Pexels），每件標顏色供配色評分 */
+/* 搭配器單品目錄（Pexels 實體照片）：每件標顏色/材質/適用季節，季節依日期自動切換選項。
+   舊單品排在前面索引不變，收藏相容；新款式往後加。s: sp春 su夏 au秋 wi冬 */
 var FS_ITEMS={
- m:{top:[{n:'白色T恤',c:'白',hex:'#f7f7f4',img:9775828},{n:'淺藍針織衫',c:'淺藍',hex:'#6fa8c8',img:35145461},
-         {n:'米色針織毛衣',c:'米白',hex:'#d8c3a5',img:10965038},{n:'深藍Polo衫',c:'深藍',hex:'#27436e',img:15994966}],
-    outer:[{n:'不穿外套',c:'',hex:'#888888',none:1},{n:'駝色大衣',c:'駝色',hex:'#b98a5a',img:3205996},{n:'咖啡長大衣',c:'咖啡',hex:'#6b4a35',img:9895709},
-           {n:'淺藍牛仔外套',c:'牛仔藍',hex:'#7fa8c9',img:1804675},{n:'灰色西裝外套',c:'灰',hex:'#8a8d92',img:8250132}],
-    bottom:[{n:'深藍牛仔褲',c:'深藍',hex:'#2e3d55',img:1598507},{n:'黑色西裝褲',c:'黑',hex:'#23262b',img:9583920},
-            {n:'卡其褲',c:'卡其',hex:'#c2a878',img:18185503},{n:'米色短褲',c:'米白',hex:'#e3d5bd',img:28079582}],
-    shoes:[{n:'白紅運動鞋',c:'白',hex:'#f5f5f2',img:9537431},{n:'藍色運動鞋',c:'牛仔藍',hex:'#2f6fd0',img:5726925},
-           {n:'深棕皮鞋',c:'咖啡',hex:'#4b2e20',img:31844639},{n:'黑色靴子',c:'黑',hex:'#23262b',img:28435088}],
-    acc:[{n:'不加配件',c:'',hex:'#888888',none:1},{n:'黑色後背包',c:'黑',hex:'#23262b',img:9874706},{n:'棕色帽子',c:'咖啡',hex:'#7b4b2a',img:2851070},
-         {n:'銀色手錶',c:'灰',hex:'#c0c4cc',img:28222843},{n:'紅色圍巾',c:'酒紅',hex:'#b03030',img:31862091}]},
- f:{top:[{n:'米白襯衫',c:'米白',hex:'#efe6d8',img:12836129},{n:'紅色針織上衣',c:'酒紅',hex:'#b23a3a',img:29563257},
-         {n:'粉紅針織上衣',c:'粉紅',hex:'#e7548c',img:9637850},{n:'黑色短版上衣',c:'黑',hex:'#23262b',img:24362261}],
-    outer:[{n:'不穿外套',c:'',hex:'#888888',none:1},{n:'米色風衣',c:'米白',hex:'#e6ddcb',img:7682077},{n:'墨綠風衣',c:'墨綠',hex:'#4f7052',img:29180811},
-           {n:'淺藍牛仔外套',c:'淺藍',hex:'#a8c8e8',img:19238451},{n:'黑色皮風衣',c:'黑',hex:'#23262b',img:8360771}],
-    bottom:[{n:'藍色牛仔褲',c:'牛仔藍',hex:'#3a5f8a',img:6769365},{n:'黑色長裙',c:'黑',hex:'#23262b',img:14436102},
-            {n:'米色寬褲',c:'米白',hex:'#e8dcc8',img:27081006},{n:'粉格紋百褶裙',c:'粉紅',hex:'#e8b8c8',img:18210697}],
-    shoes:[{n:'米白高跟涼鞋',c:'米白',hex:'#ece1cf',img:28861498},{n:'紅色高跟鞋',c:'酒紅',hex:'#b02a30',img:3682290},
-           {n:'白色運動鞋',c:'白',hex:'#f7f7f4',img:12836128},{n:'粉色運動鞋',c:'粉紅',hex:'#e58bb1',img:8491718}],
-    acc:[{n:'不加配件',c:'',hex:'#888888',none:1},{n:'米色肩背包',c:'米白',hex:'#e9e2d4',img:8396731},{n:'金色耳環',c:'黃',hex:'#c9a227',img:3266700},
-         {n:'棕色帽子',c:'咖啡',hex:'#5a3d2a',img:7895530},{n:'咖啡圍巾',c:'咖啡',hex:'#6b4a35',img:15209099}]}};
+ m:{
+    top:[{n:'白色T恤',c:'白',hex:'#f7f7f4',img:9775828,s:'sp su au',mat:'棉'},
+         {n:'淺藍針織衫',c:'淺藍',hex:'#6fa8c8',img:35145461,s:'sp au',mat:'針織'},
+         {n:'米色針織毛衣',c:'米白',hex:'#d8c3a5',img:10965038,s:'sp au wi',mat:'羊毛混紡'},
+         {n:'深藍Polo衫',c:'深藍',hex:'#27436e',img:15994966,s:'sp su au',mat:'棉'},
+         {n:'米白短袖襯衫',c:'米白',hex:'#efe6d8',img:17251267,s:'sp su',mat:'棉麻'},
+         {n:'灰色Polo衫',c:'灰',hex:'#9aa1ab',img:27384490,s:'sp su',mat:'棉'},
+         {n:'酒紅襯衫',c:'酒紅',hex:'#7e2a3a',img:31862091,s:'sp au wi',mat:'棉'},
+         {n:'白色襯衫',c:'白',hex:'#f7f7f4',img:5747713,s:'sp su au',mat:'棉'},
+         {n:'橘色T恤',c:'橘',hex:'#ef8354',img:7066825,s:'su',mat:'棉'},
+         {n:'黑色高領毛衣',c:'黑',hex:'#23262b',img:9895712,s:'au wi',mat:'羊毛'},
+         {n:'墨綠Polo衫',c:'墨綠',hex:'#2e5e4e',img:32222723,s:'su au',mat:'棉'},
+         {n:'粉紅襯衫',c:'粉紅',hex:'#f2b8c6',img:8460436,s:'sp su',mat:'棉'},
+         {n:'灰色毛衣',c:'灰',hex:'#9aa1ab',img:19963771,s:'au wi',mat:'羊毛混紡'},
+         {n:'深藍毛衣',c:'深藍',hex:'#27436e',img:8460720,s:'au wi',mat:'羊毛'},
+         {n:'黑色T恤',c:'黑',hex:'#23262b',img:12303976,s:'sp su au',mat:'棉'},
+         {n:'灰色T恤',c:'灰',hex:'#9aa1ab',img:3760610,s:'sp su',mat:'棉'},
+         {n:'卡其T恤',c:'卡其',hex:'#b8a27e',img:17570081,s:'su',mat:'棉'},
+         {n:'紅色T恤',c:'酒紅',hex:'#b23a3a',img:9461463,s:'sp su',mat:'棉'},
+         {n:'黑色襯衫',c:'黑',hex:'#23262b',img:32222713,s:'sp su au',mat:'棉'},
+         {n:'咖啡格紋襯衫',c:'咖啡',hex:'#6b4a35',img:9583920,s:'sp au',mat:'法蘭絨'},
+         {n:'米白針織上衣',c:'米白',hex:'#ece1cf',img:26857746,s:'sp au wi',mat:'針織'},
+         {n:'淺藍針織上衣',c:'淺藍',hex:'#a8c8e8',img:10509533,s:'sp au',mat:'針織'},
+         {n:'黑色針織上衣',c:'黑',hex:'#23262b',img:8460449,s:'sp au wi',mat:'針織'},
+         {n:'墨綠毛衣',c:'墨綠',hex:'#2e5e4e',img:30886736,s:'au wi',mat:'羊毛混紡'}],
+    outer:[{n:'不穿外套',c:'',hex:'#888888',none:1,s:'sp su au wi',mat:''},
+         {n:'駝色大衣',c:'駝色',hex:'#b98a5a',img:3205996,s:'au wi',mat:'羊毛混紡'},
+         {n:'咖啡長大衣',c:'咖啡',hex:'#6b4a35',img:9895709,s:'au wi',mat:'羊毛'},
+         {n:'淺藍牛仔外套',c:'牛仔藍',hex:'#7fa8c9',img:1804675,s:'sp su au',mat:'牛仔'},
+         {n:'灰色西裝外套',c:'灰',hex:'#8a8d92',img:8250132,s:'sp su au wi',mat:'羊毛混紡'},
+         {n:'卡其夾克',c:'卡其',hex:'#b8a27e',img:8114358,s:'sp su au',mat:'棉'},
+         {n:'黑色夾克',c:'黑',hex:'#23262b',img:31720201,s:'sp au wi',mat:'皮革感'},
+         {n:'墨綠長大衣',c:'墨綠',hex:'#2e5e4e',img:6434157,s:'au wi',mat:'羊毛'},
+         {n:'駝色風衣',c:'駝色',hex:'#c08a4e',img:37846985,s:'sp au',mat:'棉'},
+         {n:'咖啡夾克',c:'咖啡',hex:'#6b4a35',img:5604529,s:'sp au',mat:'麂皮感'},
+         {n:'深藍長大衣',c:'深藍',hex:'#27436e',img:29715857,s:'wi',mat:'羊毛'},
+         {n:'米白襯衫外搭',c:'米白',hex:'#efe6d8',img:17251267,s:'sp su',mat:'棉麻'},
+         {n:'黑色西裝外套',c:'黑',hex:'#23262b',img:8460436,s:'sp su au wi',mat:'羊毛混紡'},
+         {n:'灰色長大衣',c:'灰',hex:'#9aa1ab',img:12702233,s:'au wi',mat:'羊毛混紡'},
+         {n:'米白大衣',c:'米白',hex:'#ece1cf',img:37347065,s:'au wi',mat:'羊毛'},
+         {n:'黑色長大衣',c:'黑',hex:'#23262b',img:8460708,s:'wi',mat:'羊毛'},
+         {n:'黑色牛仔外套',c:'黑',hex:'#23262b',img:7066825,s:'sp au',mat:'牛仔'},
+         {n:'灰色牛仔外套',c:'灰',hex:'#9aa1ab',img:6181434,s:'sp au',mat:'牛仔'},
+         {n:'白色襯衫外搭',c:'白',hex:'#f7f7f4',img:5747713,s:'sp su',mat:'棉'},
+         {n:'淺藍襯衫外搭',c:'淺藍',hex:'#a8c8e8',img:35145461,s:'sp su',mat:'棉'},
+         {n:'黑色襯衫外搭',c:'黑',hex:'#23262b',img:32222713,s:'su',mat:'棉'},
+         {n:'酒紅圖案襯衫外搭',c:'酒紅',hex:'#7e2a3a',img:7593962,s:'su',mat:'嫘縈'}],
+    bottom:[{n:'深藍牛仔褲',c:'深藍',hex:'#2e3d55',img:1598507,s:'sp su au wi',mat:'牛仔'},
+         {n:'黑色西裝褲',c:'黑',hex:'#23262b',img:9583920,s:'sp su au wi',mat:'羊毛混紡'},
+         {n:'卡其褲',c:'卡其',hex:'#c2a878',img:18185503,s:'sp su au',mat:'棉'},
+         {n:'米色短褲',c:'米白',hex:'#e3d5bd',img:28079582,s:'sp su',mat:'棉麻'},
+         {n:'白色短褲',c:'白',hex:'#f7f7f4',img:32222713,s:'su',mat:'棉'},
+         {n:'酒紅短褲',c:'酒紅',hex:'#7e2a3a',img:3092557,s:'su',mat:'棉'},
+         {n:'灰色西裝褲',c:'灰',hex:'#9aa1ab',img:28446973,s:'sp au wi',mat:'羊毛混紡'},
+         {n:'米白長褲',c:'米白',hex:'#ece1cf',img:8460429,s:'sp su au',mat:'棉'},
+         {n:'淺藍牛仔褲',c:'淺藍',hex:'#a8c8e8',img:12303976,s:'sp su',mat:'牛仔'},
+         {n:'黑色長褲',c:'黑',hex:'#23262b',img:9583920,s:'au wi',mat:'棉'},
+         {n:'牛仔藍牛仔褲',c:'牛仔藍',hex:'#4a6fa5',img:5747713,s:'sp su au',mat:'牛仔'},
+         {n:'咖啡長褲',c:'咖啡',hex:'#6b4a35',img:17292984,s:'sp au wi',mat:'燈芯絨'},
+         {n:'黑短褲',c:'黑',hex:'#23262b',img:17570081,s:'su',mat:'棉'},
+         {n:'灰長褲',c:'灰',hex:'#9aa1ab',img:26857746,s:'sp au wi',mat:'棉'},
+         {n:'深藍長褲',c:'深藍',hex:'#27436e',img:9775828,s:'au wi',mat:'棉'},
+         {n:'黑色牛仔褲',c:'黑',hex:'#23262b',img:3760610,s:'au wi',mat:'牛仔'}],
+    shoes:[{n:'白紅運動鞋',c:'白',hex:'#f5f5f2',img:9537431,s:'sp su au wi',mat:'網布'},
+         {n:'藍色運動鞋',c:'牛仔藍',hex:'#2f6fd0',img:5726925,s:'sp su au',mat:'網布'},
+         {n:'深棕皮鞋',c:'咖啡',hex:'#4b2e20',img:31844639,s:'sp au wi',mat:'皮革'},
+         {n:'黑色靴子',c:'黑',hex:'#23262b',img:28435088,s:'au wi',mat:'皮革'},
+         {n:'白色運動鞋',c:'白',hex:'#f7f7f4',img:22042267,s:'sp su au wi',mat:'皮革'},
+         {n:'咖啡涼鞋',c:'咖啡',hex:'#6b4a35',img:35181260,s:'su',mat:'皮革'},
+         {n:'黑色運動鞋',c:'黑',hex:'#23262b',img:7066825,s:'sp au wi',mat:'網布'},
+         {n:'咖啡皮鞋',c:'咖啡',hex:'#6b4a35',img:8460720,s:'sp au wi',mat:'皮革'},
+         {n:'米白運動鞋',c:'米白',hex:'#ece1cf',img:8114358,s:'sp su au',mat:'麂皮'},
+         {n:'灰色運動鞋',c:'灰',hex:'#9aa1ab',img:20562307,s:'sp su au',mat:'網布'},
+         {n:'卡其運動鞋',c:'卡其',hex:'#b8a27e',img:28144503,s:'sp su au wi',mat:'麂皮'},
+         {n:'深藍運動鞋',c:'深藍',hex:'#27436e',img:5747713,s:'sp su au wi',mat:'網布'}],
+    acc:[{n:'不加配件',c:'',hex:'#888888',none:1,s:'sp su au wi',mat:''},
+         {n:'黑色後背包',c:'黑',hex:'#23262b',img:9874706,s:'sp su au wi',mat:'尼龍'},
+         {n:'棕色帽子',c:'咖啡',hex:'#7b4b2a',img:2851070,s:'sp su au',mat:'棉'},
+         {n:'銀色手錶',c:'灰',hex:'#c0c4cc',img:28222843,s:'sp su au wi',mat:'金屬'},
+         {n:'紅色圍巾',c:'酒紅',hex:'#b03030',img:31862091,s:'au wi',mat:'羊毛'},
+         {n:'卡其帽',c:'卡其',hex:'#b8a27e',img:8626755,s:'sp su',mat:'棉'},
+         {n:'黑色斜背包',c:'黑',hex:'#23262b',img:32222713,s:'sp su au wi',mat:'尼龍'},
+         {n:'咖啡圍巾',c:'咖啡',hex:'#6b4a35',img:34982832,s:'wi',mat:'羊毛'},
+         {n:'白色帽子',c:'白',hex:'#f7f7f4',img:17570081,s:'su',mat:'棉'},
+         {n:'咖啡斜背包',c:'咖啡',hex:'#6b4a35',img:32222723,s:'sp su au',mat:'皮革'},
+         {n:'灰色包',c:'灰',hex:'#9aa1ab',img:4083790,s:'sp au wi',mat:'尼龍'},
+         {n:'黑色帽子',c:'黑',hex:'#23262b',img:28435088,s:'au wi',mat:'羊毛混紡'},
+         {n:'咖啡後背包',c:'咖啡',hex:'#6b4a35',img:9461463,s:'sp su au',mat:'尼龍'},
+         {n:'圖案圍巾',c:'咖啡',hex:'#8a6a4a',img:34982832,s:'au wi',mat:'羊毛'}]},
+ f:{
+    top:[{n:'米白襯衫',c:'米白',hex:'#efe6d8',img:12836129,s:'sp su au',mat:'棉'},
+         {n:'紅色針織上衣',c:'酒紅',hex:'#b23a3a',img:29563257,s:'sp au wi',mat:'針織'},
+         {n:'粉紅針織上衣',c:'粉紅',hex:'#e7548c',img:9637850,s:'sp au',mat:'針織'},
+         {n:'黑色短版上衣',c:'黑',hex:'#23262b',img:24362261,s:'sp su',mat:'棉'},
+         {n:'白色T恤',c:'白',hex:'#f7f7f4',img:9480000,s:'sp su',mat:'棉'},
+         {n:'淺藍針織上衣',c:'淺藍',hex:'#a8c8e8',img:25473737,s:'sp su',mat:'針織'},
+         {n:'白色洋裝',c:'白',hex:'#f7f7f4',img:24850948,s:'sp su',mat:'雪紡'},
+         {n:'米白針織上衣',c:'米白',hex:'#ece1cf',img:31667491,s:'sp au wi',mat:'針織'},
+         {n:'黑色高領毛衣',c:'黑',hex:'#23262b',img:8360777,s:'au wi',mat:'羊毛'},
+         {n:'黃色洋裝',c:'黃',hex:'#f2c94c',img:4614895,s:'su',mat:'雪紡'},
+         {n:'粉紅T恤',c:'粉紅',hex:'#f2b8c6',img:14813704,s:'sp su',mat:'棉'},
+         {n:'白色毛衣',c:'白',hex:'#f7f7f4',img:15209099,s:'au wi',mat:'羊毛混紡'},
+         {n:'白襯衫',c:'白',hex:'#f7f7f4',img:12836128,s:'sp su au',mat:'棉'},
+         {n:'黑針織上衣',c:'黑',hex:'#23262b',img:35182318,s:'sp au wi',mat:'針織'},
+         {n:'駝色背心',c:'駝色',hex:'#c08a4e',img:15240414,s:'su',mat:'針織'},
+         {n:'米白蕾絲上衣',c:'米白',hex:'#ece1cf',img:19135051,s:'sp su',mat:'蕾絲'},
+         {n:'灰條紋T恤',c:'灰',hex:'#9aa1ab',img:16943679,s:'sp su',mat:'棉'},
+         {n:'粉紅洋裝',c:'粉紅',hex:'#f2b8c6',img:36586215,s:'sp su',mat:'緞面'},
+         {n:'酒紅針織上衣',c:'酒紅',hex:'#7e2a3a',img:5592368,s:'au wi',mat:'針織'},
+         {n:'紅色毛衣',c:'酒紅',hex:'#b23a3a',img:7870603,s:'au wi',mat:'羊毛'},
+         {n:'黑色毛衣',c:'黑',hex:'#23262b',img:20478046,s:'au wi',mat:'羊毛混紡'}],
+    outer:[{n:'不穿外套',c:'',hex:'#888888',none:1,s:'sp su au wi',mat:''},
+         {n:'米色風衣',c:'米白',hex:'#e6ddcb',img:7682077,s:'sp su au',mat:'棉'},
+         {n:'墨綠風衣',c:'墨綠',hex:'#4f7052',img:29180811,s:'sp au wi',mat:'棉'},
+         {n:'淺藍牛仔外套',c:'淺藍',hex:'#a8c8e8',img:19238451,s:'sp su au',mat:'牛仔'},
+         {n:'黑色皮風衣',c:'黑',hex:'#23262b',img:8360771,s:'au wi',mat:'皮革'},
+         {n:'黑色西裝外套',c:'黑',hex:'#23262b',img:19255683,s:'sp au wi',mat:'羊毛混紡'},
+         {n:'卡其風衣',c:'卡其',hex:'#b8a27e',img:20074269,s:'sp su au',mat:'棉'},
+         {n:'白色毛毛外套',c:'白',hex:'#f7f7f4',img:34578241,s:'wi',mat:'人造毛皮'},
+         {n:'咖啡風衣',c:'咖啡',hex:'#6b4a35',img:15209099,s:'au wi',mat:'棉'},
+         {n:'黑色夾克',c:'黑',hex:'#23262b',img:31107388,s:'sp au',mat:'皮革感'},
+         {n:'白色襯衫外搭',c:'白',hex:'#f7f7f4',img:27593345,s:'sp su',mat:'棉'},
+         {n:'藍條紋襯衫外搭',c:'淺藍',hex:'#a8c8e8',img:36416950,s:'sp su',mat:'棉'},
+         {n:'米白披肩',c:'米白',hex:'#ece1cf',img:5592368,s:'sp su au',mat:'針織'},
+         {n:'牛仔藍牛仔外套',c:'牛仔藍',hex:'#4a6fa5',img:2967324,s:'sp au',mat:'牛仔'},
+         {n:'墨綠西裝外套',c:'墨綠',hex:'#2e5e4e',img:17894668,s:'sp au wi',mat:'羊毛混紡'},
+         {n:'米白大衣',c:'米白',hex:'#ece1cf',img:20478046,s:'au wi',mat:'羊毛'},
+         {n:'黑色長大衣',c:'黑',hex:'#23262b',img:8360771,s:'wi',mat:'羊毛'},
+         {n:'粉紅針織外搭',c:'粉紅',hex:'#f2b8c6',img:8456538,s:'sp su',mat:'針織'},
+         {n:'白色針織外搭',c:'白',hex:'#f7f7f4',img:6316074,s:'sp su',mat:'針織'}],
+    bottom:[{n:'藍色牛仔褲',c:'牛仔藍',hex:'#3a5f8a',img:6769365,s:'sp su au wi',mat:'牛仔'},
+         {n:'黑色長裙',c:'黑',hex:'#23262b',img:14436102,s:'sp su au wi',mat:'雪紡'},
+         {n:'米色寬褲',c:'米白',hex:'#e8dcc8',img:27081006,s:'sp su au',mat:'棉麻'},
+         {n:'粉格紋百褶裙',c:'粉紅',hex:'#e8b8c8',img:18210697,s:'sp su',mat:'聚酯'},
+         {n:'白色長裙',c:'白',hex:'#f7f7f4',img:5592368,s:'sp su',mat:'棉'},
+         {n:'牛仔短褲',c:'牛仔藍',hex:'#4a6fa5',img:32502780,s:'su',mat:'牛仔'},
+         {n:'黑色百褶裙',c:'黑',hex:'#23262b',img:6316074,s:'sp au wi',mat:'聚酯'},
+         {n:'白色寬褲',c:'白',hex:'#f7f7f4',img:9480000,s:'sp su',mat:'棉麻'},
+         {n:'粉紅寬褲',c:'粉紅',hex:'#f2b8c6',img:6145313,s:'sp su',mat:'棉'},
+         {n:'黑色短裙',c:'黑',hex:'#23262b',img:20074269,s:'sp su au',mat:'棉'},
+         {n:'卡其寬褲',c:'卡其',hex:'#b8a27e',img:7682078,s:'au wi',mat:'棉'},
+         {n:'淺藍牛仔褲',c:'淺藍',hex:'#a8c8e8',img:12836128,s:'sp su',mat:'牛仔'},
+         {n:'黑寬褲',c:'黑',hex:'#23262b',img:36425423,s:'sp au wi',mat:'西裝料'},
+         {n:'墨綠長裙',c:'墨綠',hex:'#2e5e4e',img:25473737,s:'sp su au',mat:'雪紡'},
+         {n:'紅長裙',c:'酒紅',hex:'#b23a3a',img:19135051,s:'sp su au',mat:'雪紡'},
+         {n:'灰短裙',c:'灰',hex:'#9aa1ab',img:39168697,s:'sp su au',mat:'西裝料'},
+         {n:'灰長褲',c:'灰',hex:'#9aa1ab',img:7682077,s:'au wi',mat:'西裝料'},
+         {n:'深藍牛仔長裙',c:'深藍',hex:'#27436e',img:16243971,s:'au wi',mat:'牛仔'},
+         {n:'黑長褲',c:'黑',hex:'#23262b',img:29180811,s:'au wi',mat:'棉'}],
+    shoes:[{n:'米白高跟涼鞋',c:'米白',hex:'#ece1cf',img:28861498,s:'sp su',mat:'皮革'},
+         {n:'紅色高跟鞋',c:'酒紅',hex:'#b02a30',img:3682290,s:'sp su au',mat:'漆皮'},
+         {n:'白色運動鞋',c:'白',hex:'#f7f7f4',img:12836128,s:'sp su au wi',mat:'皮革'},
+         {n:'粉色運動鞋',c:'粉紅',hex:'#e58bb1',img:8491718,s:'sp su',mat:'網布'},
+         {n:'白色涼鞋',c:'白',hex:'#f7f7f4',img:15240414,s:'su',mat:'皮革'},
+         {n:'黑色靴子',c:'黑',hex:'#23262b',img:6316074,s:'au wi',mat:'皮革'},
+         {n:'米白高跟鞋',c:'米白',hex:'#ece1cf',img:17894633,s:'sp au',mat:'皮革'},
+         {n:'黑色運動鞋',c:'黑',hex:'#23262b',img:19238448,s:'sp au wi',mat:'網布'},
+         {n:'黑色高跟鞋',c:'黑',hex:'#23262b',img:39168697,s:'sp au wi',mat:'皮革'},
+         {n:'駝色高跟鞋',c:'駝色',hex:'#c08a4e',img:10341414,s:'sp au',mat:'麂皮'},
+         {n:'咖啡高跟鞋',c:'咖啡',hex:'#6b4a35',img:28002814,s:'sp au wi',mat:'皮革'},
+         {n:'灰色運動鞋',c:'灰',hex:'#9aa1ab',img:31667491,s:'sp su au',mat:'網布'},
+         {n:'酒紅高跟鞋',c:'酒紅',hex:'#7e2a3a',img:18883320,s:'sp au wi',mat:'緞面'},
+         {n:'黑色高跟涼鞋',c:'黑',hex:'#23262b',img:10104015,s:'sp su',mat:'皮革'},
+         {n:'駝色涼鞋',c:'駝色',hex:'#c08a4e',img:19135051,s:'su',mat:'皮革'},
+         {n:'黑色皮鞋',c:'黑',hex:'#23262b',img:7682071,s:'au wi',mat:'皮革'},
+         {n:'咖啡靴子',c:'咖啡',hex:'#6b4a35',img:32502780,s:'au wi',mat:'麂皮'}],
+    acc:[{n:'不加配件',c:'',hex:'#888888',none:1,s:'sp su au wi',mat:''},
+         {n:'米色肩背包',c:'米白',hex:'#e9e2d4',img:8396731,s:'sp su au wi',mat:'皮革'},
+         {n:'金色耳環',c:'黃',hex:'#c9a227',img:3266700,s:'sp su au wi',mat:'金屬'},
+         {n:'棕色帽子',c:'咖啡',hex:'#5a3d2a',img:7895530,s:'sp su au',mat:'棉'},
+         {n:'咖啡圍巾',c:'咖啡',hex:'#6b4a35',img:15209099,s:'au wi',mat:'羊毛'},
+         {n:'卡其草帽',c:'卡其',hex:'#d9c08a',img:5511506,s:'sp su',mat:'草編'},
+         {n:'黑色帽子',c:'黑',hex:'#23262b',img:14813704,s:'sp su au wi',mat:'棉'},
+         {n:'橘色包',c:'橘',hex:'#ef8354',img:8456538,s:'sp su au wi',mat:'皮革'},
+         {n:'黑色包',c:'黑',hex:'#23262b',img:20074269,s:'sp au wi',mat:'皮革'},
+         {n:'駝色帽子',c:'駝色',hex:'#c08a4e',img:6145313,s:'sp su wi',mat:'棉'},
+         {n:'灰色包',c:'灰',hex:'#9aa1ab',img:25473737,s:'sp au wi',mat:'皮革'},
+         {n:'白色包',c:'白',hex:'#f7f7f4',img:35182180,s:'sp su au',mat:'皮革'}]}};
+var FS_SEASONS={
+ spring:{key:'sp',label:'春季',months:'3–5月',trend:['粉紅','淺藍','米白']},
+ summer:{key:'su',label:'夏季',months:'6–8月',trend:['白','淺藍','黃']},
+ autumn:{key:'au',label:'秋季',months:'9–11月',trend:['咖啡','駝色','墨綠']},
+ winter:{key:'wi',label:'冬季',months:'12–2月',trend:['酒紅','咖啡','黑']}};
+function fsSeasonKey(d){
+  if(FS.seasonForce&&FS_SEASONS[FS.seasonForce])return FS.seasonForce;
+  var m=(d||new Date()).getMonth()+1;
+  return m>=3&&m<=5?'spring':(m>=6&&m<=8?'summer':(m>=9&&m<=11?'autumn':'winter'));
+}
+function fsSeason(){return FS_SEASONS[fsSeasonKey()];}
+function fsSeasonItems(gender,part){
+  var k=fsSeason().key,out=[];
+  FS_ITEMS[gender][part].forEach(function(it,i){
+    if(it.none||(it.s&&it.s.split(' ').indexOf(k)>=0))out.push({it:it,i:i});
+  });
+  return out;
+}
+function fsEnsureSeasonSel(gender){
+  var sel=FS.sel[gender];if(!sel)return;
+  FS_PARTS.forEach(function(p){
+    var part=p[0],it=FS_ITEMS[gender][part][sel[part]];
+    if(it&&!it.none&&!(it.s&&it.s.split(' ').indexOf(fsSeason().key)>=0)){
+      var opts=fsSeasonItems(gender,part).filter(function(o){return !o.it.none;});
+      if(opts.length)sel[part]=opts[0].i;
+      if(sel.col)delete sel.col[part];
+    }
+  });
+}
+/* 換色色票：選款式後可換顏色，示意圖/評分/真人比對用所選色，照片色不同會標示 */
+var FS_SWATCH={
+ cloth:[['黑','#23262b'],['白','#f7f7f4'],['米白','#ece1cf'],['灰','#9aa1ab'],['咖啡','#6b4a35'],
+  ['駝色','#c08a4e'],['卡其','#b8a27e'],['酒紅','#7e2a3a'],['粉紅','#f2b8c6'],['橘','#ef8354'],
+  ['黃','#f2c94c'],['淺藍','#a8c8e8'],['牛仔藍','#4a6fa5'],['深藍','#27436e'],['墨綠','#2e5e4e']],
+ shoes:[['黑','#23262b'],['白','#f7f7f4'],['米白','#ece1cf'],['灰','#9aa1ab'],['咖啡','#6b4a35'],
+  ['卡其','#b8a27e'],['酒紅','#7e2a3a'],['粉紅','#f2b8c6'],['橘','#ef8354'],['淺藍','#a8c8e8'],
+  ['深藍','#27436e'],['墨綠','#2e5e4e']],
+ acc:[['黑','#23262b'],['白','#f7f7f4'],['米白','#ece1cf'],['灰','#9aa1ab'],['咖啡','#6b4a35'],
+  ['駝色','#c08a4e'],['酒紅','#7e2a3a'],['粉紅','#f2b8c6'],['黃','#c9a227'],['淺藍','#a8c8e8'],
+  ['深藍','#27436e'],['墨綠','#2e5e4e']]};
+function fsSwatchesFor(part){
+  return FS_SWATCH[part==='shoes'?'shoes':(part==='acc'?'acc':'cloth')];
+}
+function fsColorHex(name){
+  var all=FS_SWATCH.cloth.concat(FS_SWATCH.shoes,FS_SWATCH.acc);
+  for(var i=0;i<all.length;i++)if(all[i][0]===name)return all[i][1];
+  for(var j=0;j<FS_COLORS.length;j++)if(FS_COLORS[j].n===name)return FS_COLORS[j].hex;
+  return null;
+}
 var FS_PARTS=[['top','上衣'],['outer','外套'],['bottom','下身'],['shoes','鞋子'],['acc','配件']];
 function fsDefault(){return {top:0,outer:0,bottom:0,shoes:0,acc:0};}
-var FS={gender:'m',sel:{m:null,f:null},favs:[],temp:null,rain:null,wxSrc:'season',avoidImg:null,lastMatch:null};
+var FS={gender:'m',sel:{m:null,f:null},favs:[],temp:null,rain:null,wxSrc:'season',avoidImg:null,lastMatch:null,seasonForce:null};
 function fsDoy(d){d=d||new Date();var start=new Date(d.getFullYear(),0,0);
   return Math.floor((d-start)/86400000);}
 function fsDateLabel(){var d=new Date();return (d.getMonth()+1)+'/'+d.getDate();}
@@ -430,13 +664,23 @@ function fsLoad(){
   }catch(e){}
   if(!fsValidSel('m',FS.sel.m))FS.sel.m=fsDefault();
   if(!fsValidSel('f',FS.sel.f))FS.sel.f=fsDefault();
+  fsEnsureSeasonSel('m');fsEnsureSeasonSel('f');
 }
 function fsSave(){
   try{localStorage.setItem('life-fashion-v3',JSON.stringify(
     {gender:FS.gender,sel:FS.sel,favs:FS.favs}));}catch(e){}
 }
 function fsEsc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
-function fsItem(gender,part,sel){return FS_ITEMS[gender][part][sel[part]];}
+function fsItem(gender,part,sel){
+  var it=FS_ITEMS[gender][part][sel[part]];
+  var col=sel&&sel.col?sel.col[part]:null;
+  if(it&&!it.none&&col&&col!==it.c&&fsColorHex(col)){
+    var copy={};for(var k in it)copy[k]=it[k];
+    copy.c=col;copy.hex=fsColorHex(col);copy.photoC=it.c;
+    return copy;
+  }
+  return it;
+}
 function fsHsl(hex){
   var r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
   var mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,h=0,s=0;
@@ -487,7 +731,10 @@ function fsLooks(gender){
  return out;
 }
 function fsItemsText(gender,sel){
-  return FS_PARTS.map(function(p){return fsItem(gender,p[0],sel).n;}).join('＋');
+  return FS_PARTS.map(function(p){
+    var it=fsItem(gender,p[0],sel);
+    return it.n+(it.photoC?'（'+it.c+'）':'');
+  }).join('＋');
 }
 function fsSwatches(colors,names,clickable){
   return '<div class="fs-swatches">'+colors.map(function(c,i){
@@ -512,6 +759,13 @@ function fsCopyFallback(hex){
 }
 function fsGender(g){FS.gender=g;FS.avoidImg=null;fsSave();fsRenderAll();}
 function fsPick(part,idx){if(FS.sel[FS.gender][part]===idx)return;FS.avoidImg=FS.lastMatch?FS.lastMatch.model.img:null;FS.sel[FS.gender][part]=idx;fsSave();fsRenderMixer();}
+function fsPickColor(part,name){
+  var sel=FS.sel[FS.gender];
+  if(!sel.col)sel.col={};
+  if(sel.col[part]===name)return;
+  FS.avoidImg=FS.lastMatch?FS.lastMatch.model.img:null;
+  sel.col[part]=name;fsSave();fsRenderMixer();
+}
 function fsRenderLooks(){
   var box=document.getElementById('fs-looks');if(!box)return;
   var title=document.getElementById('fs-looks-title');
@@ -587,7 +841,10 @@ var FS_WEIGHT={top:30,bottom:25,outer:20,shoes:15,acc:10};
 function fsStyleOf(item){
   if(item.n.indexOf('卡其褲')>=0)return '長褲';
   if(item.n.indexOf('短版上衣')>=0)return '背心';
-  var keys=['西裝外套','牛仔外套','風衣','大衣','夾克','針織','毛衣','襯衫','Polo','T恤','洋裝',
+  if(item.n.indexOf('皮風衣')>=0)return '皮風衣';
+  if(item.n.indexOf('草帽')>=0)return '草帽';
+  if(item.n.indexOf('短袖')>=0&&item.n.indexOf('襯衫')>=0)return '短袖襯衫';
+  var keys=['西裝外套','牛仔外套','風衣','大衣','皮衣','夾克','針織','毛衣','襯衫','Polo','T恤','洋裝',
     '牛仔褲','西裝褲','寬褲','長褲','短褲','長裙','百褶裙','短裙','運動鞋','高跟','涼鞋','皮鞋','樂福鞋','長靴','靴','後背包','肩背包','包','帽','圍巾','手錶','耳環','雨傘'];
   for(var i=0;i<keys.length;i++)if(item.n.indexOf(keys[i])>=0)return keys[i];
   return '';
@@ -598,7 +855,7 @@ function fsPartScore(it,tag,part){
   if(it.none)return tag?0.35:1;
   if(!tag)return part==='shoes'?0.08:0.12;
   var style=fsStyleOf(it),mStyle=tag[0],mColor=tag[1];
-  var SSYN=[['風衣','大衣'],['背心','短版上衣','T恤'],['針織','針織衫','毛衣'],['長褲','卡其褲'],['包','肩背包','後背包'],['靴','長靴']];
+  var SSYN=[['風衣','大衣','皮風衣'],['背心','短版上衣','T恤'],['針織','針織衫','毛衣'],['長褲','卡其褲'],['包','肩背包','後背包'],['靴','長靴'],['短袖襯衫','襯衫'],['皮衣','夾克'],['草帽','帽']];
   var styleOk=style&&mStyle&&((mStyle.indexOf(style)>=0||style.indexOf(mStyle)>=0)
     ||SSYN.some(function(g){return g.indexOf(style)>=0&&g.indexOf(mStyle)>=0;}));
   if(mColor===it.c&&styleOk)return 1;
@@ -634,9 +891,9 @@ function fsAdoptModel(){
   var sel={};
   FS_PARTS.forEach(function(pp){
     var part=pp[0],tag=match.model.tags?match.model.tags[part]:null,bestI=0,bestS=-1;
-    FS_ITEMS[FS.gender][part].forEach(function(it,i){
-      var sc=fsPartScore(it,tag,part);
-      if(sc>bestS){bestS=sc;bestI=i;}
+    fsSeasonItems(FS.gender,part).forEach(function(o){
+      var sc=fsPartScore(o.it,tag,part);
+      if(sc>bestS){bestS=sc;bestI=o.i;}
     });
     sel[part]=bestI;
   });
@@ -752,7 +1009,7 @@ function fsIllustration(gender,sel){
   var torso='M'+(cx-sh)+' '+shY+' Q'+cx+' '+(shY-14)+' '+(cx+sh)+' '+shY
     +' L'+(cx+wa+4)+' '+waY+' L'+(cx+wa+6)+' '+(waY+16)+' L'+(cx-wa-6)+' '+(waY+16)+' L'+(cx-wa-4)+' '+waY+' Z';
   s+='<path d="'+torso+'" fill="'+top.hex+'" stroke="'+topD+'" stroke-width="2"/>';
-  if(topStyle==='襯衫'){
+  if(topStyle==='襯衫'||topStyle==='短袖襯衫'){
     s+='<path d="M'+(cx-20)+' '+(shY-6)+' L'+cx+' '+(shY+26)+' L'+(cx+20)+' '+(shY-6)+' L'+(cx+9)+' '+(shY-12)+' L'+cx+' '+(shY+8)+' L'+(cx-9)+' '+(shY-12)+' Z" fill="'+fsShade(top.hex,0.92)+'" stroke="'+topD+'" stroke-width="1.8"/>'
       +'<path d="M'+cx+' '+(shY+26)+' L'+cx+' '+(waY+14)+'" stroke="'+topD+'" stroke-width="2"/>';
     for(var by=shY+44;by<waY+8;by+=26)s+='<circle cx="'+cx+'" cy="'+by+'" r="2.6" fill="'+topD+'"/>';
@@ -767,13 +1024,17 @@ function fsIllustration(gender,sel){
     s+='<rect x="'+(cx-wa-6)+'" y="'+(waY+2)+'" width="'+(2*wa+12)+'" height="13" fill="'+topD+'" opacity=".55"/>';
   }else if(topStyle==='背心'){
     s+='<path d="M'+(cx-24)+' '+(shY-8)+' Q'+cx+' '+(shY+22)+' '+(cx+24)+' '+(shY-8)+' L'+(cx+30)+' '+(shY+4)+' Q'+cx+' '+(shY+38)+' '+(cx-30)+' '+(shY+4)+' Z" fill="'+skin+'"/>';
+  }else if(topStyle==='洋裝'){
+    s+='<path d="M'+(cx-20)+' '+(shY-8)+' Q'+cx+' '+(shY+18)+' '+(cx+20)+' '+(shY-8)+' L'+(cx+20)+' '+(shY+2)+' Q'+cx+' '+(shY+28)+' '+(cx-20)+' '+(shY+2)+' Z" fill="'+topD+'"/>'
+      +'<rect x="'+(cx-wa-6)+'" y="'+(waY-14)+'" width="'+(2*wa+12)+'" height="12" fill="'+topD+'" opacity=".8"/>'
+      +'<circle cx="'+cx+'" cy="'+(waY-8)+'" r="5" fill="'+fsShade(top.hex,1.25)+'"/>';
   }else{ /* T恤等 */
     s+='<path d="M'+(cx-21)+' '+(shY-8)+' Q'+cx+' '+(shY+14)+' '+(cx+21)+' '+(shY-8)+' L'+(cx+21)+' '+(shY+1)+' Q'+cx+' '+(shY+23)+' '+(cx-21)+' '+(shY+1)+' Z" fill="'+topD+'"/>';
   }
   /* 外套（敞開兩片） */
   if(outStyle){
     var outD=fsShade(outer.hex,0.74);
-    var len=(outStyle==='風衣'||outStyle==='大衣')?472:(outStyle==='西裝外套'?368:338);
+    var len=(outStyle==='風衣'||outStyle==='皮風衣'||outStyle==='大衣')?472:(outStyle==='西裝外套'?368:338);
     [-1,1].forEach(function(d){
       var ox=cx+d*sh,ix=cx+d*23;
       s+='<path d="M'+ox+' '+(shY-4)+' Q'+cx+' '+(shY-18)+' '+ix+' '+(shY+6)
@@ -785,7 +1046,12 @@ function fsIllustration(gender,sel){
       else
         s+='<path d="M'+(cx+d*34)+' '+(len-64)+' h'+(d*24)+'" stroke="'+outD+'" stroke-width="3"/>';
     });
-    if(outStyle==='風衣'){
+    if(outer.n.indexOf('皮')>=0){
+      [-1,1].forEach(function(d){
+        s+='<path d="M'+(cx+d*(sh-6))+' '+(shY+30)+' Q'+(cx+d*(sh+2))+' '+((shY+len)/2)+' '+(cx+d*(sh-2))+' '+(len-30)+'" stroke="rgba(255,255,255,.4)" stroke-width="7" fill="none" stroke-linecap="round"/>';
+      });
+    }
+    if(outStyle==='風衣'||outStyle==='皮風衣'){
       s+='<rect x="'+(cx-sh-8)+'" y="'+(waY-4)+'" width="'+(2*sh+16)+'" height="15" fill="'+outD+'" opacity=".85"/>'
         +'<rect x="'+(cx-13)+'" y="'+(waY-6)+'" width="26" height="19" rx="3" fill="none" stroke="#d9c9a8" stroke-width="3"/>';
     }
@@ -843,11 +1109,13 @@ function fsIllustration(gender,sel){
         +'<circle cx="'+(cx+d*35)+'" cy="116" r="7" fill="none" stroke="'+acc.hex+'" stroke-width="3.4"/>';
     });
   }
-  if(accStyle==='帽'){
-    var hatD=fsShade(acc.hex,0.74);
+  if(accStyle==='帽'||accStyle==='草帽'){
+    var hatD=fsShade(acc.hex,0.74),brim=accStyle==='草帽'?74:52;
     s+='<path d="M'+(cx-36)+' 52 Q'+(cx-34)+' 14 '+cx+' 12 Q'+(cx+34)+' 14 '+(cx+36)+' 52 Z" fill="'+acc.hex+'" stroke="'+hatD+'" stroke-width="2"/>'
-      +'<ellipse cx="'+cx+'" cy="54" rx="52" ry="10" fill="'+acc.hex+'" stroke="'+hatD+'" stroke-width="2"/>'
+      +'<ellipse cx="'+cx+'" cy="54" rx="'+brim+'" ry="'+(accStyle==='草帽'?13:10)+'" fill="'+acc.hex+'" stroke="'+hatD+'" stroke-width="2"/>'
       +'<path d="M'+(cx-35)+' 46 Q'+cx+' 56 '+(cx+35)+' 46" stroke="'+hatD+'" stroke-width="5" fill="none"/>';
+    if(accStyle==='草帽')
+      s+='<path d="M'+(cx-brim+8)+' 50 Q'+cx+' 64 '+(cx+brim-8)+' 50" stroke="'+hatD+'" stroke-width="1.6" fill="none" opacity=".6"/>';
   }
   s+='</svg>';
   return s;
@@ -889,17 +1157,41 @@ function fsRenderMixer(){
   if(tips)tips.innerHTML=sc.tips.map(function(t){return '· '+fsEsc(t);}).join('<br>');
   var ctl=document.getElementById('fs-controls');
   if(ctl){
-    ctl.innerHTML=FS_PARTS.map(function(p){
-      var part=p[0];
-      var opts=FS_ITEMS[FS.gender][part].map(function(it,i){
-        return '<button type="button" class="fs-item'+(sel[part]===i?' on':'')
-          +'" onclick="fsPick(\\''+part+'\\','+i+')" aria-label="'+fsEsc(it.n)+'">'
+    var season=fsSeason();
+    var seasonHead='<div class="fs-season"><b>'+season.label+'選項（'+season.months+'）</b>'
+      +' · 當季流行色：'+season.trend.join('／')
+      +'<div class="note">選項是預先準備的季節庫，依日期自動切換，不是即時抓時尚新聞。'
+      +'先選款式，再點色票換顏色；標「流行色」的是當季流行色款式。</div></div>';
+    ctl.innerHTML=seasonHead+FS_PARTS.map(function(p){
+      var part=p[0],cur=fsItem(FS.gender,part,sel);
+      var opts=fsSeasonItems(FS.gender,part);
+      var inSeason=opts.some(function(o){return o.i===sel[part];});
+      if(!inSeason)opts=opts.concat([{it:FS_ITEMS[FS.gender][part][sel[part]],i:sel[part],fav:1}]);
+      var grid=opts.map(function(o){
+        var it=o.it;
+        var badge=o.fav?'收藏款（非當季）':(season.trend.indexOf(it.c)>=0?'流行色':'');
+        return '<button type="button" class="fs-item'+(sel[part]===o.i?' on':'')
+          +'" onclick="fsPick(\\''+part+'\\','+o.i+')" aria-label="'+fsEsc(it.n)+'">'
           +(it.none?'<span class="fs-none-tile">—</span>':fsImg(it.img,300,it.n,''))
-          +'<span class="iname">'+fsEsc(it.n)+'<br>'+fsEsc(it.c)+'</span></button>';
+          +'<span class="iname">'+fsEsc(it.n)+'<br><span class="fs-mat">'
+          +(it.none?'':fsEsc(it.mat||'')+' · '+fsEsc(it.c))
+          +(badge?'<br><span class="fs-badge">'+badge+'</span>':'')
+          +'</span></span></button>';
       }).join('');
+      var sw='';
+      if(!cur.none){
+        sw='<div class="fs-swrow"><span class="fs-swlabel">換顏色</span>'
+          +fsSwatchesFor(part).map(function(c){
+            return '<button type="button" class="fs-dot'+(cur.c===c[0]?' on':'')
+              +'" style="background:'+c[1]+'" title="'+c[0]+'" aria-label="換成'+c[0]
+              +'" onclick="fsPickColor(\\''+part+'\\',\\''+c[0]+'\\')"></button>';
+          }).join('')
+          +'<span class="fs-mat">'+fsEsc(cur.c)+'</span></div>'
+          +(cur.photoC?'<div class="note">照片是'+fsEsc(cur.photoC)+'色，示意圖、評分與真人比對已換成'+fsEsc(cur.c)+'色。</div>':'');
+      }
       return '<div class="fs-part" data-fs-part="'+p[1]+'"><div class="plabel">'+p[1]+' · '
-        +fsEsc(fsItem(FS.gender,part,sel).n)+'</div>'
-        +'<div class="fs-itemgrid">'+opts+'</div></div>';
+        +fsEsc(cur.n)+(cur.none?'':'（'+fsEsc(cur.mat||'')+' · '+fsEsc(cur.c)+'）')+'</div>'
+        +'<div class="fs-itemgrid">'+grid+'</div>'+sw+'</div>';
     }).join('');
   }
   fsRenderFavs();
@@ -952,6 +1244,8 @@ function fashionSetWeather(temp,rain){
   FS.temp=temp;FS.rain=rain;FS.wxSrc='live';fsRenderLooks();
 }
 function initFashion(){
+  try{var q=new URLSearchParams(location.search).get('season');
+    if(q&&FS_SEASONS[q])FS.seasonForce=q;}catch(e){}
   fsLoad();
   var main=document.querySelector('.wx-main');
   var rainEl=document.querySelector('.wx-rain');
@@ -973,6 +1267,12 @@ Object.assign(I18N.th,{"時尚":"แฟชั่น","今日推薦配色":"โ�
 Object.assign(I18N.es,{"時尚":"Moda","今日推薦配色":"Paleta de hoy","點看穿搭":"Ver conjuntos","今日穿搭建議":"Ideas de hoy","日常休閒":"Casual","上班通勤":"Trabajo","約會／外出":"Cita / salida","男裝":"Hombre","女裝":"Mujer","配色靈感":"Inspiración de color","主色":"Principal","輔色":"Secundario","點綴色":"Acento","自由搭配器":"Mezclador libre","上衣":"Parte superior","外套":"Abrigo","下身":"Parte inferior","鞋子":"Zapatos","配件":"Accesorio","收藏這套":"Guardar conjunto","我的收藏":"Mis conjuntos","配色評分":"Puntuación de color","依天氣給三套，男女可切換；點進去自己搭配。":"Tres conjuntos según el clima, hombre/mujer; toca para crear el tuyo.","今日配色靈感":"Inspiración de color de hoy","模特兒預覽":"Vista del modelo","與你的搭配接近度":"Parecido con tu conjunto","你選的單品":"Tus elecciones","示意圖預覽（你選的五件穿起來）":"Vista ilustrada (tus 5 prendas)","最接近的真人穿搭照":"Foto real más parecida","搭配預覽":"Vista del conjunto"});
 Object.assign(I18N.de,{"時尚":"Mode","今日推薦配色":"Farbpalette heute","點看穿搭":"Outfits ansehen","今日穿搭建議":"Outfit-Ideen heute","日常休閒":"Lässig","上班通勤":"Arbeit","約會／外出":"Date / Ausgehen","男裝":"Herren","女裝":"Damen","配色靈感":"Farbinspiration","主色":"Hauptfarbe","輔色":"Nebenfarbe","點綴色":"Akzent","自由搭配器":"Freier Outfit-Mixer","上衣":"Oberteil","外套":"Jacke","下身":"Unterteil","鞋子":"Schuhe","配件":"Accessoire","收藏這套":"Outfit speichern","我的收藏":"Gespeicherte Outfits","配色評分":"Farbwertung","依天氣給三套，男女可切換；點進去自己搭配。":"Drei Outfits nach Wetter, Herren/Damen umschaltbar; tippen zum Selbermischen.","今日配色靈感":"Farbidee heute","模特兒預覽":"Modelvorschau","與你的搭配接近度":"Ähnlichkeit mit deinem Outfit","你選的單品":"Deine Auswahl","示意圖預覽（你選的五件穿起來）":"Illustrationsvorschau (deine 5 Teile)","最接近的真人穿搭照":"Ähnlichstes echtes Outfitfoto","搭配預覽":"Outfitvorschau"});
 
+/* 時尚季節選項六語 */
+Object.assign(I18N.en,{"春季":"Spring","夏季":"Summer","秋季":"Autumn","冬季":"Winter","選項":"options","當季流行色":"Season trend colors","流行色":"Trend","換顏色":"Recolor","收藏款（非當季）":"Saved (off-season)","選項是預先準備的季節庫，依日期自動切換，不是即時抓時尚新聞。":"Options come from a prepared seasonal library that switches by date, not live fashion news.","先選款式，再點色票換顏色；標「流行色」的是當季流行色款式。":"Pick a style, then tap a swatch to recolor; Trend marks this season's colors."});
+Object.assign(I18N.vi,{"春季":"Mùa xuân","夏季":"Mùa hè","秋季":"Mùa thu","冬季":"Mùa đông","選項":"lựa chọn","當季流行色":"Màu xu hướng mùa","流行色":"Xu hướng","換顏色":"Đổi màu","收藏款（非當季）":"Đã lưu (trái mùa)","選項是預先準備的季節庫，依日期自動切換，不是即時抓時尚新聞。":"Lựa chọn từ thư viện theo mùa chuẩn bị sẵn, tự đổi theo ngày, không phải tin thời trang trực tiếp.","先選款式，再點色票換顏色；標「流行色」的是當季流行色款式。":"Chọn kiểu rồi chạm màu để đổi; Xu hướng là màu mùa này."});
+Object.assign(I18N.th,{"春季":"ฤดูใบไม้ผลิ","夏季":"ฤดูร้อน","秋季":"ฤดูใบไม้ร่วง","冬季":"ฤดูหนาว","選項":"ตัวเลือก","當季流行色":"สีเทรนด์ประจำฤดู","流行色":"เทรนด์","換顏色":"เปลี่ยนสี","收藏款（非當季）":"ที่บันทึก (นอกฤดู)","選項是預先準備的季節庫，依日期自動切換，不是即時抓時尚新聞。":"ตัวเลือกมาจากคลังตามฤดูที่เตรียมไว้ สลับตามวันที่ ไม่ใช่ข่าวแฟชั่นสด","先選款式，再點色票換顏色；標「流行色」的是當季流行色款式。":"เลือกแบบแล้วแตะสีเพื่อเปลี่ยน เทรนด์คือสีประจำฤดูนี้"});
+Object.assign(I18N.es,{"春季":"Primavera","夏季":"Verano","秋季":"Otoño","冬季":"Invierno","選項":"opciones","當季流行色":"Colores de tendencia","流行色":"Tendencia","換顏色":"Cambiar color","收藏款（非當季）":"Guardado (fuera de temporada)","選項是預先準備的季節庫，依日期自動切換，不是即時抓時尚新聞。":"Opciones de una biblioteca de temporada preparada que cambia por fecha, no noticias de moda en vivo.","先選款式，再點色票換顏色；標「流行色」的是當季流行色款式。":"Elige un estilo y toca un color; Tendencia marca los colores de la temporada."});
+Object.assign(I18N.de,{"春季":"Frühling","夏季":"Sommer","秋季":"Herbst","冬季":"Winter","選項":"Optionen","當季流行色":"Trendfarben der Saison","流行色":"Trend","換顏色":"Farbe wechseln","收藏款（非當季）":"Gespeichert (außer Saison)","選項是預先準備的季節庫，依日期自動切換，不是即時抓時尚新聞。":"Optionen aus einer vorbereiteten Saisonbibliothek, die nach Datum wechselt, keine Live-Modenews.","先選款式，再點色票換顏色；標「流行色」的是當季流行色款式。":"Stil wählen, dann Farbe antippen; Trend markiert die Saisonfarben."});
 /* 國際新聞標籤六語（新聞標題/摘要原文不翻譯） */
 Object.assign(I18N.en,{"國際新聞":"World News","點看新聞":"News","全部":"All","國際政治":"World politics","經濟":"Economy","科技":"Technology","氣候災害":"Climate & disasters","其他國際":"Other world","只收通訊社與公共媒體，點標題看原文。":"Wire services and public media only; tap a headline for the original.","來源與篩選原則":"Sources & selection principles"});
 Object.assign(I18N.vi,{"國際新聞":"Tin quốc tế","點看新聞":"Xem tin","全部":"Tất cả","國際政治":"Chính trị quốc tế","經濟":"Kinh tế","科技":"Công nghệ","氣候災害":"Khí hậu & thiên tai","其他國際":"Quốc tế khác","只收通訊社與公共媒體，點標題看原文。":"Chỉ hãng thông tấn và truyền thông công cộng; chạm tiêu đề để xem gốc.","來源與篩選原則":"Nguồn & nguyên tắc chọn tin"});
@@ -1758,6 +2058,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         '不收政治傾向鮮明的媒體、內容農場、論壇、未具名爆料與純評論／社論；'
         '標題聳動（驚呆、震驚、必看等）與超過 48 小時的舊聞自動濾掉。'
         '同一事件多家媒體報導會合併並標「多家媒體報導」，可點各來源原文交叉比對。'
+        '縮圖取自各來源 RSS 本身附的圖片，來源沒附圖（中央社、DW）顯示來源色塊。'
         '分類依關鍵字自動判斷。中文新聞（中央社、BBC 中文）排序提前，方便閱讀；'
         '英文標題保留原文不翻譯。</p>'
         '<p>限制：白名單＋多來源交叉能降低假新聞，但無法保證每則絕對正確；'
@@ -1793,7 +2094,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         '<div class="card" id="fs-favs"></div>',
         '<div class="foot">照片來源：Pexels 免費圖庫（亞洲模特兒與實體單品，臉孔清楚露出），配色與款式僅供參考；'
         '今日穿搭與配色每天輪替，依頁面天氣選厚薄，雨天日常改深色款。'
-        '自由搭配器左邊是圖庫最接近所選單品與配色的亞洲模特兒穿搭照，不是即時 AI 試穿。'
+        '自由搭配器選項依季節自動切換（春3–5月、夏6–8月、秋9–11月、冬12–2月），是預先準備的季節庫，不是即時抓時尚新聞；左邊示意圖即時換成所選款式與顏色，真人照是圖庫最接近的一張，不是即時 AI 試穿。'
         '收藏存在這台裝置的瀏覽器（localStorage），換裝置不會同步。</div>',
     ]
 

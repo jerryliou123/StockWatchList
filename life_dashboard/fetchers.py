@@ -443,8 +443,50 @@ def _strip_html(text: str) -> str:
     return " ".join(_html.unescape(text).split())
 
 
+def _feed_image(el, fields):
+    """從 RSS item 抓縮圖：media:content/thumbnail、enclosure、image、
+    itunes:image，或 description/content 內嵌 <img>。只收 http(s) 圖，
+    已知寬度 <200 的追蹤圖不收；多張取最寬的。"""
+    import re as _re
+    cands = []  # (width, url)
+    for node in el.iter():
+        tag = node.tag.split("}")[-1]
+        url = None
+        if tag in ("content", "thumbnail") and node.get("url"):
+            medium = (node.get("medium") or "").lower()
+            typ = (node.get("type") or "").lower()
+            if medium in ("", "image") or typ.startswith("image"):
+                url = node.get("url")
+        elif tag == "enclosure" and node.get("url"):
+            if (node.get("type") or "").lower().startswith("image"):
+                url = node.get("url")
+        elif tag == "image":
+            url = node.get("href") or node.get("url") or (node.text or "").strip()
+        if url and url.startswith("http"):
+            try:
+                width = int(node.get("width") or 0)
+            except Exception:
+                width = 0
+            if width and width < 200:
+                continue
+            cands.append((width, url.strip()))
+    if not cands:
+        for key in ("description", "summary", "content", "encoded"):
+            m = (_re.search(r'<img[^>]+src="([^"]+)"',
+                            fields.get(key) or "", _re.I)
+                 or _re.search(r"<img[^>]+src='([^']+)'",
+                               fields.get(key) or "", _re.I))
+            if m and m.group(1).startswith("http"):
+                cands.append((0, m.group(1).strip()))
+                break
+    if not cands:
+        return ""
+    cands.sort(key=lambda x: x[0], reverse=True)
+    return cands[0][1]
+
+
 def _parse_feed(raw: bytes):
-    """解析 RSS 2.0 / Atom，回傳 [{title, link, summary, published(datetime)}]。"""
+    """解析 RSS 2.0 / Atom，回傳 [{title, link, summary, image, published}]。"""
     import gzip
     import xml.etree.ElementTree as ET
     from email.utils import parsedate_to_datetime
@@ -489,7 +531,9 @@ def _parse_feed(raw: bytes):
         if published is not None and published.tzinfo is None:
             published = published.replace(tzinfo=timezone.utc)
         items.append({"title": title, "link": link,
-                      "summary": summary[:220], "published": published})
+                      "summary": summary[:220],
+                      "image": _feed_image(el, fields),
+                      "published": published})
     return items
 
 
@@ -575,7 +619,10 @@ def fetch_news(max_items: int = 60):
             merged.append(e)
         elif e["source"] != hit["source"] and all(
                 a["source"] != e["source"] for a in hit["also"]):
-            hit["also"].append({"source": e["source"], "link": e["link"]})
+            hit["also"].append({"source": e["source"], "link": e["link"],
+                                "image": e.get("image", "")})
+            if not hit.get("image") and e.get("image"):
+                hit["image"] = e["image"]
     items = []
     for e in merged[:max_items]:
         items.append({
@@ -585,6 +632,7 @@ def fetch_news(max_items: int = 60):
             "published": e["published_tp"].strftime("%Y-%m-%d %H:%M"),
             "published_iso": e["published_tp"].isoformat(),
             "also": e["also"],
+            "image": e.get("image", ""),
             "multi": 1 + len(e["also"]),
         })
     return {"items": items, "sources": source_status,
