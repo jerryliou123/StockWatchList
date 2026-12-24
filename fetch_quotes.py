@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""盤中報價快照（同源備援）：伺服器端抓 CNBC（主）+ TradingView（補缺），
-寫 output/quotes_tw.json / output/quotes_us.json，跟網站一起發布。
+"""盤中報價快照（同源備援）：伺服器端抓價，寫 output/quotes_tw.json /
+output/quotes_us.json，跟網站一起發布。台股主來源證交所基本市況 MIS
+（mis.twse.com.tw，約 5 秒更新、含上市/上櫃/加權指數），CNBC（台股
+延遲約 20 分鐘）與 TradingView 退為備援補缺；美股維持 CNBC 主、
+TradingView 補缺。
 
 為什麼需要：使用者瀏覽器/網路會擋跨域報價網域（quote.cnbc.com、
-scanner.tradingview.com），頁面直連失敗。改由 GitHub Actions 伺服器端
-每約 10 分鐘抓一次寫成網站同源 JSON，瀏覽器只讀自己網站的檔案。
+scanner.tradingview.com），MIS 也無 CORS 標頭、瀏覽器直連被擋。改由
+GitHub Actions 伺服器端每約 5 分鐘抓一次寫成網站同源 JSON，瀏覽器
+只讀自己網站的檔案。注意 MIS 是網頁背後介面、無服務保證，可能擋
+雲端出口 IP；抓不到時自動退回 CNBC/TradingView 備援，不交空快照。
 
 用法：
     python fetch_quotes.py              # 台美都抓（每日 workflow 用）
@@ -14,9 +19,11 @@ scanner.tradingview.com），頁面直連失敗。改由 GitHub Actions 伺服�
 訊號與紙上紀錄仍以收盤資料為準。
 """
 import csv
+import http.cookiejar
 import json
 import os
 import sys
+import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -24,6 +31,8 @@ from datetime import datetime, timedelta, timezone
 PKG = os.path.dirname(os.path.abspath(__file__))
 TAIPEI = timezone(timedelta(hours=8))
 UA = {"User-Agent": "Mozilla/5.0 (compatible; watchlist-quotes/1.0)"}
+BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 
 
 def et_offset(now_utc):
@@ -78,6 +87,82 @@ def _get_json(url, payload=None, timeout=20):
         return json.loads(r.read().decode("utf-8", "ignore"))
 
 
+def fetch_mis(universe):
+    """證交所基本市況 MIS（台股主來源）：上市 tse_、上櫃 otc_、
+    加權指數 tse_t00.tw。伺服器端批次抓（每批 50 檔、批間停 0.5 秒，
+    避免高頻被擋）；欄位 z=最新成交價、y=昨收、o/h/l=開高低、
+    v=累計成交量（張，換算成股與既有快照慣例一致）、d/t=報價日期/時間。
+    z 為 '-'（尚無成交）者不收，交給備援來源補。"""
+    items = [(("tse_" if m == "TWSE" else "otc_") + c + ".tw", c)
+             for c, m in universe]
+    items.append(("tse_t00.tw", "^TWII"))
+    # MIS 需要 session cookie：先開首頁暖機（失敗不擋，API 照打）
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    try:
+        req = urllib.request.Request(
+            "https://mis.twse.com.tw/stock/index.jsp",
+            headers={"User-Agent": BROWSER_UA})
+        with opener.open(req, timeout=15) as r:
+            r.read()
+    except Exception:
+        pass
+    out = {}
+    for i in range(0, len(items), 50):
+        chunk = items[i:i + 50]
+        if i:
+            time.sleep(0.5)
+        ex_ch = "|".join(s for s, _ in chunk)
+        url = ("https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch="
+               + urllib.parse.quote(ex_ch)
+               + f"&json=1&delay=0&_={int(time.time() * 1000)}")
+        headers = {"User-Agent": BROWSER_UA,
+                   "Referer": "https://mis.twse.com.tw/stock/index.jsp",
+                   "Accept": "application/json, text/javascript, */*; q=0.01",
+                   "Accept-Language": "zh-TW,zh;q=0.9",
+                   "X-Requested-With": "XMLHttpRequest"}
+        last_err = None
+        j = None
+        for attempt in range(2):
+            try:
+                req = urllib.request.Request(url, headers=headers)
+                with opener.open(req, timeout=20) as r:
+                    j = json.loads(r.read().decode("utf-8", "ignore"))
+                break
+            except Exception as e:  # MIS 可能擋雲端 IP/暫時斷線，重試一次
+                last_err = e
+                if attempt == 0:
+                    time.sleep(1.0)
+        if j is None:
+            raise last_err
+        code_map = dict(chunk)
+        for m in j.get("msgArray") or []:
+            sym = ("tse_" if m.get("ex") == "tse" else "otc_") \
+                + str(m.get("c") or "") + ".tw"
+            code = code_map.get(sym)
+            if not code and m.get("c") == "t00":
+                code = "^TWII"
+            price = _num(m.get("z"))
+            if not code or not price or price <= 0:
+                continue
+            lots = _num(m.get("v"))  # 累計成交量（張）
+            vol = lots * 1000 if lots and lots > 0 else None
+            d = str(m.get("d") or "")
+            date = (f"{d[:4]}-{d[4:6]}-{d[6:8]}"
+                    if len(d) == 8 and d.isdigit() else None)
+            out[code] = {
+                "price": price, "prev": _num(m.get("y")),
+                "open": _num(m.get("o")), "high": _num(m.get("h")),
+                "low": _num(m.get("l")),
+                "volume": vol,
+                "date": date,
+                "time": str(m["t"]) if m.get("t") else None,
+                "amount": price * vol if vol else None,
+                "source": "TWSE MIS",
+            }
+    return out
+
+
 def fetch_cnbc(market, universe):
     """CNBC restQuote。台股上市 code-TW＋加權 .TWII（上櫃查不到）；
     美股代號＋.SPX/.IXIC/.SOX。回 {頁面代號: quote}。"""
@@ -110,6 +195,7 @@ def fetch_cnbc(market, universe):
                 "low": _num(q.get("low")),
                 "volume": vol if vol and vol > 0 else None,
                 "date": str(q["last_time"])[:10] if q.get("last_time") else None,
+                "time": str(q["last_time"])[11:19] if q.get("last_time") else None,
                 "amount": price * vol if vol and vol > 0 else None,
                 "source": "CNBC",
             }
@@ -131,15 +217,17 @@ def fetch_tradingview(market, universe, now_utc):
             return
         chg = _num(d[6]) if len(d) > 6 else None
         vol = _num(d[5]) if len(d) > 5 else None
-        date = None
+        date = qtime = None
         if len(d) > 7 and d[7]:
-            date = datetime.fromtimestamp(d[7], tz).strftime("%Y-%m-%d")
+            dt = datetime.fromtimestamp(d[7], tz)
+            date = dt.strftime("%Y-%m-%d")
+            qtime = dt.strftime("%H:%M:%S")
         out[code] = {
             "price": price,
             "prev": price / (1 + chg / 100) if chg is not None and chg > -100 else None,
             "open": _num(d[2]), "high": _num(d[3]), "low": _num(d[4]),
             "volume": vol if vol and vol > 0 else None,
-            "date": date,
+            "date": date, "time": qtime,
             "amount": price * vol if vol and vol > 0 else None,
             "source": "TradingView",
         }
@@ -171,12 +259,22 @@ def fetch_tradingview(market, universe, now_utc):
 def build_snapshot(market, now_utc):
     universe = load_universe(market)
     sources, merged = {}, {}
-    # TradingView 先放、CNBC 覆蓋（CNBC 為主來源；台股上櫃只有 TV 有）
-    for name, fn in (("tradingview", lambda: fetch_tradingview(market, universe, now_utc)),
-                     ("cnbc", lambda: fetch_cnbc(market, universe))):
+    # 合併優先序：台股 MIS（即時）> CNBC（延遲約20分）> TradingView；
+    # 美股 CNBC > TradingView。低優先先放、高優先覆蓋，但報價日期較舊
+    # 者不覆蓋較新者（假日/來源回舊資料時不倒退）。
+    plan = [("tradingview",
+             lambda: fetch_tradingview(market, universe, now_utc)),
+            ("cnbc", lambda: fetch_cnbc(market, universe))]
+    if market == "tw":
+        plan.append(("twse_mis", lambda: fetch_mis(universe)))
+    for name, fn in plan:
         try:
             got = fn()
-            merged.update(got)
+            for code, q in got.items():
+                cur = merged.get(code)
+                if (not cur or not cur.get("date") or not q.get("date")
+                        or q["date"] >= cur["date"]):
+                    merged[code] = q
             sources[name] = {"ok": True, "count": len(got), "error": None}
         except Exception as e:  # 單一來源失敗不擋另一來源
             sources[name] = {"ok": False, "count": 0, "error": repr(e)[:200]}

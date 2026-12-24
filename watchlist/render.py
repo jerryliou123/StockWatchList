@@ -675,8 +675,9 @@ window.addEventListener('hashchange',routeHash);
 // 免費公開報價：美股 CNBC restQuote 批次直連（有 CORS、2026-12-23 實測
 // 120/120 檔＋S&P/Nasdaq/SOX 全通；Yahoo spark 無 CORS、公開 proxy 當時
 // allorigins 逾時/corsproxy 401/codetabs 521，故 Yahoo 只當備援）；
-// 台股主來源 CNBC 直連（上市股＋加權指數 .TWII，延遲約20分鐘、2026-12-23
-// 盤中實測 90/90 上市股＋指數有今日價；上櫃 CNBC 無）。TWSE mis 無 CORS
+// 台股快照主來源證交所 MIS（伺服器端 fetch_quotes.py 抓，見快照段）；
+// 瀏覽器直連備援才是 CNBC（上市股＋加權指數 .TWII，延遲約20分鐘；
+// 上櫃 CNBC 無）。TWSE mis 無 CORS
 // 標頭、瀏覽器直連被擋，公開 proxy 當時全滅（allorigins 522/corsproxy 401/
 // codetabs 521），故 mis 只作平行直連嘗試（能通就用即時價、含上櫃），
 // 不再逐一等 proxy 逾時拖慢刷新；合併時同日優先 mis、跨日優先較新日期。
@@ -857,7 +858,7 @@ async function fetchLiveTV(codes){
 }
 async function fetchLiveSnapshot(){
   // 同源快照優先（2026-12-24）：使用者瀏覽器/網路會擋跨域報價網域
-  // （CNBC/TradingView 直連都失敗），改由 GitHub Actions 伺服器端約每10分鐘
+  // （CNBC/TradingView 直連都失敗），改由 GitHub Actions 伺服器端約每5分鐘
   // 抓價寫成網站同源 quotes_{tw,us}.json，瀏覽器只讀自己網站的檔案。
   // 快照年齡 <=90 分鐘且檔數過半才用（GitHub 排程常延遲，20 分鐘門檻
   // 會讓快照明明在、卻被判太舊而掉回被擋的直連；年齡會標在狀態列）；
@@ -891,7 +892,7 @@ async function fetchLiveTW(){
   const codes=Object.values(D.stocks).filter(s=>s.industry!=='指數');
   const listed=codes.filter(s=>!(s.yahoo||'').endsWith('.TWO'));
   const bySrc={};
-  // CNBC 主來源：上市股＋加權指數（直連有 CORS，延遲約20分鐘）
+  // CNBC 直連備援：上市股＋加權指數（直連有 CORS，延遲約20分鐘）
   const cnbcP=(async()=>{
     try{
       const raw=await fetchLiveCNBC([...listed.map(s=>s.code+'-TW'),'.TWII']);
@@ -1117,7 +1118,7 @@ async function liveRefresh(manual){
   const wasAtEnd=detailOpen&&view.end>=oldLen;
   const wasSelLast=detailOpen&&!window.__chartScrubbing&&selectedK!=null&&selectedK>=oldLen-1;
   try{
-    // 順序：同源快照（伺服器端約每10分鐘更新）→ 直連 CNBC/TradingView/Yahoo。
+    // 順序：同源快照（伺服器端約每5分鐘更新）→ 直連 CNBC/TradingView/Yahoo。
     // 快照套用不到今日價（例如假日舊日期）時再試直連，不直接判失敗。
     let quotes=await fetchLiveSnapshot();
     let n=quotes?applyLive(quotes):0;
