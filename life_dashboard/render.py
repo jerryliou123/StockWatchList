@@ -97,8 +97,24 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12
 .fs-seg button.on{background:var(--accent);color:var(--on-accent);font-weight:700}
 .fs-looks{display:grid;grid-template-columns:1fr;gap:12px}
 @media(min-width:700px){.fs-looks{grid-template-columns:repeat(3,1fr)}}
-.fs-fig{display:flex;justify-content:center;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px 0 4px;margin-bottom:10px}
-.fs-fig svg{width:150px;height:210px}
+.fs-photo{position:relative;overflow:hidden;border-radius:12px;background:linear-gradient(135deg,#3a4a63,#8a6a4a);margin-bottom:10px}
+.fs-photo .fs-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;padding:12px;text-align:center}
+.fs-photo img{position:relative;width:100%;height:100%;object-fit:cover;display:block}
+.fs-look-photo{aspect-ratio:3/4}
+.fs-pal-photo{aspect-ratio:16/9}
+.fs-ov-photo{aspect-ratio:16/8;margin:6px 0}
+.fs-collage{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.fs-collage .fs-photo{margin:0;aspect-ratio:1/1}
+.fs-collage .fs-photo:first-child{grid-column:1/3;aspect-ratio:16/10}
+.fs-collage .tag2{position:absolute;left:6px;bottom:6px;z-index:2;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:2px 9px;font-size:11px}
+.fs-itemgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+@media(max-width:560px){.fs-itemgrid{grid-template-columns:repeat(4,1fr)}}
+.fs-item{border:2px solid var(--border);background:var(--surface);color:var(--text);border-radius:12px;padding:0;overflow:hidden;cursor:pointer;text-align:center;font-size:11px;line-height:1.4}
+.fs-item.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.fs-item .fs-photo{margin:0;border-radius:0;aspect-ratio:1/1}
+.fs-item .iname{display:block;padding:5px 2px;overflow-wrap:break-word}
+.fs-favthumbs{display:inline-flex;gap:3px}
+.fs-favthumbs img{width:34px;height:34px;object-fit:cover;border-radius:7px;border:1px solid var(--border)}
 .fs-items{font-size:13px;line-height:1.7;overflow-wrap:break-word}
 .fs-swatches{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .fs-sw{flex:1 1 0;min-width:84px;border:1px solid var(--border);border-radius:12px;overflow:hidden;cursor:pointer;background:var(--surface);color:var(--text);padding:0;text-align:left;font-size:12px}
@@ -108,23 +124,14 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12
 .fs-mixer{display:grid;grid-template-columns:1fr;gap:12px}
 @media(min-width:900px){.fs-mixer{grid-template-columns:320px 1fr}}
 .fs-preview{text-align:center}
-.fs-preview .fs-fig svg{width:190px;height:266px}
 .fs-score{font-size:30px;font-weight:800}
 .fs-part{margin-bottom:12px}
 .fs-part .plabel{font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:700}
-.fs-opts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
-.fs-opt{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
-.fs-opt.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:700}
-.fs-colors{display:flex;flex-wrap:wrap;gap:6px}
-.fs-dot{width:28px;height:28px;border-radius:50%;border:2px solid var(--border);cursor:pointer;padding:0}
-.fs-dot.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
 .fs-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .fs-btn{border:1px solid var(--accent);background:var(--surface);color:var(--accent);border-radius:999px;padding:8px 16px;font-size:14px;font-weight:700;cursor:pointer}
 .fs-btn.solid{background:var(--accent);color:var(--on-accent)}
 .fs-fav{display:flex;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--border);font-size:13px;flex-wrap:wrap}
 .fs-fav:first-child{border-top:none}
-.fs-mini{display:inline-flex;gap:3px}
-.fs-mini i{width:16px;height:16px;border-radius:5px;border:1px solid var(--border);display:block}
 .fs-toast{font-size:12px;color:var(--accent);min-height:18px;margin-top:6px}
 .ov-sw{display:flex;gap:6px;margin:8px 0 2px}
 .ov-sw i{flex:1;height:26px;border-radius:8px;border:1px solid var(--border);display:block}
@@ -258,7 +265,12 @@ function liveNBA(){
     }).catch(function(){});
 }
 
-/* ---- 時尚：今日穿搭 / 每日配色 / 自己搭配器（SVG 示意圖，不抓網路照片）---- */
+/* ---- 時尚：今日穿搭 / 每日配色 / 自己搭配器（真人模特兒照片，來源 Pexels 免費圖庫）---- */
+function fsImg(id,w,alt,cls){
+  var url='https://images.pexels.com/photos/'+id+'/pexels-photo-'+id+'.jpeg?auto=compress&cs=tinysrgb&w='+(w||700);
+  return '<div class="fs-photo '+(cls||'')+'"><span class="fs-fallback">'+fsEsc(alt)+'</span>'
+    +'<img src="'+url+'" alt="'+fsEsc(alt)+'" loading="lazy" onerror="this.remove()"></div>';
+}
 var FS_COLORS=[
  {n:'白',hex:'#f7f7f4',neu:1},{n:'黑',hex:'#23262b',neu:1},{n:'灰',hex:'#9aa1ab',neu:1},
  {n:'米白',hex:'#ece1cf',neu:1},{n:'卡其',hex:'#b8a27e',neu:1},{n:'駝色',hex:'#c08a4e',neu:1},
@@ -266,126 +278,98 @@ var FS_COLORS=[
  {n:'墨綠',hex:'#2e5e4e'},{n:'酒紅',hex:'#7e2a3a'},{n:'粉紅',hex:'#f2b8c6'},
  {n:'黃',hex:'#f2c94c'},{n:'橘',hex:'#ef8354'},{n:'紫',hex:'#7c6aae'},{n:'咖啡',hex:'#6b4a35'}];
 var FS_PALETTES=[
- {name:'深藍海岸',en:'Navy Coast',colors:['#27436e','#f7f7f4','#ef8354'],names:['深藍','白','橘']},
- {name:'奶茶大地',en:'Milky Earth',colors:['#c08a4e','#ece1cf','#2e5e4e'],names:['駝色','米白','墨綠']},
- {name:'黑白極簡',en:'Mono Minimal',colors:['#23262b','#f7f7f4','#d64545'],names:['黑','白','紅']},
- {name:'櫻花粉灰',en:'Sakura Grey',colors:['#f2b8c6','#9aa1ab','#f7f7f4'],names:['粉紅','灰','白']},
- {name:'森林晨光',en:'Forest Morning',colors:['#2e5e4e','#ece1cf','#f2c94c'],names:['墨綠','米白','黃']},
- {name:'酒紅夜幕',en:'Wine Night',colors:['#7e2a3a','#23262b','#ece1cf'],names:['酒紅','黑','米白']},
- {name:'牛仔丹寧',en:'Denim Day',colors:['#4a6fa5','#f7f7f4','#b8a27e'],names:['牛仔藍','白','卡其']},
- {name:'薰衣草霧',en:'Lavender Mist',colors:['#7c6aae','#ece1cf','#a8c8e8'],names:['紫','米白','淺藍']},
- {name:'焦糖咖啡',en:'Caramel Coffee',colors:['#6b4a35','#ece1cf','#ef8354'],names:['咖啡','米白','橘']},
- {name:'檸檬海鹽',en:'Lemon Sea Salt',colors:['#f2c94c','#a8c8e8','#f7f7f4'],names:['黃','淺藍','白']},
- {name:'橄欖軍裝',en:'Olive Utility',colors:['#6b7250','#23262b','#ece1cf'],names:['橄欖綠','黑','米白']},
- {name:'莓果奶油',en:'Berry Cream',colors:['#a63d5c','#f7f7f4','#27436e'],names:['莓果紅','白','深藍']},
- {name:'霧藍清晨',en:'Mist Blue',colors:['#a8c8e8','#9aa1ab','#f7f7f4'],names:['淺藍','灰','白']},
- {name:'落日橘棕',en:'Sunset Brown',colors:['#ef8354','#6b4a35','#ece1cf'],names:['橘','咖啡','米白']}];
-var FS_STYLES={
- m:{top:['T恤','襯衫','Polo衫','針織衫','帽T'],outer:['無外套','防風外套','西裝外套','牛仔外套','大衣'],
-    bottom:['長褲','牛仔褲','西裝褲','短褲'],shoes:['白鞋','運動鞋','皮鞋','靴子'],
-    acc:['無配件','後背包','棒球帽','手錶','圍巾']},
- f:{top:['T恤','襯衫','針織上衣','細肩帶','帽T'],outer:['無外套','風衣','西裝外套','牛仔外套','大衣'],
-    bottom:['長褲','牛仔褲','短裙','長裙','短褲'],shoes:['白鞋','運動鞋','高跟鞋','靴子','涼鞋'],
-    acc:['無配件','肩背包','棒球帽','耳環','圍巾']}};
+ {name:'深藍海岸',en:'Navy Coast',colors:['#27436e','#f7f7f4','#ef8354'],names:['深藍','白','橘'],img:8703861},
+ {name:'奶茶大地',en:'Milky Earth',colors:['#c08a4e','#ece1cf','#2e5e4e'],names:['駝色','米白','墨綠'],img:11428513},
+ {name:'黑白極簡',en:'Mono Minimal',colors:['#23262b','#f7f7f4','#d64545'],names:['黑','白','紅'],img:4729306},
+ {name:'櫻花粉灰',en:'Sakura Grey',colors:['#f2b8c6','#9aa1ab','#f7f7f4'],names:['粉紅','灰','白'],img:28999165},
+ {name:'森林晨光',en:'Forest Morning',colors:['#2e5e4e','#ece1cf','#f2c94c'],names:['墨綠','米白','黃'],img:8343192},
+ {name:'酒紅夜幕',en:'Wine Night',colors:['#7e2a3a','#23262b','#ece1cf'],names:['酒紅','黑','米白'],img:5233238},
+ {name:'牛仔丹寧',en:'Denim Day',colors:['#4a6fa5','#f7f7f4','#b8a27e'],names:['牛仔藍','白','卡其'],img:19243446},
+ {name:'薰衣草霧',en:'Lavender Mist',colors:['#7c6aae','#ece1cf','#a8c8e8'],names:['紫','米白','淺藍'],img:31107388},
+ {name:'焦糖咖啡',en:'Caramel Coffee',colors:['#6b4a35','#ece1cf','#ef8354'],names:['咖啡','米白','橘'],img:10837348},
+ {name:'檸檬海鹽',en:'Lemon Sea Salt',colors:['#f2c94c','#a8c8e8','#f7f7f4'],names:['黃','淺藍','白'],img:33616980},
+ {name:'橄欖軍裝',en:'Olive Utility',colors:['#6b7250','#23262b','#ece1cf'],names:['橄欖綠','黑','米白'],img:9522561},
+ {name:'莓果奶油',en:'Berry Cream',colors:['#a63d5c','#f7f7f4','#27436e'],names:['莓果紅','白','深藍'],img:8421167},
+ {name:'霧藍清晨',en:'Mist Blue',colors:['#a8c8e8','#9aa1ab','#f7f7f4'],names:['淺藍','灰','白'],img:17781171},
+ {name:'落日橘棕',en:'Sunset Brown',colors:['#ef8354','#6b4a35','#ece1cf'],names:['橘','咖啡','米白'],img:7624297}];
+/* 今日穿搭真人照片（Pexels）：暖>26°C / 涼18-26°C / 冷<18°C，雨天日常改深色款 */
+var FS_LOOKS={
+ m:{warm:[
+   {occ:'日常休閒',img:14967412,items:'白T恤＋黑長褲＋黑鞋＋側背包',why:'暖天白T最透氣，黑褲俐落不怕髒。'},
+   {occ:'上班通勤',img:28938770,items:'白襯衫＋黑西裝褲＋樂福鞋',why:'白襯衫黑褲最穩，袖口捲起更涼快。'},
+   {occ:'約會／外出',img:7433128,items:'條紋短袖襯衫＋米色長褲＋黑皮鞋',why:'條紋有記憶點，米色下身清爽。'}],
+  mild:[
+   {occ:'日常休閒',img:8703861,items:'藍色針織衫＋灰長褲＋鴨舌帽',why:'涼天針織一件剛好，藍灰配色沉穩。'},
+   {occ:'上班通勤',img:9522561,items:'灰格紋西裝外套＋白T＋黑褲＋白鞋',why:'西裝外套配白鞋，正式又不拘謹。'},
+   {occ:'約會／外出',img:37679616,items:'灰西裝外套＋白襯衫＋深色長褲＋白鞋',why:'灰白配色乾淨，街拍感十足。'}],
+  cold:[
+   {occ:'日常休閒',img:10837348,items:'長大衣＋針織帽＋牛仔褲',why:'長大衣擋風，牛仔褲耐穿好活動。'},
+   {occ:'上班通勤',img:11970235,items:'黑大衣＋毛帽＋圍巾',why:'全黑大衣通勤最穩，圍巾補保暖。'},
+   {occ:'約會／外出',img:5233238,items:'黑大衣＋紅圍巾＋手套',why:'紅圍巾是全黑穿搭的亮點。'}],
+  rain:{occ:'日常休閒',img:14458034,items:'黑外套＋黑長褲＋雨傘',why:'雨天全深色，不怕濺濕和水痕。'}},
+ f:{warm:[
+   {occ:'日常休閒',img:17781171,items:'白T恤＋淺藍牛仔褲＋白鞋',why:'白T淺牛仔褲，夏日最清爽。'},
+   {occ:'上班通勤',img:15221657,items:'白襯衫＋灰西裝褲＋麂皮鞋',why:'白襯衫灰褲俐落，通勤不出錯。'},
+   {occ:'約會／外出',img:33616980,items:'白洋裝＋草帽＋編織包',why:'白洋裝配草帽，陽光下很出片。'}],
+  mild:[
+   {occ:'日常休閒',img:19243446,items:'牛仔外套＋黑上衣＋寬版牛仔褲',why:'丹寧套裝街頭感強，涼天剛好。'},
+   {occ:'上班通勤',img:4729306,items:'黑西裝外套＋黑長褲＋樂福鞋',why:'全黑西裝氣場強，樂福鞋好走。'},
+   {occ:'約會／外出',img:28999165,items:'灰色洋裝＋粉紅小包',why:'灰洋裝配粉紅包，低調有亮點。'}],
+  cold:[
+   {occ:'日常休閒',img:9245677,items:'米色風衣大衣＋白圍巾＋牛仔褲',why:'米色大衣溫柔，圍巾擋冷風。'},
+   {occ:'上班通勤',img:3781699,items:'駝色大衣＋深色圍巾',why:'駝色大衣通勤高級感，深圍巾壓色。'},
+   {occ:'約會／外出',img:11428513,items:'駝色大衣＋長髮披肩感',why:'駝色系整套，秋冬氛圍拉滿。'}],
+  rain:{occ:'日常休閒',img:2887766,items:'黑大衣＋黑長褲＋長靴＋雨傘',why:'雨天黑大衣配長靴，不怕濺濕。'}}};
+/* 搭配器實體單品照片（Pexels），每件標顏色供配色評分 */
+var FS_ITEMS={
+ m:{top:[{n:'白色T恤',c:'白',hex:'#f7f7f4',img:14967412},{n:'淺藍針織衫',c:'淺藍',hex:'#6fa8c8',img:8553909},
+         {n:'米色針織毛衣',c:'米白',hex:'#d8c3a5',img:10965038},{n:'黑色Polo衫',c:'黑',hex:'#23262b',img:14197909}],
+    outer:[{n:'駝色大衣',c:'駝色',hex:'#b98a5a',img:3205996},{n:'深棕長大衣',c:'咖啡',hex:'#4a3a30',img:11384822},
+           {n:'淺藍牛仔外套',c:'牛仔藍',hex:'#7fa8c9',img:1804675},{n:'灰色西裝外套',c:'灰',hex:'#8a8d92',img:8250132}],
+    bottom:[{n:'深藍牛仔褲',c:'深藍',hex:'#2e3d55',img:1598507},{n:'黑色西裝褲',c:'黑',hex:'#23262b',img:28938770},
+            {n:'卡其褲',c:'卡其',hex:'#c2a878',img:18185503},{n:'米色短褲',c:'米白',hex:'#e3d5bd',img:28079582}],
+    shoes:[{n:'白紅運動鞋',c:'白',hex:'#f5f5f2',img:9537431},{n:'藍色運動鞋',c:'牛仔藍',hex:'#2f6fd0',img:5726925},
+           {n:'深棕皮鞋',c:'咖啡',hex:'#4b2e20',img:31844639},{n:'棕色麂皮靴',c:'駝色',hex:'#8a5a3b',img:30272904}],
+    acc:[{n:'黑色後背包',c:'黑',hex:'#23262b',img:9874706},{n:'棕色帽子',c:'咖啡',hex:'#7b4b2a',img:2851070},
+         {n:'銀色手錶',c:'灰',hex:'#c0c4cc',img:28222843},{n:'紅色圍巾',c:'酒紅',hex:'#b03030',img:5233238}]},
+ f:{top:[{n:'米白襯衫',c:'米白',hex:'#efe6d8',img:11826336},{n:'紅色針織上衣',c:'酒紅',hex:'#b23a3a',img:8524419},
+         {n:'粉紅針織上衣',c:'粉紅',hex:'#e7548c',img:41311513},{n:'黑色短版上衣',c:'黑',hex:'#23262b',img:23947043}],
+    outer:[{n:'米色風衣',c:'米白',hex:'#e6ddcb',img:7736042},{n:'墨綠風衣',c:'墨綠',hex:'#4f7052',img:8343192},
+           {n:'淺藍牛仔外套',c:'淺藍',hex:'#a8c8e8',img:6610144},{n:'黑色皮風衣',c:'黑',hex:'#23262b',img:20636637}],
+    bottom:[{n:'藍色牛仔褲',c:'牛仔藍',hex:'#3a5f8a',img:6769365},{n:'黑色長裙',c:'黑',hex:'#23262b',img:14436102},
+            {n:'米色寬褲',c:'米白',hex:'#e8dcc8',img:27081006},{n:'粉格紋百褶裙',c:'粉紅',hex:'#e8b8c8',img:18210697}],
+    shoes:[{n:'米白高跟涼鞋',c:'米白',hex:'#ece1cf',img:28861498},{n:'紅色高跟鞋',c:'酒紅',hex:'#b02a30',img:3682290},
+           {n:'深藍厚底涼鞋',c:'深藍',hex:'#24304a',img:26965814},{n:'粉色運動鞋',c:'粉紅',hex:'#e58bb1',img:8491718}],
+    acc:[{n:'米色肩背包',c:'米白',hex:'#e9e2d4',img:8396731},{n:'金色耳環',c:'黃',hex:'#c9a227',img:3266700},
+         {n:'棕色帽子',c:'咖啡',hex:'#5a3d2a',img:7895530},{n:'粉色圍巾',c:'粉紅',hex:'#e3a6b7',img:3566870}]}};
 var FS_PARTS=[['top','上衣'],['outer','外套'],['bottom','下身'],['shoes','鞋子'],['acc','配件']];
-function fsDefault(g){return g==='f'
- ?{top:{s:'針織上衣',c:'#f2b8c6'},outer:{s:'風衣',c:'#b8a27e'},bottom:{s:'長裙',c:'#f7f7f4'},shoes:{s:'白鞋',c:'#f7f7f4'},acc:{s:'肩背包',c:'#6b4a35'}}
- :{top:{s:'T恤',c:'#f7f7f4'},outer:{s:'防風外套',c:'#27436e'},bottom:{s:'卡其長褲',c:'#b8a27e'},shoes:{s:'白鞋',c:'#f7f7f4'},acc:{s:'後背包',c:'#23262b'}};}
+function fsDefault(){return {top:0,outer:0,bottom:0,shoes:0,acc:0};}
 var FS={gender:'m',sel:{m:null,f:null},favs:[],temp:null,rain:null,wxSrc:'season'};
 function fsPalette(){
   var d=new Date(), start=new Date(d.getFullYear(),0,0);
   var doy=Math.floor((d-start)/86400000);
   return FS_PALETTES[doy%FS_PALETTES.length];
 }
+function fsValidSel(g,sel){
+  if(!sel||typeof sel!=='object')return false;
+  return FS_PARTS.every(function(p){
+    return Number.isInteger(sel[p[0]])&&sel[p[0]]>=0&&sel[p[0]]<FS_ITEMS[g][p[0]].length;});
+}
 function fsLoad(){
-  try{var s=JSON.parse(localStorage.getItem('life-fashion-v1')||'{}');
+  try{var s=JSON.parse(localStorage.getItem('life-fashion-v2')||'{}');
     if(s.gender)FS.gender=s.gender;
     if(s.sel)FS.sel=s.sel;
-    if(s.favs)FS.favs=s.favs;
+    if(s.favs)FS.favs=s.favs.filter(function(f){return fsValidSel(f.gender,f.sel);});
   }catch(e){}
-  if(!FS.sel.m)FS.sel.m=fsDefault('m');
-  if(!FS.sel.f)FS.sel.f=fsDefault('f');
-  /* 舊收藏/預設的下身名稱正規化 */
-  ['m','f'].forEach(function(g){if(FS.sel[g].bottom.s==='卡其長褲')FS.sel[g].bottom.s='長褲';});
+  if(!fsValidSel('m',FS.sel.m))FS.sel.m=fsDefault();
+  if(!fsValidSel('f',FS.sel.f))FS.sel.f=fsDefault();
 }
 function fsSave(){
-  try{localStorage.setItem('life-fashion-v1',JSON.stringify(
+  try{localStorage.setItem('life-fashion-v2',JSON.stringify(
     {gender:FS.gender,sel:FS.sel,favs:FS.favs}));}catch(e){}
 }
-function fsEsc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;');}
-function fsSVG(sel,gender){
-  var top=sel.top,outer=sel.outer,bot=sel.bottom,sh=sel.shoes,acc=sel.acc;
-  var skin='#f2c9a4',hair=gender==='f'?'#4a3226':'#2b2b2b',out='';
-  out+='<circle cx="75" cy="26" r="15" fill="'+skin+'"/>';
-  if(gender==='f'){
-    out+='<path d="M58 30a17 17 0 0 1 34 0l3 26h-9l-2-20H66l-2 20h-9z" fill="'+hair+'"/>';
-  }else{
-    out+='<path d="M60 24a15 15 0 0 1 30 0l-2-6H62z" fill="'+hair+'"/>';
-  }
-  out+='<rect x="70" y="39" width="10" height="9" fill="'+skin+'"/>';
-  /* 下身先畫，鞋子在最下 */
-  if(bot.s==='短裙'||bot.s==='長裙'){
-    var hem=bot.s==='短裙'?128:168;
-    out+='<path d="M58 104h34l'+(bot.s==='短裙'?12:16)+' '+(hem-104)+'H'+(bot.s==='短裙'?38:34)+'z" fill="'+bot.c+'"/>';
-    out+='<rect x="63" y="'+hem+'" width="9" height="'+(188-hem)+'" fill="'+skin+'"/>'
-        +'<rect x="79" y="'+hem+'" width="9" height="'+(188-hem)+'" fill="'+skin+'"/>';
-  }else if(bot.s==='短褲'){
-    out+='<path d="M56 104h38l2 34H79l-4-20-4 20H54z" fill="'+bot.c+'"/>'
-        +'<rect x="60" y="138" width="10" height="50" fill="'+skin+'"/>'
-        +'<rect x="81" y="138" width="10" height="50" fill="'+skin+'"/>';
-  }else{
-    out+='<path d="M56 104h38l3 84H81l-6-58-6 58H53z" fill="'+bot.c+'"/>';
-  }
-  /* 鞋子 */
-  if(sh.s==='高跟鞋'){
-    out+='<path d="M52 196h22l-4-8H56z" fill="'+sh.c+'"/><path d="M78 196h22l-4-8H82z" fill="'+sh.c+'"/>';
-  }else if(sh.s==='靴子'){
-    out+='<path d="M53 172h17v20h8v6H53z" fill="'+sh.c+'"/><path d="M80 172h17v20h8v6H80z" fill="'+sh.c+'"/>';
-  }else if(sh.s==='涼鞋'){
-    out+='<rect x="52" y="193" width="24" height="5" rx="2" fill="'+sh.c+'"/>'
-        +'<rect x="77" y="193" width="24" height="5" rx="2" fill="'+sh.c+'"/>';
-  }else{
-    out+='<path d="M50 198v-8a6 6 0 0 1 6-6h10a8 8 0 0 1 8 8v6z" fill="'+sh.c+'"/>'
-        +'<path d="M77 198v-8a6 6 0 0 1 6-6h10a8 8 0 0 1 8 8v6z" fill="'+sh.c+'"/>';
-  }
-  /* 上衣 */
-  if(top.s==='細肩帶'){
-    out+='<path d="M62 50h6v14h14V50h6l3 54H59z" fill="'+top.c+'"/>';
-  }else{
-    out+='<path d="M56 48l19-4 19 4 10 22-12 5-2-13v44H60V62l-2 13-12-5z" fill="'+top.c+'"/>';
-    if(top.s==='襯衫')out+='<path d="M68 44l7 10 7-10" fill="none" stroke="rgba(0,0,0,.25)" stroke-width="2"/>'
-      +'<line x1="75" y1="54" x2="75" y2="104" stroke="rgba(0,0,0,.2)" stroke-width="2"/>';
-    if(top.s==='帽T')out+='<path d="M62 46a13 10 0 0 1 26 0l-13 6z" fill="'+top.c+'" stroke="rgba(0,0,0,.18)"/>'
-      +'<rect x="64" y="88" width="22" height="12" rx="3" fill="none" stroke="rgba(0,0,0,.2)"/>';
-    if(top.s==='Polo衫')out+='<path d="M66 44h18l-9 9z" fill="rgba(0,0,0,.15)"/>';
-  }
-  /* 外套：左右兩片敞開 */
-  if(outer.s!=='無外套'){
-    var len=outer.s==='大衣'||outer.s==='風衣'?150:112;
-    out+='<path d="M56 46l14-3-4 10v'+(len-53)+'H48l-6-66 8-24z" fill="'+outer.c+'"/>'
-        +'<path d="M94 46l-14-3 4 10v'+(len-53)+'h18l6-66-8-24z" fill="'+outer.c+'"/>'
-        +'<path d="M42 52l-8 44 12 4 8-36z" fill="'+outer.c+'"/>'
-        +'<path d="M108 52l8 44-12 4-8-36z" fill="'+outer.c+'"/>';
-    if(outer.s==='西裝外套')out+='<path d="M70 43l-6 18 8 4z" fill="rgba(0,0,0,.18)"/>'
-      +'<path d="M80 43l6 18-8 4z" fill="rgba(0,0,0,.18)"/>';
-  }
-  /* 配件 */
-  if(acc.s==='後背包'||acc.s==='肩背包'){
-    out+='<rect x="104" y="86" width="26" height="34" rx="7" fill="'+acc.c+'"/>'
-        +'<path d="M104 92l-16-34" stroke="'+acc.c+'" stroke-width="5" fill="none"/>';
-  }else if(acc.s==='棒球帽'){
-    out+='<path d="M59 22a16 12 0 0 1 32 0z" fill="'+acc.c+'"/>'
-        +'<rect x="84" y="19" width="20" height="5" rx="2.5" fill="'+acc.c+'"/>';
-  }else if(acc.s==='圍巾'){
-    out+='<rect x="60" y="42" width="30" height="10" rx="5" fill="'+acc.c+'"/>'
-        +'<rect x="80" y="50" width="9" height="30" rx="4" fill="'+acc.c+'"/>';
-  }else if(acc.s==='手錶'){
-    out+='<circle cx="40" cy="102" r="6" fill="'+acc.c+'"/><circle cx="40" cy="102" r="2.6" fill="#fff"/>';
-  }else if(acc.s==='耳環'){
-    out+='<circle cx="59" cy="34" r="3.4" fill="'+acc.c+'"/><circle cx="91" cy="34" r="3.4" fill="'+acc.c+'"/>';
-  }
-  return '<svg viewBox="0 0 150 210" role="img" aria-label="穿搭示意圖">'+out+'</svg>';
-}
+function fsEsc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
+function fsItem(gender,part,sel){return FS_ITEMS[gender][part][sel[part]];}
 function fsHsl(hex){
   var r=parseInt(hex.slice(1,3),16)/255,g=parseInt(hex.slice(3,5),16)/255,b=parseInt(hex.slice(5,7),16)/255;
   var mx=Math.max(r,g,b),mn=Math.min(r,g,b),l=(mx+mn)/2,h=0,s=0;
@@ -394,14 +378,10 @@ function fsHsl(hex){
   return {h:h,s:s,l:l};
 }
 function fsIsNeutral(hex){
-  var c=FS_COLORS.filter(function(x){return x.hex===hex;})[0];
-  if(c)return !!c.neu;
-  var hsl=fsHsl(hex);return hsl.s<0.16||hsl.l>0.92||hsl.l<0.14;
+  var hsl=fsHsl(hex);return hsl.s<0.18||hsl.l>0.9||hsl.l<0.16||(hsl.l>0.78&&hsl.s<0.45);
 }
-function fsScore(sel){
-  var parts=['top','outer','bottom','shoes','acc'].filter(function(p){
-    return !(p==='outer'&&sel.outer.s==='無外套')&&!(p==='acc'&&sel.acc.s==='無配件');});
-  var cols=parts.map(function(p){return sel[p].c;});
+function fsScore(gender,sel){
+  var cols=FS_PARTS.map(function(p){return fsItem(gender,p[0],sel).hex;});
   var neu=cols.filter(fsIsNeutral).length;
   var sat=cols.filter(function(c){return !fsIsNeutral(c);});
   var score=78,tips=[];
@@ -411,9 +391,6 @@ function fsScore(sel){
   if(sat.length===0){score+=2;tips.push('全中性色很安全，加一個點綴色會更亮眼');}
   var uniq={};cols.forEach(function(c){uniq[c]=1;});
   if(Object.keys(uniq).length<=3){score+=4;tips.push('顏色種類少，看起來乾淨俐落');}
-  var has=function(hex){return cols.indexOf(hex)>=0;};
-  if(has('#23262b')&&has('#6b4a35')){score-=6;tips.push('黑配咖啡容易顯濁，換深藍或灰會更順');}
-  if(has('#7e2a3a')&&has('#2e5e4e')){score-=6;tips.push('酒紅配墨綠對比強，面積一大一小比較好');}
   var ls=cols.map(function(c){return fsHsl(c).l;});
   if(Math.max.apply(null,ls)-Math.min.apply(null,ls)>0.55){score+=4;tips.push('明暗對比夠，層次分明');}
   if(Math.max.apply(null,ls)<0.35){score-=5;tips.push('整體偏暗，鞋子或上衣換淺色提亮');}
@@ -423,60 +400,16 @@ function fsScore(sel){
 function fsBand(){
   var t=FS.temp;
   if(t==null)return 'mild';
-  if(t>=28)return 'hot';if(t>=23)return 'warm';if(t>=18)return 'mild';
-  if(t>=13)return 'cool';return 'cold';
+  if(t>26)return 'warm';if(t>=18)return 'mild';return 'cold';
 }
 function fsLooks(gender){
-  var p=fsPalette(),band=fsBand(),rain=(FS.rain!=null&&FS.rain>=50);
-  var main=p.colors[0],sub=p.colors[1],acc=p.colors[2];
-  var outerName=gender==='f'?'風衣':'防風外套';
-  function outer(casual){
-    if(rain)return {s:outerName,c:'#27436e'};
-    if(band==='hot'||band==='warm')return {s:'無外套',c:'#9aa1ab'};
-    if(band==='mild')return casual?{s:outerName,c:main}:{s:'西裝外套',c:'#27436e'};
-    if(band==='cool')return casual?{s:'牛仔外套',c:'#4a6fa5'}:{s:'西裝外套',c:'#23262b'};
-    return {s:'大衣',c:'#6b4a35'};
-  }
-  var wxTxt=FS.temp==null?'依季節預設':Math.round(FS.temp)+'°C'+(rain?'、有雨':'');
-  var sets;
-  if(gender==='m'){
-    sets=[
-     {occ:'日常休閒',sel:{top:{s:band==='cold'?'帽T':'T恤',c:sub},outer:outer(true),
-       bottom:{s:band==='hot'&&!rain?'短褲':'牛仔褲',c:rain?'#23262b':'#4a6fa5'},
-       shoes:{s:'白鞋',c:'#f7f7f4'},acc:{s:rain?'後背包':'棒球帽',c:acc}},
-      why:wxTxt+'：'+(rain?'深色下身不怕濺濕，外套擋雨；':'輕鬆好活動，')+'用今日點綴色小面積提亮。'},
-     {occ:'上班通勤',sel:{top:{s:'襯衫',c:'#a8c8e8'},outer:band==='hot'||band==='warm'?{s:'無外套',c:'#9aa1ab'}:{s:'西裝外套',c:'#27436e'},
-       bottom:{s:'西裝褲',c:'#23262b'},shoes:{s:'皮鞋',c:'#6b4a35'},acc:{s:'手錶',c:'#23262b'}},
-      why:wxTxt+'：淺藍襯衫配深色西裝褲最穩，'+(band==='cold'?'外層大衣保暖不臃腫。':'需要正式感再加西裝外套。')},
-     {occ:'約會／外出',sel:{top:{s:band==='hot'?'Polo衫':'針織衫',c:main},outer:outer(false),
-       bottom:{s:'長褲',c:'#b8a27e'},shoes:{s:'白鞋',c:'#f7f7f4'},acc:{s:'手錶',c:acc}},
-      why:wxTxt+'：今日主色上衣配卡其下身，乾淨又有記憶點。'}];
-  }else{
-    sets=[
-     {occ:'日常休閒',sel:{top:{s:band==='cold'?'帽T':'T恤',c:sub},outer:outer(true),
-       bottom:{s:rain?'牛仔褲':(band==='hot'?'短裙':'長裙'),c:rain?'#23262b':main},
-       shoes:{s:'白鞋',c:'#f7f7f4'},acc:{s:'肩背包',c:acc}},
-      why:wxTxt+'：'+(rain?'雨天改深色牛仔褲，不怕濺濕；':'裙裝配白鞋輕盈，')+'包包用點綴色收尾。'},
-     {occ:'上班通勤',sel:{top:{s:'襯衫',c:'#f7f7f4'},outer:band==='hot'||band==='warm'?{s:'無外套',c:'#9aa1ab'}:{s:'西裝外套',c:'#27436e'},
-       bottom:{s:'長褲',c:'#23262b'},shoes:{s:'高跟鞋',c:'#23262b'},acc:{s:'肩背包',c:'#6b4a35'}},
-      why:wxTxt+'：白襯衫黑長褲俐落，'+(band==='cold'?'外搭大衣保暖。':'西裝外套一穿就有專業感。')},
-     {occ:'約會／外出',sel:{top:{s:band==='hot'?'細肩帶':'針織上衣',c:main},outer:outer(true),
-       bottom:{s:band==='cold'?'長褲':'長裙',c:sub},shoes:{s:band==='hot'?'涼鞋':'高跟鞋',c:acc},
-       acc:{s:'耳環',c:'#f2c94c'}},
-      why:wxTxt+'：今日主色上衣配淺色下身，耳環和鞋子小面積呼應。'}];
-  }
+  var band=fsBand(),rain=(FS.rain!=null&&FS.rain>=50);
+  var sets=FS_LOOKS[gender][band].slice();
+  if(rain)sets[0]=FS_LOOKS[gender].rain;
   return sets;
 }
-function fsColorName(hex){
-  var c=FS_COLORS.filter(function(x){return x.hex===hex;})[0];
-  if(c)return c.n;
-  var p=fsPalette(),i=p.colors.indexOf(hex);
-  return i>=0?p.names[i]:hex;
-}
-function fsItemsText(sel){
-  return FS_PARTS.filter(function(p){
-    return !(p[0]==='outer'&&sel.outer.s==='無外套')&&!(p[0]==='acc'&&sel.acc.s==='無配件');
-  }).map(function(p){return fsColorName(sel[p[0]].c)+sel[p[0]].s;}).join('＋');
+function fsItemsText(gender,sel){
+  return FS_PARTS.map(function(p){return fsItem(gender,p[0],sel).n;}).join('＋');
 }
 function fsSwatches(colors,names,clickable){
   return '<div class="fs-swatches">'+colors.map(function(c,i){
@@ -498,49 +431,66 @@ function fsCopyFallback(hex){
   var ta=document.createElement('textarea');ta.value=hex;document.body.appendChild(ta);
   ta.select();try{document.execCommand('copy');}catch(e){}document.body.removeChild(ta);
 }
+function fsNearest(gender,part,hex){
+  var target=fsHsl(hex),best=0,bestD=1e9;
+  FS_ITEMS[gender][part].forEach(function(it,i){
+    var h=fsHsl(it.hex);
+    var dh=Math.min(Math.abs(h.h-target.h),360-Math.abs(h.h-target.h))/180;
+    var d=dh*dh+(h.s-target.s)*(h.s-target.s)+(h.l-target.l)*(h.l-target.l)*2;
+    if(d<bestD){bestD=d;best=i;}
+  });
+  return best;
+}
 function fsApplyPalette(){
   var p=fsPalette(),sel=FS.sel[FS.gender];
-  sel.outer.c=p.colors[0];sel.top.c=p.colors[1];sel.acc.c=p.colors[2];
-  if(sel.outer.s==='無外套')sel.outer.s=FS.gender==='f'?'風衣':'防風外套';
-  if(sel.acc.s==='無配件')sel.acc.s=FS.gender==='f'?'肩背包':'後背包';
+  sel.outer=fsNearest(FS.gender,'outer',p.colors[0]);
+  sel.top=fsNearest(FS.gender,'top',p.colors[1]);
+  sel.acc=fsNearest(FS.gender,'acc',p.colors[2]);
   fsSave();fsRenderMixer();
-  var t=document.getElementById('fs-toast');if(t)t.textContent='已套用到搭配器：外套主色、上衣輔色、配件點綴色';
+  var t=document.getElementById('fs-toast');
+  if(t)t.textContent='已套用到搭配器：外套選最接近主色、上衣輔色、配件點綴色的單品';
   var el=document.getElementById('sec-mixer');if(el)el.scrollIntoView({behavior:'smooth'});
 }
 function fsGender(g){FS.gender=g;fsSave();fsRenderAll();}
-function fsPick(part,style){FS.sel[FS.gender][part].s=style;fsSave();fsRenderMixer();}
-function fsColor(part,hex){FS.sel[FS.gender][part].c=hex;fsSave();fsRenderMixer();}
+function fsPick(part,idx){FS.sel[FS.gender][part]=idx;fsSave();fsRenderMixer();}
 function fsRenderLooks(){
   var box=document.getElementById('fs-looks');if(!box)return;
   box.innerHTML=fsLooks(FS.gender).map(function(l){
     return '<div class="card"><div class="label">'+l.occ+'</div>'
-      +'<div class="fs-fig">'+fsSVG(l.sel,FS.gender)+'</div>'
-      +'<div class="fs-items">'+fsEsc(fsItemsText(l.sel))+'</div>'
+      +fsImg(l.img,700,l.items,'fs-look-photo')
+      +'<div class="fs-items">'+fsEsc(l.items)+'</div>'
       +'<div class="note">'+fsEsc(l.why)+'</div></div>';
   }).join('');
   var note=document.getElementById('fs-wx-note');
   if(note)note.textContent=FS.wxSrc==='live'
-    ?'依所在地區即時天氣（'+Math.round(FS.temp)+'°C、降雨機率 '+(FS.rain==null?'—':FS.rain+'%')+'）調整厚薄與雨天單品。'
+    ?'依所在地區即時天氣（'+Math.round(FS.temp)+'°C、降雨機率 '+(FS.rain==null?'—':FS.rain+'%')+'）選照片厚薄，雨天日常改深色款。'
     :(FS.wxSrc==='server'
-      ?'依每日重建天氣（'+Math.round(FS.temp)+'°C、降雨機率 '+(FS.rain==null?'—':FS.rain+'%')+'）；允許定位後改所在地區即時值。'
-      :'天氣資料暫缺，先依季節預設給建議；允許定位後自動改依即時天氣。');
+      ?'依每日重建天氣（'+Math.round(FS.temp)+'°C、降雨機率 '+(FS.rain==null?'—':FS.rain+'%')+'）選照片厚薄；允許定位後改所在地區即時值。'
+      :'天氣資料暫缺，先依季節預設選照片；允許定位後自動改依即時天氣。');
 }
 function fsRenderPalette(){
   var p=fsPalette();
   var name=document.getElementById('fs-pal-name');
   if(name)name.textContent=p.name;
+  var photo=document.getElementById('fs-pal-photo');
+  if(photo)photo.innerHTML=fsImg(p.img,900,p.name+'配色穿搭','fs-pal-photo');
   var box=document.getElementById('fs-pal');
   if(box)box.innerHTML=fsSwatches(p.colors,p.names,true);
   var ov=document.getElementById('fs-ov-sw');
   if(ov)ov.innerHTML=p.colors.map(function(c){return '<i style="background:'+c+'"></i>';}).join('');
+  var ovp=document.getElementById('fs-ov-photo');
+  if(ovp)ovp.innerHTML=fsImg(p.img,500,p.name+'配色穿搭','fs-ov-photo');
   var ovn=document.getElementById('fs-ov-name');
   if(ovn)ovn.textContent=p.name+' · '+p.names.join('／');
 }
 function fsRenderMixer(){
   var sel=FS.sel[FS.gender];
   var prev=document.getElementById('fs-preview');
-  if(prev)prev.innerHTML=fsSVG(sel,FS.gender);
-  var sc=fsScore(sel);
+  if(prev)prev.innerHTML='<div class="fs-collage">'+FS_PARTS.map(function(p){
+    var it=fsItem(FS.gender,p[0],sel);
+    return fsImg(it.img,600,it.n,'').replace('</div>','<span class="tag2">'+p[1]+' · '+fsEsc(it.n)+'</span></div>');
+  }).join('')+'</div>';
+  var sc=fsScore(FS.gender,sel);
   var scoreEl=document.getElementById('fs-score');
   if(scoreEl)scoreEl.textContent=sc.score;
   var tips=document.getElementById('fs-tips');
@@ -549,17 +499,15 @@ function fsRenderMixer(){
   if(ctl){
     ctl.innerHTML=FS_PARTS.map(function(p){
       var part=p[0];
-      var opts=FS_STYLES[FS.gender][part].map(function(s){
-        return '<button type="button" class="fs-opt'+(sel[part].s===s?' on':'')
-          +'" onclick="fsPick(\\''+part+'\\',\\''+s+'\\')">'+s+'</button>';
+      var opts=FS_ITEMS[FS.gender][part].map(function(it,i){
+        return '<button type="button" class="fs-item'+(sel[part]===i?' on':'')
+          +'" onclick="fsPick(\\''+part+'\\','+i+')" aria-label="'+fsEsc(it.n)+'">'
+          +fsImg(it.img,300,it.n,'')
+          +'<span class="iname">'+fsEsc(it.n)+'<br>'+fsEsc(it.c)+'</span></button>';
       }).join('');
-      var dots=FS_COLORS.map(function(c){
-        return '<button type="button" class="fs-dot'+(sel[part].c===c.hex?' on':'')
-          +'" style="background:'+c.hex+'" title="'+c.n+' '+c.hex+'" aria-label="'+c.n
-          +'" onclick="fsColor(\\''+part+'\\',\\''+c.hex+'\\')"></button>';
-      }).join('');
-      return '<div class="fs-part"><div class="plabel">'+p[1]+' · '+fsEsc(fsColorName(sel[part].c)+sel[part].s)
-        +'</div><div class="fs-opts">'+opts+'</div><div class="fs-colors">'+dots+'</div></div>';
+      return '<div class="fs-part"><div class="plabel">'+p[1]+' · '
+        +fsEsc(fsItem(FS.gender,part,sel).n)+'</div>'
+        +'<div class="fs-itemgrid">'+opts+'</div></div>';
     }).join('');
   }
   fsRenderFavs();
@@ -571,18 +519,21 @@ function fsRenderFavs(){
     return;
   }
   box.innerHTML=FS.favs.map(function(f,i){
-    var cols=['top','outer','bottom','shoes','acc'].map(function(p){return f.sel[p].c;});
-    return '<div class="fs-fav"><span class="fs-mini">'
-      +cols.map(function(c){return '<i style="background:'+c+'"></i>';}).join('')
-      +'</span><span style="flex:1;min-width:140px">'+(f.gender==='f'?'女裝':'男裝')+' · '
-      +fsEsc(fsItemsText(f.sel))+'<br><span class="muted">配色評分 '+f.score+' · '+fsEsc(f.date)+'</span></span>'
+    var thumbs=FS_PARTS.map(function(p){
+      var it=fsItem(f.gender,p[0],f.sel);
+      return '<img src="https://images.pexels.com/photos/'+it.img+'/pexels-photo-'+it.img
+        +'.jpeg?auto=compress&cs=tinysrgb&w=120" alt="'+fsEsc(it.n)+'" loading="lazy" onerror="this.remove()">';
+    }).join('');
+    return '<div class="fs-fav"><span class="fs-favthumbs">'+thumbs+'</span>'
+      +'<span style="flex:1;min-width:140px">'+(f.gender==='f'?'女裝':'男裝')+' · '
+      +fsEsc(fsItemsText(f.gender,f.sel))+'<br><span class="muted">配色評分 '+f.score+' · '+fsEsc(f.date)+'</span></span>'
       +'<button type="button" class="fs-btn" onclick="fsLoadFav('+i+')">穿這套</button>'
       +'<button type="button" class="fs-btn" onclick="fsDelFav('+i+')">刪除</button></div>';
   }).join('');
 }
 function fsSaveFav(){
   var sel=JSON.parse(JSON.stringify(FS.sel[FS.gender]));
-  FS.favs.unshift({gender:FS.gender,sel:sel,score:fsScore(sel).score,
+  FS.favs.unshift({gender:FS.gender,sel:sel,score:fsScore(FS.gender,sel).score,
     date:new Date().toISOString().slice(0,10)});
   FS.favs=FS.favs.slice(0,20);fsSave();fsRenderFavs();
   var t=document.getElementById('fs-toast');if(t)t.textContent='已收藏，存在這台裝置的瀏覽器裡';
@@ -606,8 +557,8 @@ function initFashion(){
   fsLoad();
   var main=document.querySelector('.wx-main');
   var rainEl=document.querySelector('.wx-rain');
-  var tm=main?main.textContent.match(/(-?\d+(?:\.\d+)?)\s*°C/):null;
-  var rm=rainEl?rainEl.textContent.match(/(\d+)\s*%/):null;
+  var tm=main?main.textContent.match(/(-?\\d+(?:\\.\\d+)?)\\s*°C/):null;
+  var rm=rainEl?rainEl.textContent.match(/(\\d+)\\s*%/):null;
   if(tm){FS.temp=parseFloat(tm[1]);FS.rain=rm?parseInt(rm[1],10):null;FS.wxSrc='server';}
   else{
     var seasonal=[16,17,20,24,27,29,30,30,28,25,21,18];
@@ -1088,6 +1039,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     cards.append(
         '<div class="card click" onclick="goTab(\'fashion\',\'sec-fashion\')">'
         f'<div class="label">{icon("shirt")}時尚 · 今日推薦配色<span class="more">點看穿搭 ›</span></div>'
+        '<div id="fs-ov-photo"></div>'
         '<div class="ov-sw" id="fs-ov-sw"></div>'
         '<div class="value" style="font-size:18px" id="fs-ov-name">今日配色</div>'
         '<div class="note">依天氣給三套，男女可切換；點進去自己搭配。</div></div>')
@@ -1372,7 +1324,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
                     '傳統市場、超市、百貨超市分欄；特價、會員價、買一送一分開標。'
                     '查不到可靠價格的格子顯示待更新，不編數字。</div>')
 
-    # ---- 時尚（2026-12-24 新增：今日穿搭/每日配色/自己搭配器，SVG 示意圖）----
+    # ---- 時尚（真人模特兒照片版：今日穿搭/每日配色/自己搭配器，照片來源 Pexels）----
     fashion = [
         f'<div class="section" id="sec-fashion">{icon("shirt")}時尚</div>',
         '<div class="fs-seg" role="group" aria-label="男裝女裝切換">'
@@ -1382,14 +1334,14 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         '<div class="foot" id="fs-wx-note" style="margin:0 0 10px"></div>',
         '<div class="fs-looks" id="fs-looks"></div>',
         f'<div class="section">{icon("shirt")}配色靈感 · <span id="fs-pal-name"></span></div>',
-        '<div class="card"><div id="fs-pal"></div>'
+        '<div class="card"><div id="fs-pal-photo"></div><div id="fs-pal"></div>'
         '<div class="note">每天換一組。點色票複製色碼。</div>'
         '<div class="fs-actions"><button type="button" class="fs-btn solid" '
         'onclick="fsApplyPalette()">套用到搭配器</button></div>'
         '<div class="fs-toast" id="fs-toast"></div></div>',
         f'<div class="section" id="sec-mixer">{icon("shirt")}自己搭配器</div>',
         '<div class="fs-mixer">'
-        '<div class="card fs-preview"><div class="fs-fig" id="fs-preview"></div>'
+        '<div class="card fs-preview"><div id="fs-preview"></div>'
         '<div class="label">配色評分</div><div class="fs-score" id="fs-score">—</div>'
         '<div class="note" id="fs-tips" style="text-align:left"></div>'
         '<div class="fs-actions" style="justify-content:center">'
@@ -1397,8 +1349,8 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         '<div class="card" id="fs-controls"></div></div>',
         f'<div class="section">{icon("shirt")}我的收藏</div>',
         '<div class="card" id="fs-favs"></div>',
-        '<div class="foot">穿搭圖是程式畫的示意圖（不是照片），配色與款式僅供參考；'
-        '今日三套依頁面天氣調整厚薄，雨天優先深色下身與防風外套。'
+        '<div class="foot">照片來源：Pexels 免費圖庫（真人模特兒與實體單品），配色與款式僅供參考；'
+        '今日三套依頁面天氣選厚薄，雨天日常改深色款。'
         '收藏存在這台裝置的瀏覽器（localStorage），換裝置不會同步。</div>',
     ]
 
