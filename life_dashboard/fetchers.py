@@ -643,3 +643,85 @@ def fetch_news(max_items: int = 60):
 def write_news_json(path: str, news: dict) -> None:
     with open(path, "w", encoding="utf-8") as f:
         json.dump(news, f, ensure_ascii=False, indent=1)
+
+
+# ---- 薪資：公司層（公開資訊觀測站非主管全時員工薪資，年度）----
+# 行業層（主計總處年薪中位數/平均、月薪中位數）為查證後填入
+# data_life/salary.json 的種子資料（每年 11 月底/每月公布，人工更新）；
+# 公司層每年 6 月底統一揭示，種子年度落後時自動向 MOPS 抓新年度，
+# 抓不到就用種子，不編數字。使用者個人薪資只存在瀏覽器，不經此處。
+def _mops_salary_year(roc_year: int):
+    """抓上市+上櫃該年度非主管全時員工薪資，回傳 (產業名表, 公司陣列) 或 None。
+    公司陣列格式與 salary.json 種子相同：
+    [代號, 名稱, 產業索引, 上櫃1/上市0, 員工人數, 平均仟元, 平均年增%, 中位數仟元]"""
+    import html as _html
+    import re as _re
+
+    def clean(s):
+        return _html.unescape(_re.sub(r"<[^>]+>", "", s)).replace("\xa0", "").strip()
+
+    def num(s):
+        s = clean(s).replace(",", "").rstrip("%")
+        try:
+            return float(s)
+        except Exception:
+            return None
+
+    companies = []
+    for typek in ("sii", "otc"):
+        data = urllib.parse.urlencode(
+            {"step": "1", "firstin": "1", "TYPEK": typek,
+             "RYEAR": str(roc_year), "code": ""}).encode()
+        req = urllib.request.Request(
+            "https://mopsov.twse.com.tw/mops/web/ajax_t100sb15", data=data,
+            headers={**UA, "Referer": "https://mopsov.twse.com.tw/mops/web/t100sb15"})
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            body = resp.read().decode("utf-8", "ignore")
+        for row in _re.findall(r"<tr[^>]*>(.*?)</tr>", body, _re.S):
+            cells = _re.findall(r"<td[^>]*>(.*?)</td>", row, _re.S)
+            if len(cells) < 11:
+                continue
+            code = clean(cells[1])
+            if not _re.fullmatch(r"\d{4}", code):
+                continue
+            companies.append({
+                "industry": clean(cells[0]), "code": code,
+                "name": clean(cells[2]), "otc": 1 if typek == "otc" else 0,
+                "employees": num(cells[4]), "avg_k": num(cells[5]),
+                "avg_yoy": num(cells[7]), "median_k": num(cells[8])})
+    if len(companies) < 500:  # 明顯不完整就不用，避免半套資料
+        return None
+    inds = sorted({c["industry"] for c in companies})
+    idx = {n: i for i, n in enumerate(inds)}
+    arr = [[c["code"], c["name"], idx[c["industry"]], c["otc"],
+            int(c["employees"]) if c["employees"] else None,
+            int(c["avg_k"]) if c["avg_k"] else None,
+            c["avg_yoy"],
+            int(c["median_k"]) if c["median_k"] else None]
+           for c in companies]
+    return inds, arr
+
+
+def fetch_salary(seed: dict) -> dict:
+    """回傳薪資資料 dict（種子 + 必要時更新公司層年度）。
+    公司薪資每年 6 月底揭示前一年度：7 月起最新年度 = 今年-1，之前 = 今年-2。"""
+    if not seed:
+        return {}
+    out = dict(seed)
+    now = now_taipei()
+    latest_year = now.year - 1 if now.month >= 7 else now.year - 2
+    if int(out.get("company_year") or 0) < latest_year:
+        try:
+            got = _mops_salary_year(latest_year - 1911)
+        except Exception:
+            got = None
+        if got:
+            inds, arr = got
+            out["mops_industries"] = inds
+            out["companies"] = arr
+            out["company_year"] = latest_year
+            out["company_label"] = (
+                f"{latest_year - 1911}年度上市櫃公司非擔任主管職務之"
+                "全時員工薪資（平均數/中位數，仟元）")
+            out["company_fetched"] = now.strftime("%Y-%m-%d")
+    return out

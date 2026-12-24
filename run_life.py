@@ -100,6 +100,13 @@ def main():
                 print(f"  freeway error: {e}")
     configs = render.load_configs(base)
     apply_flight_history(base, configs)
+    # 薪資公司層：種子年度落後時自動抓 MOPS 新年度，抓不到用種子
+    configs["salary"] = fetchers.fetch_salary(configs.get("salary") or {})
+    sal = configs["salary"]
+    if sal:
+        print(f"salary: 行業 {len(sal.get('industries', []))} 類、"
+              f"公司 {len(sal.get('companies', []))} 家"
+              f"（{sal.get('company_year')} 年度）")
     generated = fetchers.now_taipei().strftime("%Y-%m-%d %H:%M")
     html_text = render.render(data, configs, generated)
     out_dir = os.path.join(base, "output")
