@@ -152,7 +152,14 @@ function cardHTML(s,kind){
   // 清單卡片精簡：只留關鍵數字與標籤；公司介紹與完整指標點進詳情再看
   const dual=s.dual?`<span class="badge">${t('dual_badge')}</span>`:'';
   let body='';
-  if(kind==='rev'){
+  if(kind==='rev'&&!s.qualifies&&!s.held_back){
+    // 分數最高未列入：已被防追高/觸發檢查擋下，不是右下角正式清單。
+    // 不顯示參考進場/止損，避免高檔股看起來像可進場（2026-12-24 6416 誤會）。
+    body=`<div class="grid">
+      <div>${t('close')}<b>${fmt(s.close)}</b></div><div>${t('score')}<b>${s.score.toFixed(0)}</b></div>
+      <div>${t('status')}<b>${t('excluded_not_formal')}</b></div></div>`
+      +(s.exclusion?`<div class="warn">${t('not_included')}：${trDyn(s.exclusion)}</div>`:'');
+  }else if(kind==='rev'){
     body=`<div class="grid">
       <div>${t('close')}<b>${fmt(s.close)}</b></div><div>${t('score')}<b>${s.score.toFixed(0)}</b></div>
       <div>${t('ref_entry')}<b>${fmt(s.entry)}</b></div><div>${t('stop')}<b>${fmt(s.stop)}</b></div>
