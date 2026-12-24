@@ -17,7 +17,14 @@ from datetime import date, timedelta
 CSS = """
 *{box-sizing:border-box}
 :root{color-scheme:light dark;--bg:#f6f7f9;--surface:#fff;--text:#1c2430;--muted:#667085;--border:#dde3ea;--accent:#2563eb;--on-accent:#fff}
-@media(prefers-color-scheme:dark){:root{--bg:#10141b;--surface:#1a212d;--text:#e8edf4;--muted:#9aa7b8;--border:#2c3646;--accent:#5b8cff;--on-accent:#0b1220}}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10141b;--surface:#1a212d;--text:#e8edf4;--muted:#9aa7b8;--border:#2c3646;--accent:#5b8cff;--on-accent:#0b1220}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#10141b;--surface:#1a212d;--text:#e8edf4;--muted:#9aa7b8;--border:#2c3646;--accent:#5b8cff;--on-accent:#0b1220}
+:root[data-theme=light]{color-scheme:light}
+.themeseg{display:inline-flex;border:1px solid var(--border);border-radius:999px;overflow:hidden;background:var(--surface)}
+.themeseg button{border:none;background:transparent;color:var(--text);padding:7px 12px;font-size:13px;cursor:pointer}
+.themeseg button.on{background:var(--accent);color:var(--on-accent);font-weight:700}
+.headctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.anomaly{display:inline-block;background:#d97706;color:#fff;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:700;margin-bottom:6px}
 body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif}
 .wrap{max-width:1600px;margin:0 auto;padding:16px}
 h1{font-size:24px;margin:0}.sub{color:var(--muted);font-size:13px;margin-top:4px;line-height:1.6}
@@ -949,9 +956,10 @@ function fsIllustration(gender,sel){
   s+='<rect width="320" height="600" fill="url(#fsbg)"/>';
   s+='<path d="M52 600 V210 Q52 60 160 60 Q268 60 268 210 V600 Z" fill="rgba(255,255,255,.45)"/>';
   s+='<ellipse cx="160" cy="562" rx="96" ry="16" fill="rgba(90,60,30,.18)"/>';
-  /* 後髮（女） */
-  if(F)s+='<path d="M120 92 Q110 168 116 232 Q122 250 136 242 L138 110 Z" fill="'+hair+'"/>'
-        +'<path d="M200 92 Q210 168 204 232 Q198 250 184 242 L182 110 Z" fill="'+hair+'"/>';
+  /* 後髮（女）：整片流線長髮，波浪髮尾收尖 */
+  if(F)s+='<path d="M160 22 C118 22 104 58 106 104 C107 140 100 176 108 214 C112 236 104 252 116 262 C124 268 132 258 134 240 C136 214 132 190 134 160 L186 160 C188 190 184 214 186 240 C188 258 196 268 204 262 C216 252 208 236 212 214 C220 176 213 140 214 104 C216 58 202 22 160 22 Z" fill="'+hair+'"/>'
+        +'<path d="M122 60 C114 110 118 170 124 226" stroke="rgba(255,220,190,.28)" stroke-width="5" fill="none" stroke-linecap="round"/>'
+        +'<path d="M198 60 C206 110 202 170 196 226" stroke="rgba(255,220,190,.22)" stroke-width="5" fill="none" stroke-linecap="round"/>';
   /* 腿（皮膚底，褲/裙覆蓋） */
   var legW=F?17:20;
   [-1,1].forEach(function(d){
@@ -999,7 +1007,7 @@ function fsIllustration(gender,sel){
         +'<rect x="'+(fx-17)+'" y="430" width="34" height="12" rx="4" fill="'+fsShade(shoes.hex,0.8)+'"/>'
         +'<rect x="'+Math.min(heel,toe)+'" y="534" width="48" height="9" rx="4" fill="'+fsShade(shoes.hex,0.6)+'"/>';
     }else if(shoeStyle==='高跟'||shoeStyle==='高跟鞋'){
-      s+='<path d="M'+heel+' 514 Q'+fx+' 508 '+toe+' 532 Q'+(toe+d*4)+' 542 '+(toe-d*8)+' 542 L'+(fx-d*6)+' 542 L'+(heel+d*4)+' 556 L'+(heel-d*3)+' 556 L'+heel+' 532 Z" fill="'+shoes.hex+'" stroke="'+fsShade(shoes.hex,0.7)+'" stroke-width="2"/>';
+      s+='<path d="M'+heel+' 512 Q'+(fx+d*4)+' 504 '+toe+' 530 Q'+(toe+d*4)+' 542 '+(toe-d*8)+' 542 L'+(fx-d*6)+' 542 L'+(heel+d*4)+' 556 L'+(heel-d*3)+' 556 L'+heel+' 532 Z" fill="'+shoes.hex+'" stroke="'+fsShade(shoes.hex,0.7)+'" stroke-width="2"/>';
     }else if(shoeStyle==='涼鞋'){
       s+='<rect x="'+Math.min(heel,toe)+'" y="540" width="48" height="10" rx="5" fill="'+shoes.hex+'" stroke="'+fsShade(shoes.hex,0.7)+'" stroke-width="2"/>'
         +'<path d="M'+(fx-13)+' 542 Q'+fx+' 518 '+(fx+d*19)+' 540" stroke="'+shoes.hex+'" stroke-width="7" fill="none"/>'
@@ -1009,26 +1017,45 @@ function fsIllustration(gender,sel){
       s+='<path d="M'+heel+' 522 Q'+(fx+d*6)+' 510 '+toe+' 532 Q'+(toe+d*6)+' 546 '+(toe-d*10)+' 548 L'+heel+' 548 Z" fill="'+shoes.hex+'" stroke="'+fsShade(shoes.hex,0.65)+'" stroke-width="2"/>'
         +'<path d="M'+(fx-d*8)+' 524 Q'+fx+' 518 '+(fx+d*14)+' 528" stroke="rgba(255,255,255,.5)" stroke-width="3" fill="none"/>'
         +'<rect x="'+Math.min(heel,toe)+'" y="546" width="48" height="7" rx="3" fill="'+fsShade(shoes.hex,0.55)+'"/>';
-    }else{
-      s+='<path d="M'+heel+' 516 Q'+(fx-d*4)+' 506 '+(fx+d*14)+' 518 Q'+toe+' 526 '+toe+' 540 L'+heel+' 540 Z" fill="'+shoes.hex+'" stroke="'+fsShade(shoes.hex,0.72)+'" stroke-width="2"/>'
-        +'<rect x="'+(Math.min(heel,toe)-1)+'" y="538" width="50" height="11" rx="5" fill="#ffffff" stroke="#d8d2c8" stroke-width="1.6"/>'
-        +'<path d="M'+(fx-d*7)+' 518 L'+(fx+d*7)+' 527 M'+(fx-d*2)+' 513 L'+(fx+d*12)+' 523" stroke="rgba(255,255,255,.9)" stroke-width="3"/>';
+    }else{ /* 運動鞋：側面輪廓，鞋頭圓弧、厚鞋底、鞋帶 */
+      var soleY=548,topY=516;
+      s+='<path d="M'+heel+' '+(topY+6)+' C'+(heel+d*2)+' '+topY+' '+(fx-d*10)+' '+(topY-2)+' '+(fx-d*2)+' '+(topY+4)
+        +' C'+(fx+d*10)+' '+(topY+12)+' '+(toe-d*6)+' '+(topY+16)+' '+toe+' '+(topY+24)
+        +' C'+(toe+d*3)+' '+(soleY-6)+' '+(toe-d*4)+' '+soleY+' '+(fx+d*8)+' '+soleY
+        +' L'+heel+' '+soleY+' C'+(heel-d*3)+' '+(soleY-10)+' '+(heel-d*2)+' '+(topY+16)+' '+heel+' '+(topY+6)+' Z" fill="'+shoes.hex+'" stroke="'+fsShade(shoes.hex,0.7)+'" stroke-width="2"/>'
+        +'<path d="M'+(heel-d*1)+' '+(soleY-2)+' L'+(toe+d*1)+' '+(soleY-2)+' L'+(toe+d*2)+' '+(soleY+8)+' Q'+fx+' '+(soleY+13)+' '+(heel-d*2)+' '+(soleY+8)+' Z" fill="#ffffff" stroke="#d8d2c8" stroke-width="1.6"/>'
+        +'<path d="M'+(heel+d*4)+' '+(soleY+3)+' L'+(toe-d*2)+' '+(soleY+3)+'" stroke="'+fsShade(shoes.hex,0.85)+'" stroke-width="2.4"/>'
+        +'<path d="M'+(fx-d*8)+' '+(topY+8)+' l'+(d*11)+' 5 M'+(fx-d*4)+' '+(topY+14)+' l'+(d*11)+' 5 M'+fx+' '+(topY+20)+' l'+(d*11)+' 5" stroke="rgba(255,255,255,.95)" stroke-width="3" stroke-linecap="round"/>'
+        +'<path d="M'+heel+' '+(topY+8)+' C'+(heel+d*8)+' '+(topY+14)+' '+(heel+d*9)+' '+(soleY-12)+' '+(heel+d*7)+' '+soleY+'" stroke="'+fsShade(shoes.hex,0.75)+'" stroke-width="2" fill="none"/>'
+        +'<ellipse cx="'+(fx-d*6)+'" cy="'+(topY+3)+'" rx="10" ry="4.5" fill="'+fsShade(shoes.hex,0.8)+'"/>'
+        +'<path d="M'+(toe-d*14)+' '+(topY+20)+' C'+(toe-d*10)+' '+(soleY-8)+' '+(toe-d*12)+' '+(soleY-2)+' '+(toe-d*13)+' '+soleY+'" stroke="'+fsShade(shoes.hex,0.72)+'" stroke-width="1.8" fill="none"/>'
+        +'<path d="M'+(heel-d*2)+' '+(soleY+8)+' Q'+fx+' '+(soleY+13)+' '+(toe+d*2)+' '+(soleY+8)+'" stroke="rgba(90,60,30,.35)" stroke-width="2" fill="none"/>';
     }
   });
-  /* 手臂 */
+  /* 手臂：上臂到手腕漸細的自然形狀，手掌帶手指線 */
   [-1,1].forEach(function(d){
-    var sx=cx+d*sh,sy=shY+8,hx=cx+d*(sh+26),hy=352;
-    s+='<path d="M'+sx+' '+sy+' Q'+(cx+d*(sh+20))+' 240 '+hx+' '+hy+'" stroke="'+sleeveCol+'" stroke-width="'+(F?21:24)+'" fill="none" stroke-linecap="round"/>';
+    var sx=cx+d*sh,sy=shY+6,hx=cx+d*(sh+24),hy=350;
+    var aw=F?13:15; /* 上臂半寬 */
+    s+='<path d="M'+(sx-d*aw)+' '+sy+' C'+(cx+d*(sh+16))+' 200 '+(hx-d*8)+' 292 '+(hx-d*7)+' '+hy
+      +' Q'+hx+' '+(hy+7)+' '+(hx+d*7)+' '+hy
+      +' C'+(hx+d*9)+' 290 '+(cx+d*(sh+26))+' 196 '+(sx+d*aw)+' '+sy
+      +' Q'+sx+' '+(sy-9)+' '+(sx-d*aw)+' '+sy+' Z" fill="'+sleeveCol+'" stroke="'+fsShade(sleeveCol==skin?skin:sleeveCol,0.82)+'" stroke-width="1.6"/>';
     if(!outStyle&&!longSleeve&&topStyle!=='背心'){
-      s+='<path d="M'+sx+' '+sy+' Q'+(cx+d*(sh+13))+' 190 '+(cx+d*(sh+17))+' 216" stroke="'+top.hex+'" stroke-width="'+(F?27:30)+'" fill="none" stroke-linecap="round"/>';
+      s+='<path d="M'+(sx-d*(aw+3))+' '+(sy-2)+' C'+(cx+d*(sh+18))+' 168 '+(cx+d*(sh+20))+' 196 '+(cx+d*(sh+19))+' 218'
+        +' L'+(cx+d*(sh+2))+' 224 C'+(cx+d*(sh+1))+' 192 '+(sx-d*6)+' 160 '+(sx-d*(aw+3))+' '+(sy-2)+' Z" fill="'+top.hex+'" stroke="'+fsShade(top.hex,0.8)+'" stroke-width="1.6"/>';
     }
-    s+='<circle cx="'+hx+'" cy="'+(hy+8)+'" r="11" fill="'+skin+'"/>';
+    /* 手掌：橢圓+指縫線 */
+    s+='<path d="M'+(hx-8)+' '+hy+' C'+(hx-10)+' '+(hy+14)+' '+(hx-6)+' '+(hy+26)+' '+hx+' '+(hy+27)
+      +' C'+(hx+7)+' '+(hy+26)+' '+(hx+10)+' '+(hy+13)+' '+(hx+8)+' '+hy+' Q'+hx+' '+(hy-5)+' '+(hx-8)+' '+hy+' Z" fill="'+skin+'" stroke="'+skinD+'" stroke-width="1.4"/>'
+      +'<path d="M'+(hx-4)+' '+(hy+14)+' v9 M'+hx+' '+(hy+15)+' v10 M'+(hx+4)+' '+(hy+14)+' v9" stroke="'+skinD+'" stroke-width="1.3" stroke-linecap="round"/>';
   });
   /* 上衣軀幹 */
   var topD=fsShade(top.hex,0.78);
   var torso='M'+(cx-sh)+' '+shY+' Q'+cx+' '+(shY-14)+' '+(cx+sh)+' '+shY
     +' L'+(cx+wa+4)+' '+waY+' L'+(cx+wa+6)+' '+(waY+16)+' L'+(cx-wa-6)+' '+(waY+16)+' L'+(cx-wa-4)+' '+waY+' Z';
-  s+='<path d="'+torso+'" fill="'+top.hex+'" stroke="'+topD+'" stroke-width="2"/>';
+  s+='<path d="'+torso+'" fill="'+top.hex+'" stroke="'+topD+'" stroke-width="2"/>'
+    +'<path d="M'+(cx-sh+8)+' '+(shY+18)+' C'+(cx-wa-2)+' 200 '+(cx-wa)+' 238 '+(cx-wa+2)+' '+(waY+8)+'" stroke="'+topD+'" stroke-width="5" fill="none" opacity=".28" stroke-linecap="round"/>'
+    +'<path d="M'+(cx+sh-8)+' '+(shY+18)+' C'+(cx+wa+2)+' 200 '+(cx+wa)+' 238 '+(cx+wa-2)+' '+(waY+8)+'" stroke="rgba(255,255,255,.30)" stroke-width="5" fill="none" stroke-linecap="round"/>';
   if(topStyle==='襯衫'||topStyle==='短袖襯衫'){
     s+='<path d="M'+(cx-20)+' '+(shY-6)+' L'+cx+' '+(shY+26)+' L'+(cx+20)+' '+(shY-6)+' L'+(cx+9)+' '+(shY-12)+' L'+cx+' '+(shY+8)+' L'+(cx-9)+' '+(shY-12)+' Z" fill="'+fsShade(top.hex,0.92)+'" stroke="'+topD+'" stroke-width="1.8"/>'
       +'<path d="M'+cx+' '+(shY+26)+' L'+cx+' '+(waY+14)+'" stroke="'+topD+'" stroke-width="2"/>';
@@ -1108,20 +1135,30 @@ function fsIllustration(gender,sel){
   }
   s+='<ellipse cx="'+cx+'" cy="76" rx="'+(F?33:35)+'" ry="40" fill="'+skin+'"/>';
   /* 臉 */
-  s+='<path d="M'+(cx-19)+' 70 Q'+(cx-12)+' 65 '+(cx-5)+' 70 M'+(cx+5)+' 70 Q'+(cx+12)+' 65 '+(cx+19)+' 70" stroke="#4a3428" stroke-width="2.6" fill="none" stroke-linecap="round"/>'
-    +'<ellipse cx="'+(cx-12)+'" cy="80" rx="3.4" ry="4.6" fill="#33241c"/>'
-    +'<ellipse cx="'+(cx+12)+'" cy="80" rx="3.4" ry="4.6" fill="#33241c"/>'
-    +'<path d="M'+cx+' 84 Q'+(cx+3)+' 94 '+cx+' 97" stroke="'+skinD+'" stroke-width="2" fill="none"/>'
-    +'<path d="M'+(cx-8)+' 106 Q'+cx+' '+(F?113:110)+' '+(cx+8)+' 106 Q'+cx+' 103 '+(cx-8)+' 106 Z" fill="'+(F?'#c96a72':'#b57a63')+'"/>';
+  s+='<path d="M'+(cx-19)+' 69 Q'+(cx-12)+' 64 '+(cx-5)+' 69 M'+(cx+5)+' 69 Q'+(cx+12)+' 64 '+(cx+19)+' 69" stroke="#5a4034" stroke-width="2.4" fill="none" stroke-linecap="round"/>'
+    +'<path d="M'+(cx-17)+' 79 Q'+(cx-12)+' 74 '+(cx-7)+' 79 M'+(cx+7)+' 79 Q'+(cx+12)+' 74 '+(cx+17)+' 79" stroke="#3a2a22" stroke-width="2.2" fill="none" stroke-linecap="round"/>'
+    +'<ellipse cx="'+(cx-12)+'" cy="80" rx="3.2" ry="4.4" fill="#33241c"/>'
+    +'<ellipse cx="'+(cx+12)+'" cy="80" rx="3.2" ry="4.4" fill="#33241c"/>'
+    +'<circle cx="'+(cx-13)+'" cy="78" r="1.2" fill="#fff"/><circle cx="'+(cx+11)+'" cy="78" r="1.2" fill="#fff"/>'
+    +'<path d="M'+cx+' 84 Q'+(cx+3)+' 93 '+(cx-1)+' 96 Q'+cx+' 98 '+(cx+3)+' 97" stroke="'+skinD+'" stroke-width="1.8" fill="none" stroke-linecap="round"/>'
+    +'<path d="M'+(cx-8)+' 105 Q'+(cx-3)+' 101 '+cx+' 104 Q'+(cx+3)+' 101 '+(cx+8)+' 105 Q'+(cx+4)+' '+(F?112:110)+' '+cx+' '+(F?112:110)+' Q'+(cx-4)+' '+(F?112:110)+' '+(cx-8)+' 105 Z" fill="'+(F?'#cf7079':'#b57a63')+'"/>'
+    +'<ellipse cx="'+cx+'" cy="120" rx="14" ry="5" fill="rgba(180,120,80,.20)"/>';
   if(F)s+='<ellipse cx="'+(cx-22)+'" cy="96" rx="7" ry="4" fill="rgba(240,150,150,.45)"/>'
         +'<ellipse cx="'+(cx+22)+'" cy="96" rx="7" ry="4" fill="rgba(240,150,150,.45)"/>';
   /* 頭髮 */
   if(F){
-    s+='<path d="M'+(cx-36)+' 82 Q'+(cx-40)+' 26 '+cx+' 24 Q'+(cx+40)+' 26 '+(cx+36)+' 82 Q'+(cx+30)+' 44 '+(cx+8)+' 40 Q'+(cx-24)+' 36 '+(cx-36)+' 82 Z" fill="'+hair+'"/>'
-      +'<path d="M'+(cx-36)+' 78 Q'+(cx-34)+' 150 '+(cx-28)+' 196 L'+(cx-16)+' 196 Q'+(cx-24)+' 130 '+(cx-25)+' 84 Z" fill="'+hair+'"/>'
-      +'<path d="M'+(cx+36)+' 78 Q'+(cx+34)+' 150 '+(cx+28)+' 196 L'+(cx+16)+' 196 Q'+(cx+24)+' 130 '+(cx+25)+' 84 Z" fill="'+hair+'"/>';
+    /* 側分瀏海：髮流由右上往左下平滑掃過額頭 */
+    s+='<path d="M'+(cx-37)+' 86 C'+(cx-42)+' 34 '+(cx-18)+' 16 '+cx+' 16 C'+(cx+24)+' 16 '+(cx+42)+' 34 '+(cx+37)+' 86'
+      +' C'+(cx+34)+' 58 '+(cx+26)+' 44 '+(cx+10)+' 40 C'+(cx-8)+' 36 '+(cx-24)+' 44 '+(cx-31)+' 62 C'+(cx-34)+' 70 '+(cx-36)+' 78 '+(cx-37)+' 86 Z" fill="'+hair+'"/>'
+      +'<path d="M'+(cx+26)+' 30 C'+(cx+6)+' 26 '+(cx-14)+' 34 '+(cx-27)+' 54" stroke="rgba(255,220,190,.35)" stroke-width="4" fill="none" stroke-linecap="round"/>'
+      +'<path d="M'+(cx-37)+' 78 C'+(cx-38)+' 118 '+(cx-36)+' 150 '+(cx-30)+' 178 C'+(cx-27)+' 190 '+(cx-18)+' 188 '+(cx-19)+' 174 C'+(cx-23)+' 140 '+(cx-26)+' 108 '+(cx-27)+' 80 Z" fill="'+hair+'"/>'
+      +'<path d="M'+(cx+37)+' 78 C'+(cx+38)+' 118 '+(cx+36)+' 150 '+(cx+30)+' 178 C'+(cx+27)+' 190 '+(cx+18)+' 188 '+(cx+19)+' 174 C'+(cx+23)+' 140 '+(cx+26)+' 108 '+(cx+27)+' 80 Z" fill="'+hair+'"/>'
+      +'<path d="M'+(cx-32)+' 92 C'+(cx-32)+' 124 '+(cx-30)+' 148 '+(cx-26)+' 168" stroke="rgba(255,220,190,.28)" stroke-width="3" fill="none" stroke-linecap="round"/>'
+      +'<path d="M'+(cx+32)+' 92 C'+(cx+32)+' 124 '+(cx+30)+' 148 '+(cx+26)+' 168" stroke="rgba(255,220,190,.28)" stroke-width="3" fill="none" stroke-linecap="round"/>';
   }else{
-    s+='<path d="M'+(cx-37)+' 80 Q'+(cx-40)+' 20 '+cx+' 18 Q'+(cx+40)+' 20 '+(cx+37)+' 80 L'+(cx+30)+' 80 Q'+(cx+32)+' 46 '+(cx+12)+' 42 Q'+(cx-20)+' 36 '+(cx-29)+' 52 Q'+(cx-31)+' 66 '+(cx-30)+' 80 Z" fill="'+hair+'"/>';
+    s+='<path d="M'+(cx-37)+' 82 C'+(cx-42)+' 28 '+(cx-16)+' 14 '+cx+' 14 C'+(cx+22)+' 14 '+(cx+42)+' 28 '+(cx+37)+' 82'
+      +' C'+(cx+34)+' 58 '+(cx+28)+' 46 '+(cx+14)+' 42 C'+(cx-4)+' 37 '+(cx-22)+' 42 '+(cx-29)+' 56 C'+(cx-33)+' 64 '+(cx-36)+' 73 '+(cx-37)+' 82 Z" fill="'+hair+'"/>'
+      +'<path d="M'+(cx+24)+' 28 C'+(cx+4)+' 23 '+(cx-16)+' 30 '+(cx-27)+' 48" stroke="rgba(255,220,190,.30)" stroke-width="4" fill="none" stroke-linecap="round"/>';
   }
   if(accStyle==='耳環'){
     [-1,1].forEach(function(d){
@@ -1282,7 +1319,7 @@ function initFashion(){
 /* ---- 薪資分頁：行業（主計總處）+ 公司（公開資訊觀測站）
    + 職類（勞動部職類別薪資調查）+ 年資階梯（主計總處年齡曲線縮放估算）+ 自身定位 ----
    個人薪資只存 localStorage（life-salary-own，年薪元），不上傳、不進公開頁面。 */
-var SAL={ind:0,mode:'annual',sort:'avg',q:'',view:'industry',occ:'護理人員',occQ:'',years:''};
+var SAL={ind:0,mode:'annual',sort:'avg',q:'',view:'industry',occ:'護理人員',occQ:'',years:'',cmpA:'2330',cmpB:'2454'};
 var SAL_ALIAS={'護理師':'護理人員','護士':'護理人員','護理':'護理人員','藥師':'藥事人員(含藥師)',
  '醫檢師':'醫學及病理檢驗人員','檢驗師':'醫學及病理檢驗人員','放射師':'醫療設備控制技術員',
  '工程師':'電機、電子工程師','軟體工程師':'資訊及通訊專業人員(含系統分析、程式設計、資料庫及網路專業人員)',
@@ -1459,8 +1496,59 @@ function salRenderOcc(){
       +'<div class="note">共 '+list.length+' 類'+(list.length>60?'，顯示人數最多的 60 類，搜尋可縮小範圍':'')
       +'。來源：'+salEsc(d.occupation_source||'')+'</div>';
   }
+  html+=salCmpHtml(unit);
   box.innerHTML=html;
   salOverview();
+}
+function salCmpCompany(code){
+  var d=salData(); if(!d||!code)return null;
+  for(var i=0;i<d.companies.length;i++)if(d.companies[i][0]===code)return d.companies[i];
+  return null;
+}
+function salCmpPick(side,val){
+  var m=String(val||'').match(/\\d{4,6}/); if(!m)return;
+  if(side==='A')SAL.cmpA=m[0]; else SAL.cmpB=m[0];
+  try{localStorage.setItem('life-salary-cmp',SAL.cmpA+','+SAL.cmpB);}catch(e){}
+  salRender();
+}
+function salCmpHtml(unit){
+  var d=salData(); if(!d)return '';
+  var A=salCmpCompany(SAL.cmpA),B=salCmpCompany(SAL.cmpB);
+  var opts=d.companies.map(function(c){
+    return '<option value="'+c[0]+' '+salEsc(c[1])+'"></option>';}).join('');
+  function inp(side,c){
+    return '<input class="search" style="margin:0;flex:1 1 180px" list="sal-cmp-list" '
+      +'placeholder="搜尋公司'+side+'（代號或名稱）" value="'+(c?c[0]+' '+salEsc(c[1]):'')+'" '
+      +'onchange="salCmpPick(\\''+side+'\\',this.value)" aria-label="比較公司'+side+'">';
+  }
+  var html='<div class="section">兩家公司薪資比較</div>'
+    +'<div class="sal-controls">'+inp('A',A)+inp('B',B)
+    +'<datalist id="sal-cmp-list">'+opts+'</datalist></div>';
+  if(!A||!B){
+    return html+'<div class="card"><div class="note">選兩家公司（輸入代號或名稱後點選建議）並排比較平均/中位薪資、員工人數與年增率。</div></div>';
+  }
+  function diff(a,b){
+    if(a==null||b==null||!b)return '—';
+    var v=Math.round((a/b-1)*100);
+    return '<span class="'+(v>=0?'pos':'neg')+'">'+(v>=0?'+':'')+v+'%</span>';
+  }
+  function row(label,va,vb,df){
+    return '<tr><td><b>'+label+'</b></td><td>'+va+'</td><td>'+vb+'</td><td>'+df+'</td></tr>';
+  }
+  html+='<div class="tblwrap"><table><tr><th>項目</th>'
+    +'<th>'+salEsc(A[1])+'（'+A[0]+'）</th><th>'+salEsc(B[1])+'（'+B[0]+'）</th><th>A 比 B</th></tr>'
+    +row('所屬行業',salEsc(d.mops_industries[A[2]])+' · '+(A[3]?'上櫃':'上市'),
+         salEsc(d.mops_industries[B[2]])+' · '+(B[3]?'上櫃':'上市'),'—')
+    +row('非主管平均'+unit,salFmt(A[5]?A[5]*1000:null),salFmt(B[5]?B[5]*1000:null),diff(A[5],B[5]))
+    +row('非主管中位數'+unit,salFmt(A[7]?A[7]*1000:null),salFmt(B[7]?B[7]*1000:null),diff(A[7],B[7]))
+    +row('員工人數',(A[4]?A[4].toLocaleString('en-US'):'—'),(B[4]?B[4].toLocaleString('en-US'):'—'),diff(A[4],B[4]))
+    +row('平均年增率',(A[6]==null?'—':(A[6]>=0?'+':'')+A[6]+'%'),
+         (B[6]==null?'—':(B[6]>=0?'+':'')+B[6]+'%'),
+         (A[6]==null||B[6]==null?'—':((A[6]-B[6]>=0?'+':'')+Math.round((A[6]-B[6])*10)/10+' 個百分點')))
+    +'</table></div>'
+    +'<div class="note">公開資訊觀測站 '+salEsc(d.company_label)+'，非主管全職員工、含獎金紅利；'
+    +'月薪模式為年薪÷12 攤提。平均受高薪與人力結構影響，建議平均與中位數一起看。</div>';
+  return html;
 }
 function salRender(){
   var d=salData(); var box=document.getElementById('sal-body'); if(!d||!box)return;
@@ -1547,6 +1635,7 @@ function salRender(){
       +rows+'</table></div>'
       +'<div class="note">共 '+comps.length+' 家'+(q?'，搜尋符合 '+shown.length+' 家':'')+'，顯示前 '+Math.min(50,shown.length)+' 家。公司平均含獎金、紅利與員工酬勞，排除經理人與部分工時；月薪模式為年薪÷12 攤提，不是每月實領。</div>';
   }
+  html+=salCmpHtml(unit);
   box.innerHTML=html;
   salOverview();
 }
@@ -1631,6 +1720,9 @@ function initSalary(){
   var savedOcc=localStorage.getItem('life-salary-occ');
   if(savedOcc&&salOccList().some(function(o){return o[0]===savedOcc;}))SAL.occ=savedOcc;
   SAL.years=localStorage.getItem('life-salary-years')||'';
+  var savedCmp=(localStorage.getItem('life-salary-cmp')||'').split(',');
+  if(savedCmp.length===2&&salCmpCompany(savedCmp[0])&&salCmpCompany(savedCmp[1])){
+    SAL.cmpA=savedCmp[0];SAL.cmpB=savedCmp[1];}
   var yrs=document.getElementById('sal-years');
   if(yrs)yrs.value=SAL.years;
   sel.innerHTML=d.industries.map(function(ind,i){
@@ -1666,6 +1758,16 @@ Object.assign(I18N.vi,{"薪資":"Lương","點看薪資":"Xem lương","年薪":
 Object.assign(I18N.th,{"薪資":"เงินเดือน","點看薪資":"ดูเงินเดือน","年薪":"รายปี","月薪":"รายเดือน","選擇行業":"เลือกอุตสาหกรรม","清除":"ล้าง","口徑與限制":"นิยามและข้อจำกัด","依行業":"ตามอุตสาหกรรม","依職類":"ตามอาชีพ","看我的位置":"ตำแหน่งของฉัน","年資（年）":"ปีประสบการณ์"});
 Object.assign(I18N.es,{"薪資":"Salarios","點看薪資":"Ver salarios","年薪":"Anual","月薪":"Mensual","選擇行業":"Elegir sector","清除":"Borrar","口徑與限制":"Definiciones y límites","依行業":"Por sector","依職類":"Por ocupación","看我的位置":"Mi posición","年資（年）":"Años de experiencia"});
 Object.assign(I18N.de,{"薪資":"Gehalt","點看薪資":"Gehalt ansehen","年薪":"Jährlich","月薪":"Monatlich","選擇行業":"Branche wählen","清除":"Löschen","口徑與限制":"Definitionen & Grenzen","依行業":"Nach Branche","依職類":"Nach Beruf","看我的位置":"Meine Position","年資（年）":"Berufsjahre"});
+Object.assign(I18N.en,{"淺色":"Light","深色":"Dark","跟隨系統":"Auto"});
+Object.assign(I18N.vi,{"淺色":"Sáng","深色":"Tối","跟隨系統":"Theo hệ thống"});
+Object.assign(I18N.th,{"淺色":"สว่าง","深色":"มืด","跟隨系統":"ตามระบบ"});
+Object.assign(I18N.es,{"淺色":"Claro","深色":"Oscuro","跟隨系統":"Automático"});
+Object.assign(I18N.de,{"淺色":"Hell","深色":"Dunkel","跟隨系統":"Automatisch"});
+Object.assign(I18N.en,{"經濟":"Economy","房市":"Housing","今日重點（異常的排前面）":"Today's highlights (unusual first)","排序規則怎麼定？":"How sorting works","經濟指標":"Economic indicators","比特幣 / 天然氣 / 銅":"Bitcoin / Natural gas / Copper","水電價":"Utilities","房價指數（六都 + 新竹）":"House prices (6 metros + Hsinchu)","房貸利率":"Mortgage rate","租金 / 交易量 / 供給 / 預售屋":"Rent / volume / supply / presale","油價（國際原油趨勢 + 台灣零售油價）":"Oil (crude trend + Taiwan fuel)"});
+Object.assign(I18N.vi,{"經濟":"Kinh tế","房市":"Bất động sản","今日重點（異常的排前面）":"Điểm nổi bật hôm nay","排序規則怎麼定？":"Cách sắp xếp","經濟指標":"Chỉ số kinh tế","比特幣 / 天然氣 / 銅":"Bitcoin / Khí đốt / Đồng","水電價":"Điện nước","房價指數（六都 + 新竹）":"Chỉ số giá nhà","房貸利率":"Lãi vay mua nhà","租金 / 交易量 / 供給 / 預售屋":"Thuê / giao dịch / nguồn cung","油價（國際原油趨勢 + 台灣零售油價）":"Dầu (thô + bán lẻ Đài Loan)"});
+Object.assign(I18N.th,{"經濟":"เศรษฐกิจ","房市":"อสังหาริมทรัพย์","今日重點（異常的排前面）":"ไฮไลต์วันนี้","排序規則怎麼定？":"วิธีเรียงลำดับ","經濟指標":"ตัวชี้วัดเศรษฐกิจ","比特幣 / 天然氣 / 銅":"บิตคอยน์ / ก๊าซ / ทองแดง","水電價":"ค่าน้ำค่าไฟ","房價指數（六都 + 新竹）":"ดัชนีราคาบ้าน","房貸利率":"ดอกเบี้ยบ้าน","租金 / 交易量 / 供給 / 預售屋":"ค่าเช่า / ปริมาณ / อุปทาน","油價（國際原油趨勢 + 台灣零售油價）":"น้ำมัน (ดิบ + ขายปลีกไต้หวัน)"});
+Object.assign(I18N.es,{"經濟":"Economía","房市":"Vivienda","今日重點（異常的排前面）":"Destacados de hoy","排序規則怎麼定？":"Cómo se ordena","經濟指標":"Indicadores económicos","比特幣 / 天然氣 / 銅":"Bitcoin / Gas natural / Cobre","水電價":"Servicios","房價指數（六都 + 新竹）":"Precios de vivienda","房貸利率":"Tasa hipotecaria","租金 / 交易量 / 供給 / 預售屋":"Alquiler / volumen / oferta","油價（國際原油趨勢 + 台灣零售油價）":"Petróleo (crudo + Taiwán)"});
+Object.assign(I18N.de,{"經濟":"Wirtschaft","房市":"Immobilien","今日重點（異常的排前面）":"Highlights heute","排序規則怎麼定？":"Sortierregeln","經濟指標":"Wirtschaftsindikatoren","比特幣 / 天然氣 / 銅":"Bitcoin / Erdgas / Kupfer","水電價":"Nebenkosten","房價指數（六都 + 新竹）":"Hauspreise","房貸利率":"Hypothekenzins","租金 / 交易量 / 供給 / 預售屋":"Miete / Volumen / Angebot","油價（國際原油趨勢 + 台灣零售油價）":"Öl (Rohöl + Taiwan)"});
 var LANG_TITLES = {zh:'生活總覽', en:'Life Overview', vi:'Tổng quan cuộc sống', th:'ภาพรวมชีวิต', es:'Resumen de vida', de:'Lebensübersicht'};
 function applyLang(lang){
   localStorage.setItem('life-lang', lang);
@@ -1707,6 +1809,19 @@ function setLang(lang){
   applyLang(lang);
 }
 
+/* 深色模式：深/淺/跟隨系統，存 localStorage（與股票頁共用 site-theme） */
+function setTheme(t){
+  if(t!=='dark'&&t!=='light')t='auto';
+  try{localStorage.setItem('site-theme',t);}catch(e){}
+  if(t==='auto')document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme',t);
+  document.querySelectorAll('.themeseg button').forEach(function(b){
+    b.classList.toggle('on',b.getAttribute('data-theme-val')===t);});
+}
+function initTheme(){
+  var t='auto'; try{t=localStorage.getItem('site-theme')||'auto';}catch(e){}
+  setTheme(t);
+}
 function safeInit(name,fn){try{fn();}catch(e){if(window.console)console.error('[life] '+name+' init failed',e);}}
 document.addEventListener('DOMContentLoaded',function(){
   safeInit('lang',function(){
@@ -1714,6 +1829,7 @@ document.addEventListener('DOMContentLoaded',function(){
     if(savedLang!=='zh'&&I18N[savedLang]) applyLang(savedLang);
     else {var sel=document.getElementById('lang-sel'); if(sel) sel.value='zh';}
   });
+  safeInit('theme',initTheme);
   safeInit('weather',initWeather);
   safeInit('nba',function(){liveNBA(); setInterval(liveNBA,60000);});
   safeInit('fashion',initFashion);
@@ -1921,6 +2037,24 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     hist_time = (data.get("history") or {}).get("data_time")
     freeway = data.get("freeway")
     news = data.get("news") or {}
+    cpc = data.get("cpc_oil") or {}
+    _cpc95 = next((f["price"] for f in cpc.get("fuels", []) if f.get("key") == "95"), None)
+    cpc95 = _cpc95
+    cpc_wk = (cpc.get("weekly_change") or {}).get("95")
+    _comm = data.get("commodities") or {}
+    btc = _comm.get("btc")
+    _econ_seed = configs.get("economy") or {}
+    _econ_live = data.get("econ") or {}
+    def _ind(key):
+        """經濟/房市指標：即時抓到的值覆蓋種子，來源日期沿用種子說明。"""
+        base = dict(_econ_seed.get(key) or {})
+        live = _econ_live.get(key) or {}
+        if live.get("value") is not None:
+            base["value"] = live["value"]
+            if live.get("period"):
+                base["period"] = live["period"]
+            base["_live"] = True
+        return base
     flights = configs["flights"]
     dests = flights.get("destinations", [])
     ranked = sorted([d for d in dests if flight_drop(d) is not None],
@@ -1943,9 +2077,9 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         if len(ser) >= 2 and ser[-2][1]:
             chg = (ser[-1][1] - ser[-2][1]) / ser[-2][1] * 100
             if abs(chg) >= thr:
-                reminders.append((f"{label}單日{'大漲' if chg > 0 else '大跌'} {chg:+.1f}%", "money", "sec-fx" if key == "usd" else ("sec-gold" if key == "gold" else "sec-oil")))
+                reminders.append((f"{label}單日{'大漲' if chg > 0 else '大跌'} {chg:+.1f}%", "econ", "sec-fx" if key == "usd" else ("sec-gold" if key == "gold" else "sec-oil")))
     if gen_date.weekday() in (5, 6):
-        reminders.append(("中油油價每週一凌晨調整，週末留意下週漲跌公告", "money", "sec-house"))
+        reminders.append(("中油油價每週一凌晨調整，週末留意下週漲跌公告", "econ", "sec-oil"))
     if ranked and flight_drop(ranked[0]) <= -10:
         d0 = ranked[0]
         reminders.append((f"機票優惠：{d0['country']} {d0['city']} 比平常價低 {abs(flight_drop(d0)):.0f}%", "transport", "sec-flights"))
@@ -1977,7 +2111,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         try:
             ud = date.fromisoformat(upd[:10])
             if gen_date - timedelta(days=7) <= ud <= gen_date:
-                reminders.append((f"{label}資料已更新（{upd[:10]} 查證）", "money", "sec-rates" if cfg_name == "rates" else "sec-house"))
+                reminders.append((f"{label}資料已更新（{upd[:10]} 查證）", "econ" if cfg_name == "rates" else "housing", "sec-rates" if cfg_name == "rates" else "sec-house"))
         except Exception:
             pass
     if nba and nba["events"]:
@@ -2072,7 +2206,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         '<div class="note" id="sal-ov-note">點進去選行業、輸入你的薪資，看你在行業的百分位</div></div>')
     if fx:
         cards.append(
-            '<div class="card click" onclick="goTab(\'money\',\'sec-fx\')">'
+            '<div class="card click" onclick="goTab(\'econ\',\'sec-fx\')">'
             f'<div class="label">{icon("fx")}美元匯率<span class="more">點看趨勢 ›</span></div>'
             f'<div class="value">{fx["usd_twd"]:.2f}</div>'
             f'{chart_svg(hist.get("usd"), height=40, spark=True)}'
@@ -2081,23 +2215,25 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
             f'{src_line(fx["source"], fx["source_url"], fx.get("data_time"))}</div>')
     else:
         cards.append(missing_card("匯率", "ExchangeRate-API",
-                                  "https://www.exchangerate-api.com", "money", "sec-fx"))
+                                  "https://www.exchangerate-api.com", "econ", "sec-fx"))
     if go and go.get("wti_usd"):
         cards.append(
-            '<div class="card click" onclick="goTab(\'money\',\'sec-oil\')">'
+            '<div class="card click" onclick="goTab(\'econ\',\'sec-oil\')">'
             f'<div class="label">{icon("oil")}國際油價（西德州原油）<span class="more">點看趨勢 ›</span></div>'
             f'<div class="value">US$ {go["wti_usd"]:.2f} / 桶</div>'
             f'{chart_svg(hist.get("wti"), height=40, spark=True)}'
-            f'<div class="note">布蘭特 US$ {go.get("brent_usd") or "—"}<br>'
+            f'<div class="note">布蘭特 US$ {go.get("brent_usd") or "—"}'
+            + (f'<br>台灣95無鉛 NT$ {cpc95:.1f}/公升（本週 {cpc_wk:+.1f} 元）' if cpc95 else '')
+            + '<br>'
             f'{hi_lo_note(hist.get("wti"))}</div>'
             f'{src_line(go["source"], go["source_url"], go.get("wti_time"))}</div>')
     else:
         cards.append(missing_card("國際油價", "Yahoo Finance",
-                                  "https://finance.yahoo.com", "money", "sec-oil"))
+                                  "https://finance.yahoo.com", "econ", "sec-oil"))
     if go and go.get("gold_usd_oz"):
         qian = go.get("gold_twd_per_qian")
         cards.append(
-            '<div class="card click" onclick="goTab(\'money\',\'sec-gold\')">'
+            '<div class="card click" onclick="goTab(\'econ\',\'sec-gold\')">'
             f'<div class="label">{icon("gold")}國際金價<span class="more">點看趨勢 ›</span></div>'
             f'<div class="value">US$ {go["gold_usd_oz"]:,.0f} / 盎司</div>'
             f'{chart_svg(hist.get("gold"), height=40, spark=True)}'
@@ -2107,7 +2243,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
             f'{src_line(go["source"], go["source_url"], go.get("gold_time"))}</div>')
     else:
         cards.append(missing_card("國際金價", "Yahoo Finance",
-                                  "https://finance.yahoo.com", "money", "sec-gold"))
+                                  "https://finance.yahoo.com", "econ", "sec-gold"))
     if ranked:
         top = " · ".join(f'{esc(d["country"])} {esc(d["city"])} '
                          f'<span class="down">{flight_drop(d):.0f}%</span>'
@@ -2167,55 +2303,189 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         '<div class="note">同品項換算單位價，點進去看三欄比價表。</div>'
         f'{src_line("data_life/goods.json 設定檔", None, goods.get("updated"), manual=True)}</div>')
 
-    # ---- 錢與房 ----
-    money = [f'<div class="section" id="sec-fx">{icon("fx")}匯率趨勢（近90日）</div><div class="grid">']
+    # ---- 經濟 / 房市總覽卡 ----
+    _cpi = _ind("cpi"); _un = _ind("unemployment"); _rd = _ind("rediscount")
+    cards.append(
+        '<div class="card click" onclick="goTab(\'econ\',\'sec-econ-ind\')">'
+        f'<div class="label">{icon("chart")}經濟指標<span class="more">點看細項 ›</span></div>'
+        f'<div class="value" style="font-size:18px">CPI 年增 {_cpi.get("value","—")}% · 失業率 {_un.get("value","—")}%</div>'
+        f'<div class="note">央行重貼現率 {_rd.get("value","—")}%'
+        + (f' · 比特幣 US$ {btc["price"]:,.0f}（{btc.get("change_pct") or 0:+.1f}%）' if btc and btc.get("price") else '')
+        + '<br>匯率、油金、利率、水電價也在經濟分頁。</div></div>')
+    _hi_rows = ((configs["house_utilities"].get("house_index") or {}).get("rows") or [])
+    _nat = next((r for r in _hi_rows if r.get("area") == "全國"), {})
+    _tr = _ind("transfers"); _rent = _ind("rent_index")
+    cards.append(
+        '<div class="card click" onclick="goTab(\'housing\',\'sec-house\')">'
+        f'<div class="label">{icon("house")}房市<span class="more">點看細項 ›</span></div>'
+        f'<div class="value" style="font-size:18px">全國房價指數 {_nat.get("index","—")}（年 {_nat.get("yoy_pct",0):+.2f}%）</div>'
+        f'<div class="note">買賣移轉 {_tr.get("value","—"):,} 棟（{_tr.get("period","")}）'
+        f' · 房租指數年增 {_rent.get("yoy_pct","—")}%<br>六都+新竹、房貸利率、建照使照、預售屋在房市分頁。</div></div>')
+
+    # ---- 今日重點排序：異常卡排前面並標原因（門檻見總覽摺疊說明）----
+    def _day_chg(key):
+        ser = hist.get(key) or []
+        if len(ser) >= 2 and ser[-2][1]:
+            return (ser[-1][1] - ser[-2][1]) / ser[-2][1] * 100
+        return None
+    _anom = [(0, "")] * len(cards)  # 順序：天氣 新聞 薪資 匯率 油價 金價 機票 NBA 娛樂 時尚 民生 經濟 房市
+    _wt = str(wx.get("weather_text") or "")
+    if any(k in _wt for k in ("颱", "豪雨", "大雨", "雷雨")):
+        _anom[0] = (95, f"今日重點：天氣警示（{_wt}）")
+    elif rain is not None and rain >= 70:
+        _anom[0] = (90, f"今日重點：未來12小時降雨機率最高 {rain}%")
+    elif wx.get("aqi") is not None and wx["aqi"] > 100:
+        _anom[0] = (70, f"今日重點：AQI {wx['aqi']} 空氣品質不佳")
+    elif rain is not None and rain >= 50:
+        _anom[0] = (55, f"今日重點：降雨機率最高 {rain}%，記得帶傘")
+    _multi = max([int(it.get("multi") or 1) for it in (news.get("items") or [])] or [1])
+    if _multi >= 3:
+        _anom[1] = (80, f"今日重點：國際大事，多家媒體報導同一事件 ×{_multi}")
+    _fxc = _day_chg("usd")
+    if _fxc is not None and abs(_fxc) >= 0.5:
+        _anom[3] = (75, f"今日重點：美元匯率單日 {_fxc:+.1f}%")
+    if cpc_wk is not None and abs(cpc_wk) >= 1:
+        _anom[4] = (85, f"今日重點：台灣油價本週 {'漲' if cpc_wk > 0 else '跌'} {abs(cpc_wk):.1f} 元")
+    else:
+        _oc = _day_chg("wti")
+        if _oc is not None and abs(_oc) >= 2:
+            _anom[4] = (75, f"今日重點：國際油價單日 {_oc:+.1f}%")
+    _gc = _day_chg("gold")
+    if _gc is not None and abs(_gc) >= 1.5:
+        _anom[5] = (65, f"今日重點：金價單日 {_gc:+.1f}%")
+    if ranked and flight_drop(ranked[0]) <= -10:
+        _anom[6] = (80, f"今日重點：機票比平常跌 {abs(flight_drop(ranked[0])):.0f}%")
+    elif ranked and flight_drop(ranked[0]) <= -5:
+        _anom[6] = (50, f"今日重點：機票比平常跌 {abs(flight_drop(ranked[0])):.0f}%")
+    if nba and any(str(e.get("state") or e.get("status") or "").lower() in ("in", "live", "inprogress")
+                   for e in nba.get("events", [])):
+        _anom[7] = (60, "今日重點：NBA 賽事進行中")
+    if btc and btc.get("change_pct") is not None and abs(btc["change_pct"]) >= 5:
+        _anom[11] = (70, f"今日重點：比特幣單日 {btc['change_pct']:+.1f}%")
+    elif _cpi.get("value") is not None and _cpi["value"] >= 3:
+        _anom[11] = (50, f"今日重點：CPI 年增 {_cpi['value']}% 偏高")
+    _order = sorted(range(len(cards)), key=lambda i: -_anom[i][0])
+    cards = [re.sub(r'^(<div[^>]*>)', r'\1<div class="anomaly">' + _anom[i][1] + '</div>', cards[i], count=1)
+             if _anom[i][0] else cards[i] for i in _order]
+
+
+    # ---- 經濟（匯率/油價/金價/商品/利率/經濟指標/水電價）----
+    def ind_card(key, fmt="{:,.2f}"):
+        d = _ind(key)
+        if not d:
+            return ""
+        val = d.get("value")
+        shown = (fmt.format(val) + esc(d.get("unit", ""))) if isinstance(val, (int, float)) else esc(val)
+        src = esc(d.get("source_name", ""))
+        if d.get("source_url"):
+            src = f'<a href="{esc(d["source_url"])}" target="_blank" rel="noopener">{src}</a>'
+        return (f'<div class="card"><div class="label">{esc(d.get("label"))}</div>'
+                f'<div class="value">{shown}</div>'
+                f'<div class="note">{esc(d.get("period",""))} · {esc(d.get("note",""))}</div>'
+                f'<div class="src">{"自動抓取" if d.get("_live") else "設定檔資料"}：{src} · {esc(d.get("date",""))}</div></div>')
+
+    econ = [f'<div class="section" id="sec-fx">{icon("fx")}匯率趨勢（近90日）</div><div class="grid">']
     if fx:
-        money.append(trend_card("美元 / 台幣", f'{fx["usd_twd"]:.2f}',
+        econ.append(trend_card("美元 / 台幣", f'{fx["usd_twd"]:.2f}',
                                 hist.get("usd"), "{:,.2f}",
                                 hist_src, hist_url, hist_time))
-        money.append(trend_card("日圓 / 台幣（1日圓）", f'{fx["jpy_twd"]:.4f}',
+        econ.append(trend_card("日圓 / 台幣（1日圓）", f'{fx["jpy_twd"]:.4f}',
                                 hist.get("jpy"), "{:,.4f}",
                                 hist_src, hist_url, hist_time))
-        money.append(trend_card("歐元 / 台幣", f'{fx["eur_twd"]:.2f}',
+        econ.append(trend_card("歐元 / 台幣", f'{fx["eur_twd"]:.2f}',
                                 hist.get("eur"), "{:,.2f}",
                                 hist_src, hist_url, hist_time))
     else:
-        money.append(missing_card("匯率", "ExchangeRate-API",
+        econ.append(missing_card("匯率", "ExchangeRate-API",
                                   "https://www.exchangerate-api.com"))
-    money.append('</div><div class="foot">紅點＝近90日高點、綠點＝低點；'
+    econ.append('</div><div class="foot">紅點＝近90日高點、綠點＝低點；'
                  '匯率為參考價，不是銀行買賣牌告價。</div>')
-    money.append(f'<div class="section" id="sec-oil">{icon("oil")}油價趨勢（近90日）</div><div class="grid">')
+    econ.append(f'<div class="section" id="sec-oil">{icon("oil")}油價（國際原油趨勢 + 台灣零售油價）</div><div class="grid">')
     if go and go.get("wti_usd"):
-        money.append(trend_card("西德州原油 US$/桶", f'{go["wti_usd"]:.2f}',
+        econ.append(trend_card("西德州原油 US$/桶", f'{go["wti_usd"]:.2f}',
                                 hist.get("wti"), "{:,.2f}",
                                 hist_src, hist_url, hist_time))
     if go and go.get("brent_usd"):
-        money.append(trend_card("布蘭特原油 US$/桶", f'{go["brent_usd"]:.2f}',
+        econ.append(trend_card("布蘭特原油 US$/桶", f'{go["brent_usd"]:.2f}',
                                 hist.get("brent"), "{:,.2f}",
                                 hist_src, hist_url, hist_time))
     if not (go and (go.get("wti_usd") or go.get("brent_usd"))):
-        money.append(missing_card("國際油價", "Yahoo Finance", "https://finance.yahoo.com"))
-    money.append(f'</div><div class="section" id="sec-gold">{icon("gold")}金價趨勢（近90日）</div><div class="grid">')
+        econ.append(missing_card("國際油價", "Yahoo Finance", "https://finance.yahoo.com"))
+    # 台灣零售油價四油品合併進油價區塊（中油官方 open data + 歷史週價）
+    if cpc.get("fuels"):
+        _wk = cpc.get("weekly_change") or {}
+        _fuel_cells = "".join(
+            f'<div class="tier"><div class="r">{esc(f["label"])}</div>'
+            f'<div class="p">{f["price"]:.1f}</div>'
+            f'<div class="r">本週 {(_wk.get(f["key"]) or 0):+.1f} 元</div></div>'
+            for f in cpc["fuels"])
+        _hist95 = (cpc.get("history") or {}).get("95") or []
+        _next = ("下週牌價已公告（生效日 " + esc(cpc.get("effective")) + "）"
+                 if cpc.get("next_announced")
+                 else "下週調整尚未公告（中油週末公告、週一凌晨生效）；"
+                      "目前政府減徵貨物稅＋中油吸收，公式試算失真，不做預估猜測")
+        econ.append(
+            '<div class="card"><div class="label">台灣零售油價（中油牌價，元/公升）</div>'
+            f'<div class="tiers">{_fuel_cells}</div>'
+            f'{chart_svg(_hist95)}'
+            f'<div class="note">95無鉛近13週走勢（每週一生效價）；'
+            f'本期生效日 {esc(cpc.get("effective"))}。{_next}。</div>'
+            f'{src_line(cpc.get("source","台灣中油"), cpc.get("url"), cpc.get("effective"))}</div>')
+    else:
+        econ.append(missing_card("台灣零售油價", "台灣中油 open data", "https://www.cpc.com.tw/"))
+    econ.append(f'</div><div class="section" id="sec-gold">{icon("gold")}金價趨勢（近90日）</div><div class="grid">')
     if go and go.get("gold_usd_oz"):
         qian = go.get("gold_twd_per_qian")
-        money.append(trend_card(
+        econ.append(trend_card(
             "國際金價 US$/盎司", f'{go["gold_usd_oz"]:,.0f}',
             hist.get("gold"), "{:,.0f}", hist_src, hist_url, hist_time))
         if qian:
-            money.append(f'<div class="card"><div class="label">換算台幣（參考）</div>'
+            econ.append(f'<div class="card"><div class="label">換算台幣（參考）</div>'
                          f'<div class="value">NT$ {qian:,.0f} / 錢</div>'
                          '<div class="note">以美元匯率換算，未含銀樓買賣價差與工錢。</div>'
                          f'{src_line(go["source"], go["source_url"], go.get("gold_time"))}</div>')
     else:
-        money.append(missing_card("國際金價", "Yahoo Finance", "https://finance.yahoo.com"))
-    money.append(f'</div><div class="section" id="sec-rates">{icon("percent")}利率（房貸 / 定存 / 信貸）</div>')
-    money.append(config_rows(configs["rates"], "尚未設定"))
-    money.append(f'<div class="section" id="sec-house">{icon("house")}房價指數 / 水電價 / 台灣零售油價</div>')
-    money.append(house_index_html(configs["house_utilities"]))
-    money.append(utilities_html(configs["house_utilities"]))
-    money.append('<div class="foot">利率、房價指數、水電價沒有免費即時 API：'
-                 '以下數字是查證官方來源後填入設定檔，標資料日期，'
-                 '依公告或每月更新，不是即時跳動的數字。</div>')
+        econ.append(missing_card("國際金價", "Yahoo Finance", "https://finance.yahoo.com"))
+    econ.append(f'</div><div class="section" id="sec-comm">{icon("chart")}比特幣 / 天然氣 / 銅</div><div class="grid">')
+    for _k in ("btc", "ng", "hg"):
+        _c = _comm.get(_k)
+        if _c and _c.get("price"):
+            _chg = _c.get("change_pct")
+            econ.append(trend_card(
+                f'{_c["label"]}（{_c["unit"]}）',
+                f'{_c["price"]:,.2f}' + (f' <span class="{"pos" if (_chg or 0) > 0 else "neg"}">{_chg:+.1f}%</span>' if _chg is not None else ''),
+                _c.get("series"), "{:,.2f}", "Yahoo Finance", "https://finance.yahoo.com", None))
+        else:
+            econ.append(missing_card({"btc": "比特幣", "ng": "天然氣", "hg": "銅"}[_k],
+                                     "Yahoo Finance", "https://finance.yahoo.com"))
+    econ.append(f'</div><div class="section" id="sec-rates">{icon("percent")}利率（房貸 / 定存 / 信貸）</div>')
+    econ.append(config_rows(configs["rates"], "尚未設定"))
+    econ.append(f'<div class="section" id="sec-econ-ind">{icon("chart")}經濟指標（通膨 / 失業 / 央行利率）</div><div class="grid">')
+    econ.append(ind_card("cpi")); econ.append(ind_card("unemployment")); econ.append(ind_card("rediscount", "{:,.3f}"))
+    econ.append('</div>')
+    econ.append(f'<div class="section" id="sec-util">{icon("bolt")}水電價</div>')
+    _hu = dict(configs["house_utilities"])
+    _hu["items"] = [it for it in _hu.get("items", []) if "零售油價" not in str(it.get("label", ""))]
+    econ.append(utilities_html(_hu))
+    econ.append('<div class="foot">利率、水電價沒有免費即時 API：查證官方來源後填入設定檔，'
+                 '標資料日期，依公告或每月更新。CPI／失業率每月、重貼現率每季，'
+                 '程式每日嘗試抓官方最新值，抓不到用設定檔種子並標日期。</div>')
+
+    # ---- 房市（房價指數/房貸利率/租金/移轉/建照使照/預售屋）----
+    housing = [f'<div class="section" id="sec-house">{icon("house")}房價指數（六都 + 新竹）</div>']
+    housing.append(house_index_html(configs["house_utilities"]))
+    housing.append(f'<div class="section" id="sec-mortgage">{icon("percent")}房貸利率</div>')
+    _rates = configs["rates"]
+    _mort = dict(_rates); _mort["items"] = [it for it in _rates.get("items", []) if "房貸" in str(it.get("label", ""))]
+    housing.append(config_rows(_mort, "尚未設定"))
+    housing.append(f'<div class="section" id="sec-house-ind">{icon("chart")}租金 / 交易量 / 供給 / 預售屋</div><div class="grid">')
+    housing.append(ind_card("rent_index")); housing.append(ind_card("transfers", "{:,.0f}"))
+    housing.append(ind_card("building_permits", "{:,.0f}")); housing.append(ind_card("use_permits", "{:,.0f}"))
+    housing.append(ind_card("presale", "{:,.1f}"))
+    housing.append('</div>')
+    housing.append('<div class="foot">房價指數每季、租金指數與移轉棟數每月、建照/使照每月（落後約1–2月）、'
+                   '預售屋中位單價每季由實價登錄自行彙總；都標期間與來源，不是即時數字。'
+                   '移轉棟數看買氣、建照看未來供給、使照看完工交屋量。</div>')
 
     # ---- 天氣 / 交通（原出行拆成兩分頁，2026-12-24）----
     weather_panel = [f'<div class="section" id="sec-weather">{icon("cloud")}天氣（所在地區）</div>'
@@ -2459,7 +2729,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         '不收政治傾向鮮明的媒體、內容農場、論壇、未具名爆料與純評論／社論；'
         '標題聳動（驚呆、震驚、必看等）與超過 48 小時的舊聞自動濾掉。'
         '同一事件多家媒體報導會合併並標「多家媒體報導」，可點各來源原文交叉比對。'
-        '縮圖取自各來源 RSS 本身附的圖片，來源沒附圖（中央社、DW）顯示來源色塊。'
+        '縮圖取自各來源 RSS 附圖；中央社與 DW 的 RSS 不附圖，改抓文章頁首圖補上，文章本身沒照片的顯示來源色塊。'
         '分類依關鍵字自動判斷。中文新聞（中央社、BBC 中文）排序提前，方便閱讀；'
         '英文標題保留原文不翻譯。</p>'
         '<p>限制：白名單＋多來源交叉能降低假新聞，但無法保證每則絕對正確；'
@@ -2550,7 +2820,8 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     ]
 
     tabs = [("overview", "總覽", "home"), ("news", "國際新聞", "news"),
-            ("money", "錢與房", "fx"), ("salary", "薪資", "salary"),
+            ("econ", "經濟", "fx"), ("housing", "房市", "house"),
+            ("salary", "薪資", "salary"),
             ("weather", "天氣", "cloud"), ("transport", "交通", "road"),
             ("fun", "娛樂", "ball"), ("fashion", "時尚", "shirt"),
             ("goods", "民生用品", "cart")]
@@ -2559,9 +2830,17 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         f'onclick="showTab(\'{tid}\')">{icon(ic)}{name}</button>'
         for i, (tid, name, ic) in enumerate(tabs))
     panels = {
-        "overview": f'<div class="grid">{"".join(cards)}</div>',
+        "overview": ('<div class="section">' + icon("chart") + '今日重點（異常的排前面）</div>'
+                     '<details class="fold"><summary>排序規則怎麼定？</summary>'
+                     '<div class="note">卡片依「今天有多不尋常」自動排序，平常的沉下去，全部都還能點進分頁。'
+                     '門檻：天氣警示或降雨機率≥70%（AQI&gt;100 次之）、國際大事多家媒體報導同一事件≥3家、'
+                     '台灣油價本週漲跌≥1元或國際油價單日≥2%、美元匯率單日≥0.5%、金價單日≥1.5%、'
+                     '比特幣單日≥5%、CPI年增≥3%、機票比平常跌≥10%、NBA賽事進行中。'
+                     '沒有異常時維持原本順序。</div></details>'
+                     f'<div class="grid">{"".join(cards)}</div>'),
         "news": "".join(news_panel),
-        "money": "".join(money), "salary": "".join(salary_panel),
+        "econ": "".join(econ), "housing": "".join(housing),
+        "salary": "".join(salary_panel),
         "weather": "".join(weather_panel),
         "transport": "".join(transport),
         "fun": "".join(fun), "fashion": "".join(fashion),
@@ -2576,19 +2855,24 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     return f"""<!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>生活總覽</title><style>{CSS}</style></head>
+<title>生活總覽</title><style>{CSS}</style>
+<script>try{{var _t=localStorage.getItem('site-theme');if(_t==='dark'||_t==='light')document.documentElement.setAttribute('data-theme',_t);}}catch(e){{}}</script></head>
 <body><div class="wrap">
 <div class="headrow"><h1>生活總覽</h1>
+<div class="headctl"><span class="themeseg" role="group" aria-label="深色模式">
+<button type="button" data-theme-val="light" onclick="setTheme('light')">淺色</button>
+<button type="button" data-theme-val="dark" onclick="setTheme('dark')">深色</button>
+<button type="button" data-theme-val="auto" onclick="setTheme('auto')">跟隨系統</button></span>
 <select class="langsel" id="lang-sel" onchange="setLang(this.value)" aria-label="Language">
 <option value="zh">繁體中文</option><option value="en">English</option>
 <option value="vi">Tiếng Việt</option><option value="th">ไทย</option>
-<option value="es">Español</option><option value="de">Deutsch</option></select></div>
-<div class="sub">國際新聞、匯率、油金、薪資、天氣、機票、籃球、電影、演唱會、時尚穿搭、民生用品 · 頁面產生時間 {esc(generated_at)}（台北）<br>
+<option value="es">Español</option><option value="de">Deutsch</option></select></div></div>
+<div class="sub">國際新聞、經濟、房市、薪資、天氣、交通、娛樂、時尚穿搭、民生用品 · 頁面產生時間 {esc(generated_at)}（台北）<br>
 刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。</div>
 <div class="alert">{alert_html}</div>
 <nav class="tabs">{tab_html}</nav>
 {panel_html}
-<div class="foot">自動抓取：匯率（ExchangeRate-API）、匯率/油價/金價近90日走勢（Yahoo Finance）、天氣/AQI（Open-Meteo，定位後改所在地區）、NBA 與其他運動比分（ESPN，開頁即時刷新）、國際新聞（通訊社/公共媒體 RSS 白名單）、薪資公司層（公開資訊觀測站，年度）、國道最慢路段（高公局 TISVCloud，抓不到改連 1968）。查證後填入設定檔：機票查價、利率、房價指數、水電價、電影、演唱會、台灣職籃、民生用品價格、薪資行業層（主計總處，data_life/*.json，標來源與日期）。</div>
+<div class="foot">自動抓取：匯率（ExchangeRate-API）、匯率/油價/金價近90日走勢（Yahoo Finance）、天氣/AQI（Open-Meteo，定位後改所在地區）、NBA 與其他運動比分（ESPN，開頁即時刷新）、國際新聞（通訊社/公共媒體 RSS 白名單）、薪資公司層（公開資訊觀測站，年度）、國道最慢路段（高公局 TISVCloud，抓不到改連 1968）。自動抓取另含：中油零售油價四油品與近13週歷史（中油 open data）、CPI/失業率（主計總處）、央行重貼現率、比特幣/天然氣/銅（Yahoo）。查證後填入設定檔：機票查價、利率、房價指數、租金指數、移轉棟數、建照/使照、預售屋中位單價、水電價、電影、演唱會、台灣職籃、民生用品價格、薪資行業層（data_life/*.json，標來源與日期）。</div>
 </div><script>window.NEWS0={news_json};window.SALARY={salary_json};</script><script>{JS}</script></body></html>
 """
 
@@ -2596,7 +2880,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
 def load_configs(base_dir: str) -> dict:
     configs = {}
     for name in ("flights", "rates", "house_utilities", "freeway",
-                 "entertainment", "goods", "salary"):
+                 "entertainment", "goods", "salary", "economy"):
         path = os.path.join(base_dir, "data_life", name + ".json")
         try:
             with open(path, encoding="utf-8") as f:

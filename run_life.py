@@ -92,7 +92,18 @@ def main():
         "freeway": fetchers.fetch_freeway(),
         "news": fetchers.fetch_news(),
     }
+    # 經濟/房市慢速指標與中油零售油價：抓不到用 data_life/economy.json 種子
+    for _name, _fn in (("cpc_oil", fetchers.fetch_cpc_oil),
+                       ("econ", fetchers.fetch_econ_indicators),
+                       ("commodities", fetchers.fetch_commodities)):
+        try:
+            data[_name] = _fn()
+        except Exception:
+            data[_name] = None
+        print(f"{_name}: {'OK' if data[_name] else '資料暫缺（用種子值）'}")
     for name, val in data.items():
+        if name in ("cpc_oil", "econ", "commodities"):
+            continue
         ok = bool(val) and not (name == "freeway" and not val.get("slowest"))
         print(f"{name}: {'OK' if ok else '資料暫缺（來源連不上）'}")
         if name == "freeway" and val and val.get("errors"):

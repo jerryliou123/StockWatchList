@@ -20,10 +20,14 @@ def now_taipei() -> datetime:
     return datetime.now(TAIPEI)
 
 
-def _get_json(url: str):
+def _get_bytes(url: str, timeout: int = TIMEOUT):
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-        return json.loads(resp.read().decode("utf-8", "replace"))
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
+
+
+def _get_json(url: str, timeout: int = TIMEOUT):
+    return json.loads(_get_bytes(url, timeout).decode("utf-8", "replace"))
 
 
 def fetch_fx():
@@ -635,9 +639,84 @@ def fetch_news(max_items: int = 60):
             "image": e.get("image", ""),
             "multi": 1 + len(e["also"]),
         })
+    _fill_news_images(items)
     return {"items": items, "sources": source_status,
             "generated_at": now.strftime("%Y-%m-%d %H:%M"),
             "generated_iso": now.isoformat()}
+
+
+
+def _og_image(link: str, source: str) -> str:
+    """補抓文章頁 og:image（CNA/DW 的 RSS 不附圖時用）。
+
+    只讀前 64KB（og 在 head 前段），單請求逾時 6 秒，失敗回空字串。
+    CNA 全站預設圖 pic_fb.jpg 視為無圖；DW 無 og 時用 hero preload
+    圖 ID 拼 _6.jpg（實測慣例，失效就留空）。"""
+    import re as _re
+    try:
+        req = urllib.request.Request(link, headers=UA)
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            head = resp.read(65536).decode("utf-8", "replace")
+    except Exception:
+        return ""
+    m = (_re.search(r'property="og:image"[^>]*content="([^"]+)"', head)
+         or _re.search(r'content="([^"]+)"[^>]*property="og:image"', head)
+         or _re.search(r'name="twitter:image"[^>]*content="([^"]+)"', head)
+         or _re.search(r'content="([^"]+)"[^>]*name="twitter:image"', head))
+    url = m.group(1).strip() if m else ""
+    if url and "pic_fb.jpg" in url:
+        return ""
+    if not url and "DW" in source:
+        m2 = _re.search(r'static\.dw\.com/image/(\d+)_', head)
+        if m2:
+            url = f"https://static.dw.com/image/{m2.group(1)}_6.jpg"
+    return url if url.startswith("http") else ""
+
+
+def _fill_news_images(items):
+    """對最終顯示且無圖的 CNA/DW 項目補抓 og:image（併發 4、總量限額）。
+
+    快取 cache/news_img_cache.json 以文章連結為 key（含無圖的負快取），
+    7 天清除，避免盤中快照重跑反覆打來源站。任何失敗都留空，不擋新聞。"""
+    targets = [it for it in items if not it.get("image")
+               and ("CNA" in it["source"] or "DW" in it["source"])][:25]
+    if not targets:
+        return
+    cache_path = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "cache", "news_img_cache.json")
+    cache = {}
+    try:
+        with open(cache_path, encoding="utf-8") as f:
+            cache = json.load(f)
+    except Exception:
+        cache = {}
+    now_ts = now_taipei().timestamp()
+    cache = {k: v for k, v in cache.items()
+             if isinstance(v, dict) and now_ts - v.get("ts", 0) < 7 * 86400}
+    todo = []
+    for it in targets:
+        hit = cache.get(it["link"])
+        if hit is not None:
+            it["image"] = hit.get("image", "")
+        else:
+            todo.append(it)
+    if todo:
+        from concurrent.futures import ThreadPoolExecutor
+        try:
+            with ThreadPoolExecutor(max_workers=4) as ex:
+                results = list(ex.map(
+                    lambda it: _og_image(it["link"], it["source"]), todo))
+        except Exception:
+            results = [""] * len(todo)
+        for it, img in zip(todo, results):
+            it["image"] = img
+            cache[it["link"]] = {"image": img, "ts": now_ts}
+    try:
+        os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+        with open(cache_path, "w", encoding="utf-8") as f:
+            json.dump(cache, f, ensure_ascii=False)
+    except Exception:
+        pass
 
 
 def write_news_json(path: str, news: dict) -> None:
@@ -811,4 +890,109 @@ def fetch_salary(seed: dict) -> dict:
                 f"{latest_year - 1911}年度上市櫃公司非擔任主管職務之"
                 "全時員工薪資（平均數/中位數，仟元）")
             out["company_fetched"] = now.strftime("%Y-%m-%d")
+    return out
+
+
+# ---------- 經濟/房市指標 + 中油零售油價 ----------
+import re as _re
+
+def _roc_date(s):
+    s = str(s).strip()
+    if len(s) == 7 and s.isdigit():
+        return f"{int(s[:3]) + 1911:04d}-{s[3:5]}-{s[5:7]}"
+    return s
+
+def fetch_cpc_oil():
+    """中油零售牌價（官方 open data）+ 近 13 週歷史（官方歷史 web service）。
+    回傳 {fuels:[{key,label,price}], effective, next_announced, history:{key:[[date,price]...]}, weekly_change:{key:diff}}"""
+    data = _get_json("https://vipmbr.cpc.com.tw/openData/MainProdListPrice", timeout=15)
+    want = [("92", "92無鉛"), ("95", "95無鉛"), ("98", "98無鉛"), ("diesel", "超級柴油")]
+    names = {"92": "92無鉛汽油", "95": "95無鉛汽油", "98": "98無鉛汽油", "diesel": "超級柴油"}
+    fuels, effective = [], ""
+    for key, label in want:
+        for r in data:
+            if r.get("型別名稱") == "汽柴油零售" and r.get("產品名稱") == names[key]:
+                fuels.append({"key": key, "label": label, "price": float(r["參考牌價_金額"])})
+                effective = _roc_date(r.get("牌價生效日期", ""))
+                break
+    if len(fuels) != 4:
+        raise RuntimeError("CPC fuels incomplete")
+    # 歷史週價（prodid 1=92,2=95,3=98,4=柴油）
+    history, weekly = {}, {}
+    for (key, _label), pid in zip(want, (1, 2, 3, 4)):
+        try:
+            raw = _get_bytes(
+                "https://vipmbr.cpc.com.tw/CPCSTN/ListPriceWebService.asmx/"
+                f"getCPCMainProdListPrice_Historical?prodid={pid}", timeout=20).decode("utf-8", "ignore")
+            rows = []
+            for m in _re.finditer(r"<牌價生效時間>(\d{4}-\d{2}-\d{2})[^<]*</牌價生效時間>\s*<產品名>[^<]*</產品名>\s*<參考牌價>([\d.]+)</參考牌價>", raw):
+                rows.append((m.group(1), float(m.group(2))))
+            rows = sorted(dict(rows).items())[-13:]
+            history[key] = [[d, p] for d, p in rows]
+            if len(rows) >= 2:
+                weekly[key] = round(rows[-1][1] - rows[-2][1], 2)
+        except Exception:
+            history[key] = []
+    today = datetime.now(TAIPEI).strftime("%Y-%m-%d")
+    return {"fuels": fuels, "effective": effective,
+            "next_announced": effective > today if effective else False,
+            "history": history, "weekly_change": weekly,
+            "source": "台灣中油官方 open data（牌價）", "url": "https://www.cpc.com.tw/"}
+
+def fetch_econ_indicators():
+    """CPI 年增率 / 失業率（主計總處新聞稿標題）/ 央行重貼現率（官網利率表）。
+    各自獨立 try，抓不到的 key 不回傳（頁面用種子值）。"""
+    out = {}
+    try:
+        html = _get_bytes("https://www.dgbas.gov.tw/News.aspx?n=3602&sms=10980&_CSN=133",
+                          timeout=15).decode("utf-8", "ignore")
+        m = _re.search(r"(\d+)年(\d+)月消費者物價指數\(CPI\)年增率(漲|跌)([\d.]+)[％%]", html)
+        if m:
+            out["cpi"] = {"value": float(m.group(4)) * (1 if m.group(3) == "漲" else -1),
+                          "period": f"{int(m.group(1)) + 1911}年{int(m.group(2))}月"}
+    except Exception:
+        pass
+    try:
+        html = _get_bytes("https://www.dgbas.gov.tw/News.aspx?n=3602&sms=10980&_CSN=125",
+                          timeout=15).decode("utf-8", "ignore")
+        m = _re.search(r"失業率為\s*([\d.]+)%", html)
+        mp = _re.search(r"(\d+)年(\d+)月[^<]{0,30}?失業率", html)
+        if m:
+            out["unemployment"] = {"value": float(m.group(1)),
+                "period": f"{int(mp.group(1)) + 1911}年{int(mp.group(2))}月" if mp else ""}
+    except Exception:
+        pass
+    try:
+        html = _get_bytes("https://www.cbc.gov.tw/tw/lp-640-1.html",
+                          timeout=15).decode("utf-8", "ignore")
+        m = _re.search(r"(\d{4}/\d{1,2}/\d{1,2})\s*</t[dh]>\s*<t[dh][^>]*>\s*([\d.]+)", html)
+        if m and 0 < float(m.group(2)) < 10:
+            out["rediscount"] = {"value": float(m.group(2)), "period": m.group(1).replace("/", "-") + " 生效"}
+    except Exception:
+        pass
+    return out
+
+def fetch_commodities():
+    """比特幣/天然氣/銅（Yahoo chart，帶 UA、query1/query2 輪替）。"""
+    syms = [("btc", "BTC-USD", "比特幣 BTC", "美元"), ("ng", "NG=F", "天然氣期貨", "美元/MMBtu"),
+            ("hg", "HG=F", "銅期貨", "美元/磅")]
+    out = {}
+    for key, sym, label, unit in syms:
+        for host in ("query1", "query2"):
+            try:
+                d = _get_json(f"https://{host}.finance.yahoo.com/v8/finance/chart/{sym}?range=3mo&interval=1d",
+                              timeout=15)
+                r = d["chart"]["result"][0]
+                meta = r["meta"]
+                ts = r.get("timestamp") or []
+                closes = (r.get("indicators", {}).get("quote", [{}])[0].get("close") or [])
+                series = [[datetime.fromtimestamp(t, TAIPEI).strftime("%Y-%m-%d"), round(c, 4)]
+                          for t, c in zip(ts, closes) if c]
+                out[key] = {"label": label, "unit": unit,
+                            "price": meta.get("regularMarketPrice"),
+                            "change_pct": meta.get("regularMarketChangePercent"),
+                            "series": series[-90:]}
+                break
+            except Exception:
+                continue
     return out

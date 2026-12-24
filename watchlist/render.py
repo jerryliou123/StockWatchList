@@ -96,11 +96,18 @@ details.paperfold .paperbody{padding:0 12px 12px}
 @media(min-width:1100px){.cards{grid-template-columns:repeat(3,1fr)}}
 @media(min-width:1500px){.cards{grid-template-columns:repeat(4,1fr)}}
 @media(min-width:1900px){.cards{grid-template-columns:repeat(5,1fr)}}
-@media(prefers-color-scheme:dark){:root{--bg:#14161a;--card:#1e2126;--ink:#e8eaed;--muted:#9aa0a6;--line:#333;--tag:#2a2e35;--tagink:#ccc;--warnbg:#3a2f14;--warnline:#8a6d2f;--warnink:#f5d78a;--accent:#f59e0b}}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#14161a;--card:#1e2126;--ink:#e8eaed;--muted:#9aa0a6;--line:#333;--tag:#2a2e35;--tagink:#ccc;--warnbg:#3a2f14;--warnline:#8a6d2f;--warnink:#f5d78a;--accent:#f59e0b}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14161a;--card:#1e2126;--ink:#e8eaed;--muted:#9aa0a6;--line:#333;--tag:#2a2e35;--tagink:#ccc;--warnbg:#3a2f14;--warnline:#8a6d2f;--warnink:#f5d78a;--accent:#f59e0b}
+:root[data-theme=light]{color-scheme:light}
+.themesel{flex:0 0 auto;padding:10px 8px;font-size:14px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px}
 """
 
 JS = r"""
-const D=window.DATA;let view={start:0,end:0};let toggles={support:true,resistance:true,supply:true,trend:true,fib:true,ema9:true};
+const D=window.DATA;
+function setSiteTheme(t){if(t!=='dark'&&t!=='light')t='auto';try{localStorage.setItem('site-theme',t);}catch(e){}
+ if(t==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',t);
+ var el=document.getElementById('themesel');if(el)el.value=t;}
+try{setSiteTheme(localStorage.getItem('site-theme')||'auto');}catch(e){}let view={start:0,end:0};let toggles={support:true,resistance:true,supply:true,trend:true,fib:true,ema9:true};
 const COLORS={support:'#3b6fe0',resistance:'#f08c1e',supply:'#a855f7',trend:'#0ea8c7',fib:'#93a5bc',ema9:'#888'};
 // ---- 多語：繁中預設；公司介紹繁中+英文（其他語言顯示英文） ----
 let LANG=localStorage.getItem('wl-lang')||'zh-Hant';
@@ -1372,12 +1379,15 @@ def render_page(payload):
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>{payload['title']}</title><style>{CSS}</style></head>
+<title>{payload['title']}</title><style>{CSS}</style>
+<script>try{{var _t=localStorage.getItem('site-theme');if(_t==='dark'||_t==='light')document.documentElement.setAttribute('data-theme',_t);}}catch(e){{}}</script></head>
 <body><div class="wrap">
 <div id="list">
 <div class="searchbar"><div class="searchrow">
 <input id="q" placeholder="搜尋代號／名稱／產業（觀察池內）" oninput="renderList()" onkeydown="if(event.key==='Enter')document.getElementById('stats').scrollIntoView({{behavior:'smooth'}})">
 <select id="lang" class="langsel" aria-label="Language" onchange="setLang(this.value)">{lang_opts}</select>
+<select id="themesel" class="themesel" aria-label="深色模式" onchange="setSiteTheme(this.value)">
+<option value="auto">跟隨系統</option><option value="light">淺色</option><option value="dark">深色</option></select>
 </div><div id="qhint" class="muted"></div>
 <nav class="anchornav" aria-label="快速跳區">
 <button id="navMarket" onclick="jumpTo('secMarket')">大盤</button>
