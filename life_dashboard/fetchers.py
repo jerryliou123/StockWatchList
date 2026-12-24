@@ -89,27 +89,60 @@ _WEATHER_TEXT = {
 
 
 def fetch_weather():
-    """台北天氣警示 + 空氣品質：Open-Meteo（免金鑰）。只做警示，不取代天氣 app。"""
+    """台北天氣 + 空氣品質：Open-Meteo（免金鑰）。
+
+    摘要（氣溫/降雨機率/AQI）之外，也抓細項展開要用的逐時與每日預報；
+    瀏覽器定位成功後會用同一組欄位即時刷新所在地區。抓不到就誠實降級。
+    """
     out = {"source": "Open-Meteo", "source_url": "https://open-meteo.com",
            "city": "台北"}
     ok = False
     try:
         d = _get_json(
             "https://api.open-meteo.com/v1/forecast?latitude=25.03&longitude=121.56"
-            "&current=temperature_2m,precipitation,weather_code"
-            "&hourly=precipitation_probability&forecast_days=2"
-            "&timezone=Asia%2FTaipei")
+            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,"
+            "wind_speed_10m,precipitation,weather_code"
+            "&hourly=temperature_2m,precipitation_probability,weather_code"
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,"
+            "precipitation_probability_max"
+            "&forecast_days=7&timezone=Asia%2FTaipei")
         cur = d["current"]
         out["temp_c"] = cur.get("temperature_2m")
+        out["feels_c"] = cur.get("apparent_temperature")
+        out["humidity"] = cur.get("relative_humidity_2m")
+        out["wind_kmh"] = cur.get("wind_speed_10m")
         out["weather_text"] = _WEATHER_TEXT.get(cur.get("weather_code"), "—")
         out["data_time"] = str(cur.get("time", "")).replace("T", " ")
-        # 未來 12 小時最高降雨機率
-        times = d["hourly"]["time"]
-        probs = d["hourly"]["precipitation_probability"]
+        # 未來 12 小時逐時氣溫/降雨機率 + 最高降雨機率
+        hourly = d.get("hourly") or {}
+        times = hourly.get("time") or []
+        probs = hourly.get("precipitation_probability") or []
+        temps = hourly.get("temperature_2m") or []
         now_h = str(cur.get("time", ""))[:13]
-        future = [p for t, p in zip(times, probs)
-                  if t[:13] >= now_h and p is not None][:12]
+        idx = [i for i, t in enumerate(times) if t[:13] >= now_h][:12]
+        out["hourly12"] = [{
+            "time": times[i][11:16],
+            "temp_c": temps[i] if i < len(temps) else None,
+            "rain_prob": probs[i] if i < len(probs) else None,
+        } for i in idx]
+        future = [probs[i] for i in idx
+                  if i < len(probs) and probs[i] is not None]
         out["rain_prob_12h"] = max(future) if future else None
+        # 今日高低溫 + 未來 7 天摘要
+        daily = d.get("daily") or {}
+        dtimes = daily.get("time") or []
+        out["daily7"] = [{
+            "date": dtimes[i],
+            "weather_text": _WEATHER_TEXT.get(
+                (daily.get("weather_code") or [None] * len(dtimes))[i], "—"),
+            "hi_c": (daily.get("temperature_2m_max") or [None] * len(dtimes))[i],
+            "lo_c": (daily.get("temperature_2m_min") or [None] * len(dtimes))[i],
+            "rain_prob": (daily.get("precipitation_probability_max")
+                          or [None] * len(dtimes))[i],
+        } for i in range(min(7, len(dtimes)))]
+        if out["daily7"]:
+            out["today_hi_c"] = out["daily7"][0]["hi_c"]
+            out["today_lo_c"] = out["daily7"][0]["lo_c"]
         ok = True
     except Exception:
         pass
