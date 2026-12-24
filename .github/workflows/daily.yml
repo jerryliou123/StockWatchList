@@ -80,7 +80,7 @@ jobs:
         run: python run_life.py
 
       # 盤中報價快照（同源備援）：頁面先讀 quotes_*.json，
-      # 盤中另由 intraday.yml 約每 10 分鐘更新；來源失敗時保留舊快照
+      # 盤中另由 intraday.yml 約每 5 分鐘更新；來源失敗時保留舊快照
       - name: 抓報價快照
         run: python fetch_quotes.py
 
