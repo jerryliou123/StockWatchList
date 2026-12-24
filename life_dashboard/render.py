@@ -88,15 +88,32 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12
 .wx-meta span{border:1px solid var(--border);border-radius:999px;padding:3px 9px;font-size:12px;color:var(--muted);white-space:nowrap}
 .wx-meta b{color:var(--text)}
 .wx-h{font-size:12px;font-weight:700;color:var(--muted);margin:8px 0 6px}
-.wx-hours{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-@media(min-width:700px){.wx-hours{grid-template-columns:repeat(6,1fr)}}
-.wx-hour{border:1px solid var(--border);border-radius:10px;padding:6px 2px;text-align:center;background:var(--bg)}
-.wx-hour .t{font-size:11px;color:var(--muted)}
-.wx-hour .v{font-size:14px;font-weight:700}
-.wx-hour .r{font-size:11px;color:var(--accent)}
-.wx-day{display:flex;justify-content:space-between;gap:8px;padding:6px 2px;border-top:1px solid var(--border);font-size:13px;flex-wrap:wrap}
-.wx-day:first-child{border-top:none}
-.wx-day .d{color:var(--muted);min-width:52px}
+.wx-chart{width:100%;max-width:640px;height:auto;display:block}
+.ind-chart{width:100%;height:auto;display:block;margin-top:6px}
+.ind-chart text{font-size:9px;fill:var(--muted)}
+.ind-trend{font-size:12px;color:var(--muted);line-height:1.6;margin-top:2px}
+.wx-sum{font-size:12.5px;color:var(--muted);margin:2px 0 8px;line-height:1.6}
+.wx-sum b{color:var(--text)}
+.wx-grid{stroke:var(--border);stroke-width:1}
+.wx-grid.dash{stroke-dasharray:3 3}
+.wx-ax{font-size:9px;fill:var(--muted)}
+.wx-xl{font-size:9.5px;fill:var(--muted)}
+.wx-leg{font-size:9.5px;fill:var(--muted)}
+.wx-bar{fill:var(--accent);opacity:.42}
+.wx-bar.max{opacity:.95}
+.wx-anno{font-size:10.5px;font-weight:700;fill:var(--text)}
+.wx-annoline{stroke:var(--accent);stroke-width:1;stroke-dasharray:2 2}
+.wx-tline{fill:none;stroke:#f59e0b;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.wx-tdot{fill:#f59e0b;stroke:var(--surface);stroke-width:1.2}
+.wx-tlab{font-size:9.5px;font-weight:700;fill:#e8930c}
+.wx-band{fill:#f59e0b;opacity:.16}
+.wx-hiline{fill:none;stroke:#f97316;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.wx-loline{fill:none;stroke:#38bdf8;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.wx-hilab{font-size:9.5px;font-weight:700;fill:#ea580c}
+.wx-lolab{font-size:9.5px;font-weight:700;fill:#0284c7}
+.wx-wtext{font-size:9px;fill:var(--muted)}
+.wx-rlab{font-size:9px;fill:var(--muted)}
+.wx-rlab.in{fill:var(--on-accent);font-weight:700}
 .wx-empty{font-size:12px;color:var(--muted);line-height:1.65}
 .fs-seg{display:inline-flex;border:1px solid var(--border);border-radius:999px;overflow:hidden;background:var(--surface)}
 .fs-seg button{border:none;background:transparent;color:var(--text);padding:8px 20px;font-size:14px;cursor:pointer}
@@ -238,28 +255,197 @@ function toggleWx(el,ev){
   el.setAttribute('aria-expanded',on?'true':'false');
   var m=el.querySelector('.more'); if(m) m.textContent=on?'收合細項 ›':'點看細項 ›';
 }
-function wxHoursHtml(times,temps,probs,nowH){
-  var out=[],n=0;
-  for(var i=0;i<times.length&&n<12;i++){
-    if(times[i].slice(0,13)<nowH) continue;
-    out.push('<div class="wx-hour"><div class="t">'+times[i].slice(11,16)+'</div>'
-      +'<div class="v">'+(temps[i]==null?'—':Math.round(temps[i])+'°')+'</div>'
-      +'<div class="r">'+(probs[i]==null?'—':probs[i]+'%')+'</div></div>');
-    n++;
+/* 天氣時間軸圖（SVG）：左軸降雨機率%柱、右軸氣溫°C折線/高低溫帶。
+   幾何公式與 Python 端 _wx_hours_svg/_wx_days_svg 一致，兩端產出相同圖。 */
+function wxF(x){return x.toFixed(1);}
+function wxTempScale(vals){
+  var lo=Math.min.apply(null,vals)-2, hi=Math.max.apply(null,vals)+2;
+  if(hi-lo<6){var mid=(hi+lo)/2; lo=mid-3; hi=mid+3;}
+  return [lo,hi];
+}
+function wxGrid(L,R,T,B,thi,tlo){
+  var s='';
+  [0,25,50,75,100].forEach(function(p){
+    var y=B-p/100*(B-T);
+    s+='<line class="wx-grid'+(p?' dash':'')+'" x1="'+L+'" y1="'+wxF(y)+'" x2="'+R+'" y2="'+wxF(y)+'"/>'
+      +'<text class="wx-ax" x="'+(L-4)+'" y="'+wxF(y+3)+'" text-anchor="end">'+p+'%</text>';
+  });
+  if(thi!=null){
+    s+='<text class="wx-ax" x="'+(R+4)+'" y="'+(T+3)+'">'+Math.round(thi)+'°</text>'
+      +'<text class="wx-ax" x="'+(R+4)+'" y="'+(B+3)+'">'+Math.round(tlo)+'°</text>';
   }
-  return out.join('');
+  return s;
+}
+function wxLegend(items){
+  var s='',x=30;
+  items.forEach(function(it){
+    if(it[0]==='bar') s+='<rect class="wx-bar" x="'+x+'" y="5" width="11" height="8" rx="1.5"/>';
+    else s+='<line class="'+it[0]+'" x1="'+x+'" y1="9" x2="'+(x+14)+'" y2="9"/>';
+    s+='<text class="wx-leg" x="'+(x+(it[0]==='bar'?14:17))+'" y="13">'+it[1]+'</text>';
+    x+=17+it[1].length*9.5+22;
+  });
+  return s;
+}
+function wxHoursHtml(times,temps,probs,nowH){
+  var pts=[];
+  for(var i=0;i<times.length&&pts.length<12;i++){
+    if(times[i].slice(0,13)<nowH) continue;
+    pts.push({t:times[i].slice(11,16),temp:temps[i],prob:probs[i]});
+  }
+  var tvals=pts.filter(function(p){return p.temp!=null;}).map(function(p){return p.temp;});
+  var pvals=pts.filter(function(p){return p.prob!=null;}).map(function(p){return p.prob;});
+  if(!pts.length||(!tvals.length&&!pvals.length))
+    return '<div class="wx-empty">逐時預報暫缺，定位成功後即時載入。</div>';
+  var L=30,R=286,T=36,B=166,n=pts.length,slot=(R-L)/n,bw=Math.min(20,slot*0.62);
+  var cx=function(i){return L+slot*(i+0.5);};
+  var sc=tvals.length?wxTempScale(tvals):[null,null], tlo=sc[0],thi=sc[1];
+  var ty=function(v){return B-(v-tlo)/(thi-tlo)*(B-T);};
+  var maxI=-1,maxP=null;
+  pts.forEach(function(p,i){if(p.prob!=null&&(maxP==null||p.prob>maxP)){maxP=p.prob;maxI=i;}});
+  var s='<svg class="wx-chart" viewBox="0 0 320 188" role="img" aria-label="未來12小時降雨機率與氣溫時間軸圖">'
+    +wxLegend([['bar','降雨機率'],['wx-tline','氣溫 °C']])
+    +wxGrid(L,R,T,B,thi,tlo);
+  pts.forEach(function(p,i){
+    if(p.prob==null) return;
+    var h=p.prob/100*(B-T);
+    s+='<rect class="wx-bar'+(i===maxI&&maxP>0?' max':'')+'" x="'+wxF(cx(i)-bw/2)
+      +'" y="'+wxF(B-h)+'" width="'+wxF(bw)+'" height="'+wxF(h)+'" rx="1.5"/>';
+  });
+  if(tvals.length){
+    var seg=[];
+    var flush=function(){
+      if(seg.length>1) s+='<polyline class="wx-tline" points="'+seg.join(' ')+'"/>';
+      seg=[];
+    };
+    pts.forEach(function(p,i){
+      if(p.temp==null){flush();return;}
+      seg.push(wxF(cx(i))+','+wxF(ty(p.temp)));
+    });
+    flush();
+    pts.forEach(function(p,i){
+      if(p.temp!=null) s+='<circle class="wx-tdot" cx="'+wxF(cx(i))+'" cy="'+wxF(ty(p.temp))+'" r="2.2"/>';
+    });
+    var hiI=-1,loI=-1;
+    pts.forEach(function(p,i){
+      if(p.temp==null) return;
+      if(hiI<0||p.temp>pts[hiI].temp) hiI=i;
+      if(loI<0||p.temp<pts[loI].temp) loI=i;
+    });
+    var lab=function(i,dy){
+      var x=Math.max(38,Math.min(278,cx(i)));
+      return '<text class="wx-tlab" x="'+wxF(x)+'" y="'+wxF(ty(pts[i].temp)+dy)
+        +'" text-anchor="middle">'+Math.round(pts[i].temp)+'°</text>';
+    };
+    s+=lab(hiI,-7);
+    if(loI!==hiI) s+=lab(loI,13);
+  }
+  if(maxP!=null&&maxP>0){
+    var ax=Math.max(66,Math.min(254,cx(maxI)));
+    var barTop=B-maxP/100*(B-T);
+    if(barTop>32) s+='<line class="wx-annoline" x1="'+wxF(cx(maxI))+'" y1="29" x2="'
+      +wxF(cx(maxI))+'" y2="'+wxF(barTop-2)+'"/>';
+    s+='<text class="wx-anno" x="'+wxF(ax)+'" y="26" text-anchor="middle">'
+      +pts[maxI].t+' 降雨 '+maxP+'%（最高）</text>';
+  }
+  pts.forEach(function(p,i){
+    s+='<line class="wx-grid" x1="'+wxF(cx(i))+'" y1="'+B+'" x2="'+wxF(cx(i))+'" y2="'+(B+4)+'"/>';
+    if(i%2===0) s+='<text class="wx-xl" x="'+wxF(cx(i))+'" y="182" text-anchor="middle">'+p.t+'</text>';
+  });
+  s+='</svg>';
+  var sum=[];
+  if(maxP!=null) sum.push('最高降雨 <b>'+(maxP>0?pts[maxI].t+' · ':'')+maxP+'%</b>');
+  if(tvals.length) sum.push('氣溫 <b>'+Math.round(Math.min.apply(null,tvals))+'–'
+    +Math.round(Math.max.apply(null,tvals))+'°C</b>');
+  if(sum.length) s+='<div class="wx-sum">'+sum.join(' · ')+'</div>';
+  return s;
 }
 function wxDaysHtml(daily){
-  var out=[];
+  var days=[];
   for(var i=0;i<Math.min(7,(daily.time||[]).length);i++){
-    var hi=daily.temperature_2m_max[i],lo=daily.temperature_2m_min[i];
-    var rp=(daily.precipitation_probability_max||[])[i];
-    out.push('<div class="wx-day"><span class="d">'+daily.time[i].slice(5).replace('-','/')+'</span>'
-      +'<span>'+(WX_TEXT[daily.weather_code[i]]||'—')+'</span>'
-      +'<span><b>'+(lo==null?'—':Math.round(lo)+'°')+' – '+(hi==null?'—':Math.round(hi)+'°')+'</b></span>'
-      +'<span>降雨 '+(rp==null?'—':rp+'%')+'</span></div>');
+    days.push({date:daily.time[i],text:WX_TEXT[daily.weather_code[i]]||'—',
+      hi:daily.temperature_2m_max[i],lo:daily.temperature_2m_min[i],
+      prob:(daily.precipitation_probability_max||[])[i]});
   }
-  return out.join('');
+  var tvals=[];
+  days.forEach(function(d){if(d.hi!=null)tvals.push(d.hi);if(d.lo!=null)tvals.push(d.lo);});
+  var pvals=days.filter(function(d){return d.prob!=null;}).map(function(d){return d.prob;});
+  if(!days.length||(!tvals.length&&!pvals.length))
+    return '<div class="wx-empty">每日預報暫缺，定位成功後即時載入。</div>';
+  var L=30,R=286,T=40,B=162,n=days.length,slot=(R-L)/n,bw=Math.min(20,slot*0.62);
+  var cx=function(i){return L+slot*(i+0.5);};
+  var sc=tvals.length?wxTempScale(tvals):[null,null], tlo=sc[0],thi=sc[1];
+  var ty=function(v){return B-(v-tlo)/(thi-tlo)*(B-T);};
+  var maxI=-1,maxP=null;
+  days.forEach(function(d,i){if(d.prob!=null&&(maxP==null||d.prob>maxP)){maxP=d.prob;maxI=i;}});
+  var s='<svg class="wx-chart" viewBox="0 0 320 196" role="img" aria-label="未來7天高低溫與降雨機率時間軸圖">'
+    +wxLegend([['bar','降雨機率'],['wx-hiline','高溫'],['wx-loline','低溫']])
+    +wxGrid(L,R,T,B,thi,tlo);
+  days.forEach(function(d,i){
+    s+='<text class="wx-wtext" x="'+wxF(cx(i))+'" y="30" text-anchor="middle">'+d.text+'</text>';
+    if(d.prob!=null){
+      var h=d.prob/100*(B-T);
+      s+='<rect class="wx-bar'+(i===maxI&&maxP>0?' max':'')+'" x="'+wxF(cx(i)-bw/2)
+        +'" y="'+wxF(B-h)+'" width="'+wxF(bw)+'" height="'+wxF(h)+'" rx="1.5"/>';
+    }
+  });
+  if(tvals.length){
+    var run=[];
+    var flushRun=function(){
+      if(run.length>1){
+        var hiPts=run.map(function(i){return wxF(cx(i))+','+wxF(ty(days[i].hi));});
+        var loPts=run.slice().reverse().map(function(i){return wxF(cx(i))+','+wxF(ty(days[i].lo));});
+        s+='<polygon class="wx-band" points="'+hiPts.concat(loPts).join(' ')+'"/>';
+      }
+      run=[];
+    };
+    days.forEach(function(d,i){
+      if(d.hi==null||d.lo==null){flushRun();return;}
+      run.push(i);
+    });
+    flushRun();
+    [['hi','wx-hiline'],['lo','wx-loline']].forEach(function(kv){
+      var seg=[];
+      var flush=function(){
+        if(seg.length>1) s+='<polyline class="'+kv[1]+'" points="'+seg.join(' ')+'"/>';
+        seg=[];
+      };
+      days.forEach(function(d,i){
+        if(d[kv[0]]==null){flush();return;}
+        seg.push(wxF(cx(i))+','+wxF(ty(d[kv[0]])));
+      });
+      flush();
+    });
+    days.forEach(function(d,i){
+      if(d.hi!=null) s+='<text class="wx-hilab" x="'+wxF(cx(i))+'" y="'+wxF(ty(d.hi)-5)
+        +'" text-anchor="middle">'+Math.round(d.hi)+'°</text>';
+      if(d.lo!=null) s+='<text class="wx-lolab" x="'+wxF(cx(i))+'" y="'+wxF(ty(d.lo)+12)
+        +'" text-anchor="middle">'+Math.round(d.lo)+'°</text>';
+    });
+  }
+  days.forEach(function(d,i){
+    if(d.prob!=null&&d.prob>0){
+      var barTop=B-d.prob/100*(B-T);
+      if(d.prob>=18) s+='<text class="wx-rlab in" x="'+wxF(cx(i))+'" y="'+(B-4)
+        +'" text-anchor="middle">'+d.prob+'%</text>';
+      else s+='<text class="wx-rlab" x="'+wxF(cx(i))+'" y="'+wxF(barTop-3)
+        +'" text-anchor="middle">'+d.prob+'%</text>';
+    }
+    var parts=String(d.date).split('-');
+    var md=(+parts[1])+'/'+(+parts[2]);
+    var wd='日一二三四五六'[new Date(+parts[0],+parts[1]-1,+parts[2]).getDay()];
+    s+='<text class="wx-xl" x="'+wxF(cx(i))+'" y="176" text-anchor="middle">'+md+'</text>'
+      +'<text class="wx-xl" x="'+wxF(cx(i))+'" y="190" text-anchor="middle">週'+wd+'</text>';
+  });
+  s+='</svg>';
+  var sum=[];
+  if(tvals.length) sum.push('氣溫 <b>'+Math.round(Math.min.apply(null,tvals))+'–'
+    +Math.round(Math.max.apply(null,tvals))+'°C</b>');
+  if(maxP!=null){
+    var mp=String(days[maxI].date).split('-');
+    sum.push('最高降雨 <b>'+(maxP>0?(+mp[1])+'/'+(+mp[2])+' · ':'')+maxP+'%</b>');
+  }
+  if(sum.length) s+='<div class="wx-sum">'+sum.join(' · ')+'</div>';
+  return s;
 }
 function setHtmlAll(cls,html){document.querySelectorAll('.'+cls).forEach(function(e){e.innerHTML=html;});}
 function liveWeather(lat,lon,place){
@@ -285,6 +471,11 @@ function liveWeather(lat,lon,place){
     setAll('wx-hilo',(lo==null?'—':lo+'°')+' – '+(hi==null?'—':hi+'°C'));
     setHtmlAll('wx-hours',wxHoursHtml(times,d.hourly.temperature_2m,probs,nowH));
     setHtmlAll('wx-days',wxDaysHtml(d.daily));
+    /* 重繪出的圖標籤是繁中原文；若介面已切其他語言，立刻再套一次翻譯 */
+    try{
+      var lg=localStorage.getItem('life-lang');
+      if(lg&&lg!=='zh'&&typeof I18N!=='undefined'&&I18N[lg]) applyLang(lg);
+    }catch(e){}
     setAll('wx-detail-note','所在地區即時資料（Open-Meteo，每10分鐘刷新）');
     if(window.fashionSetWeather) fashionSetWeather(cur.temperature_2m,rain);
   }).catch(function(){
@@ -1768,6 +1959,18 @@ Object.assign(I18N.vi,{"經濟":"Kinh tế","房市":"Bất động sản","今�
 Object.assign(I18N.th,{"經濟":"เศรษฐกิจ","房市":"อสังหาริมทรัพย์","今日重點（異常的排前面）":"ไฮไลต์วันนี้","排序規則怎麼定？":"วิธีเรียงลำดับ","經濟指標":"ตัวชี้วัดเศรษฐกิจ","比特幣 / 天然氣 / 銅":"บิตคอยน์ / ก๊าซ / ทองแดง","水電價":"ค่าน้ำค่าไฟ","房價指數（六都 + 新竹）":"ดัชนีราคาบ้าน","房貸利率":"ดอกเบี้ยบ้าน","租金 / 交易量 / 供給 / 預售屋":"ค่าเช่า / ปริมาณ / อุปทาน","油價（國際原油趨勢 + 台灣零售油價）":"น้ำมัน (ดิบ + ขายปลีกไต้หวัน)"});
 Object.assign(I18N.es,{"經濟":"Economía","房市":"Vivienda","今日重點（異常的排前面）":"Destacados de hoy","排序規則怎麼定？":"Cómo se ordena","經濟指標":"Indicadores económicos","比特幣 / 天然氣 / 銅":"Bitcoin / Gas natural / Cobre","水電價":"Servicios","房價指數（六都 + 新竹）":"Precios de vivienda","房貸利率":"Tasa hipotecaria","租金 / 交易量 / 供給 / 預售屋":"Alquiler / volumen / oferta","油價（國際原油趨勢 + 台灣零售油價）":"Petróleo (crudo + Taiwán)"});
 Object.assign(I18N.de,{"經濟":"Wirtschaft","房市":"Immobilien","今日重點（異常的排前面）":"Highlights heute","排序規則怎麼定？":"Sortierregeln","經濟指標":"Wirtschaftsindikatoren","比特幣 / 天然氣 / 銅":"Bitcoin / Erdgas / Kupfer","水電價":"Nebenkosten","房價指數（六都 + 新竹）":"Hauspreise","房貸利率":"Hypothekenzins","租金 / 交易量 / 供給 / 預售屋":"Miete / Volumen / Angebot","油價（國際原油趨勢 + 台灣零售油價）":"Öl (Rohöl + Taiwan)"});
+/* 經濟/房市趨勢圖標籤六語 */
+Object.assign(I18N.en,{"與前期":"vs prev","去年同期":"vs year ago","期間高":"Period high","期間低":"low","虛線＝核心CPI（不含蔬果能源）":"Dashed = core CPI","每季理監事會後利率（階梯線，升半碼自次日生效）· 近16次會議":"Policy rate after each quarterly board meeting (last 16)","住宅價格指數（全國）":"House price index (nationwide)"});
+Object.assign(I18N.vi,{"與前期":"so với kỳ trước","去年同期":"so với năm trước","期間高":"Cao nhất kỳ","期間低":"thấp nhất","虛線＝核心CPI（不含蔬果能源）":"Nét đứt = CPI lõi","住宅價格指數（全國）":"Chỉ số giá nhà (toàn quốc)"});
+Object.assign(I18N.th,{"與前期":"เทียบงวดก่อน","去年同期":"เทียบปีก่อน","期間高":"สูงสุดในช่วง","期間低":"ต่ำสุด","虛線＝核心CPI（不含蔬果能源）":"เส้นประ = CPI หลัก","住宅價格指數（全國）":"ดัชนีราคาบ้าน (ทั่วประเทศ)"});
+Object.assign(I18N.es,{"與前期":"vs anterior","去年同期":"vs año anterior","期間高":"Máx. del período","期間低":"mín.","虛線＝核心CPI（不含蔬果能源）":"Punteada = IPC subyacente","住宅價格指數（全國）":"Índice de precios de vivienda (nacional)"});
+Object.assign(I18N.de,{"與前期":"ggü. Vorperiode","去年同期":"ggü. Vorjahr","期間高":"Periodenhoch","期間低":"Tief","虛線＝核心CPI（不含蔬果能源）":"Gestrichelt = Kerninflation","住宅價格指數（全國）":"Hauspreisindex (landesweit)"});
+/* 天氣時間軸圖標籤六語 */
+Object.assign(I18N.en,{"降雨機率":"Rain %","氣溫":"Temp.","最高降雨":"Max rain","（最高）":" (max)","高溫":"High","低溫":"Low","週一":"Mon","週二":"Tue","週三":"Wed","週四":"Thu","週五":"Fri","週六":"Sat","週日":"Sun"});
+Object.assign(I18N.vi,{"降雨機率":"Mưa %","氣溫":"Nhiệt độ","最高降雨":"Mưa cao nhất","（最高）":" (cao nhất)","高溫":"Cao","低溫":"Thấp","週一":"T2","週二":"T3","週三":"T4","週四":"T5","週五":"T6","週六":"T7","週日":"CN"});
+Object.assign(I18N.th,{"降雨機率":"ฝน %","氣溫":"อุณหภูมิ","最高降雨":"ฝนสูงสุด","（最高）":" (สูงสุด)","高溫":"สูงสุด","低溫":"ต่ำสุด","週一":"จ.","週二":"อ.","週三":"พ.","週四":"พฤ.","週五":"ศ.","週六":"ส.","週日":"อา."});
+Object.assign(I18N.es,{"降雨機率":"Lluvia %","氣溫":"Temp.","最高降雨":"Lluvia máx.","（最高）":" (máx.)","高溫":"Máx.","低溫":"Mín.","週一":"lun","週二":"mar","週三":"mié","週四":"jue","週五":"vie","週六":"sáb","週日":"dom"});
+Object.assign(I18N.de,{"降雨機率":"Regen %","氣溫":"Temp.","最高降雨":"Max. Regen","（最高）":" (max.)","高溫":"Hoch","低溫":"Tief","週一":"Mo","週二":"Di","週三":"Mi","週四":"Do","週五":"Fr","週六":"Sa","週日":"So"});
 var LANG_TITLES = {zh:'生活總覽', en:'Life Overview', vi:'Tổng quan cuộc sống', th:'ภาพรวมชีวิต', es:'Resumen de vida', de:'Lebensübersicht'};
 function applyLang(lang){
   localStorage.setItem('life-lang', lang);
@@ -1909,6 +2112,250 @@ def chart_svg(series, height=90, spark=False):
             f'{dot(hi_i, "#d64545")}{dot(lo_i, "#159467")}</svg>')
 
 
+def _wx_rnd(v):
+    """與 JS Math.round 一致的四捨五入（含負數）。"""
+    return int((v + 0.5) // 1)
+
+
+def _wx_temp_scale(vals):
+    lo, hi = min(vals) - 2, max(vals) + 2
+    if hi - lo < 6:
+        mid = (hi + lo) / 2
+        lo, hi = mid - 3, mid + 3
+    return lo, hi
+
+
+def _wx_grid(L, R, T, B, thi, tlo):
+    s = ""
+    for p in (0, 25, 50, 75, 100):
+        y = B - p / 100 * (B - T)
+        s += (f'<line class="wx-grid{" dash" if p else ""}" x1="{L}" y1="{y:.1f}" '
+              f'x2="{R}" y2="{y:.1f}"/>'
+              f'<text class="wx-ax" x="{L - 4}" y="{y + 3:.1f}" '
+              f'text-anchor="end">{p}%</text>')
+    if thi is not None:
+        s += (f'<text class="wx-ax" x="{R + 4}" y="{T + 3}">{_wx_rnd(thi)}°</text>'
+              f'<text class="wx-ax" x="{R + 4}" y="{B + 3}">{_wx_rnd(tlo)}°</text>')
+    return s
+
+
+def _wx_legend(items):
+    s, x = "", 30
+    for kind, label in items:
+        if kind == "bar":
+            s += f'<rect class="wx-bar" x="{x:g}" y="5" width="11" height="8" rx="1.5"/>'
+        else:
+            s += f'<line class="{kind}" x1="{x:g}" y1="9" x2="{x + 14:g}" y2="9"/>'
+        s += (f'<text class="wx-leg" x="{x + (14 if kind == "bar" else 17):g}" '
+              f'y="13">{esc(label)}</text>')
+        x += 17 + len(label) * 9.5 + 22
+    return s
+
+
+def _wx_hours_svg(hours):
+    """未來12小時時間軸圖：降雨機率柱（左軸%）+ 氣溫折線（右軸°C）+ 摘要列。
+    與 JS wxHoursHtml 產出一致。hours: [{time,temp_c,rain_prob}]"""
+    pts = list(hours or [])[:12]
+    tvals = [p["temp_c"] for p in pts if p.get("temp_c") is not None]
+    pvals = [p["rain_prob"] for p in pts if p.get("rain_prob") is not None]
+    if not pts or (not tvals and not pvals):
+        return '<div class="wx-empty">逐時預報暫缺，定位成功後即時載入。</div>'
+    L, R, T, B = 30, 286, 36, 166
+    n = len(pts)
+    slot = (R - L) / n
+    bw = min(20, slot * 0.62)
+    cx = lambda i: L + slot * (i + 0.5)
+    tlo, thi = _wx_temp_scale(tvals) if tvals else (None, None)
+    ty = lambda v: B - (v - tlo) / (thi - tlo) * (B - T)
+    max_i, max_p = -1, None
+    for i, p in enumerate(pts):
+        if p.get("rain_prob") is not None and (max_p is None or p["rain_prob"] > max_p):
+            max_p, max_i = p["rain_prob"], i
+    s = ('<svg class="wx-chart" viewBox="0 0 320 188" role="img" '
+         'aria-label="未來12小時降雨機率與氣溫時間軸圖">'
+         + _wx_legend([("bar", "降雨機率"), ("wx-tline", "氣溫 °C")])
+         + _wx_grid(L, R, T, B, thi, tlo))
+    for i, p in enumerate(pts):
+        if p.get("rain_prob") is None:
+            continue
+        h = p["rain_prob"] / 100 * (B - T)
+        s += (f'<rect class="wx-bar{" max" if i == max_i and max_p > 0 else ""}" '
+              f'x="{cx(i) - bw / 2:.1f}" y="{B - h:.1f}" width="{bw:.1f}" '
+              f'height="{h:.1f}" rx="1.5"/>')
+    if tvals:
+        seg = []
+
+        def flush():
+            nonlocal s, seg
+            if len(seg) > 1:
+                s += f'<polyline class="wx-tline" points="{" ".join(seg)}"/>'
+            seg = []
+
+        for i, p in enumerate(pts):
+            if p.get("temp_c") is None:
+                flush()
+                continue
+            seg.append(f"{cx(i):.1f},{ty(p['temp_c']):.1f}")
+        flush()
+        for i, p in enumerate(pts):
+            if p.get("temp_c") is not None:
+                s += (f'<circle class="wx-tdot" cx="{cx(i):.1f}" '
+                      f'cy="{ty(p["temp_c"]):.1f}" r="2.2"/>')
+        hi_i = lo_i = -1
+        for i, p in enumerate(pts):
+            if p.get("temp_c") is None:
+                continue
+            if hi_i < 0 or p["temp_c"] > pts[hi_i]["temp_c"]:
+                hi_i = i
+            if lo_i < 0 or p["temp_c"] < pts[lo_i]["temp_c"]:
+                lo_i = i
+
+        def lab(i, dy):
+            x = max(38, min(278, cx(i)))
+            return (f'<text class="wx-tlab" x="{x:.1f}" '
+                    f'y="{ty(pts[i]["temp_c"]) + dy:.1f}" text-anchor="middle">'
+                    f'{_wx_rnd(pts[i]["temp_c"])}°</text>')
+
+        s += lab(hi_i, -7)
+        if lo_i != hi_i:
+            s += lab(lo_i, 13)
+    if max_p is not None and max_p > 0:
+        ax = max(66, min(254, cx(max_i)))
+        bar_top = B - max_p / 100 * (B - T)
+        if bar_top > 32:
+            s += (f'<line class="wx-annoline" x1="{cx(max_i):.1f}" y1="29" '
+                  f'x2="{cx(max_i):.1f}" y2="{bar_top - 2:.1f}"/>')
+        s += (f'<text class="wx-anno" x="{ax:.1f}" y="26" text-anchor="middle">'
+              f'{esc(pts[max_i].get("time"))} 降雨 {esc(max_p)}%（最高）</text>')
+    for i, p in enumerate(pts):
+        s += (f'<line class="wx-grid" x1="{cx(i):.1f}" y1="{B}" '
+              f'x2="{cx(i):.1f}" y2="{B + 4}"/>')
+        if i % 2 == 0:
+            s += (f'<text class="wx-xl" x="{cx(i):.1f}" y="182" '
+                  f'text-anchor="middle">{esc(p.get("time"))}</text>')
+    s += "</svg>"
+    summ = []
+    if max_p is not None:
+        summ.append(f'最高降雨 <b>{esc(pts[max_i].get("time")) + " · " if max_p > 0 else ""}'
+                    f'{esc(max_p)}%</b>')
+    if tvals:
+        summ.append(f'氣溫 <b>{_wx_rnd(min(tvals))}–{_wx_rnd(max(tvals))}°C</b>')
+    if summ:
+        s += f'<div class="wx-sum">{" · ".join(summ)}</div>'
+    return s
+
+
+def _wx_days_svg(days):
+    """未來7天時間軸圖：降雨機率柱（左軸%）+ 高低溫帶狀區間（右軸°C）+ 摘要列。
+    與 JS wxDaysHtml 產出一致。days: [{date,weather_text,hi_c,lo_c,rain_prob}]"""
+    days = list(days or [])[:7]
+    tvals = [v for d in days for v in (d.get("hi_c"), d.get("lo_c")) if v is not None]
+    pvals = [d["rain_prob"] for d in days if d.get("rain_prob") is not None]
+    if not days or (not tvals and not pvals):
+        return '<div class="wx-empty">每日預報暫缺，定位成功後即時載入。</div>'
+    L, R, T, B = 30, 286, 40, 162
+    n = len(days)
+    slot = (R - L) / n
+    bw = min(20, slot * 0.62)
+    cx = lambda i: L + slot * (i + 0.5)
+    tlo, thi = _wx_temp_scale(tvals) if tvals else (None, None)
+    ty = lambda v: B - (v - tlo) / (thi - tlo) * (B - T)
+    max_i, max_p = -1, None
+    for i, d in enumerate(days):
+        if d.get("rain_prob") is not None and (max_p is None or d["rain_prob"] > max_p):
+            max_p, max_i = d["rain_prob"], i
+    s = ('<svg class="wx-chart" viewBox="0 0 320 196" role="img" '
+         'aria-label="未來7天高低溫與降雨機率時間軸圖">'
+         + _wx_legend([("bar", "降雨機率"), ("wx-hiline", "高溫"), ("wx-loline", "低溫")])
+         + _wx_grid(L, R, T, B, thi, tlo))
+    for i, d in enumerate(days):
+        s += (f'<text class="wx-wtext" x="{cx(i):.1f}" y="30" text-anchor="middle">'
+              f'{esc(d.get("weather_text", "—"))}</text>')
+        if d.get("rain_prob") is not None:
+            h = d["rain_prob"] / 100 * (B - T)
+            s += (f'<rect class="wx-bar{" max" if i == max_i and max_p > 0 else ""}" '
+                  f'x="{cx(i) - bw / 2:.1f}" y="{B - h:.1f}" width="{bw:.1f}" '
+                  f'height="{h:.1f}" rx="1.5"/>')
+    if tvals:
+        run = []
+
+        def flush_run():
+            nonlocal s, run
+            if len(run) > 1:
+                hi_pts = [f"{cx(i):.1f},{ty(days[i]['hi_c']):.1f}" for i in run]
+                lo_pts = [f"{cx(i):.1f},{ty(days[i]['lo_c']):.1f}"
+                          for i in reversed(run)]
+                s += (f'<polygon class="wx-band" '
+                      f'points="{" ".join(hi_pts + lo_pts)}"/>')
+            run = []
+
+        for i, d in enumerate(days):
+            if d.get("hi_c") is None or d.get("lo_c") is None:
+                flush_run()
+                continue
+            run.append(i)
+        flush_run()
+        for key, cls in (("hi_c", "wx-hiline"), ("lo_c", "wx-loline")):
+            seg = []
+
+            def flush(seg=seg, cls=cls):
+                nonlocal s
+                if len(seg) > 1:
+                    s += f'<polyline class="{cls}" points="{" ".join(seg)}"/>'
+                seg.clear()
+
+            for i, d in enumerate(days):
+                if d.get(key) is None:
+                    flush()
+                    continue
+                seg.append(f"{cx(i):.1f},{ty(d[key]):.1f}")
+            flush()
+        for i, d in enumerate(days):
+            if d.get("hi_c") is not None:
+                s += (f'<text class="wx-hilab" x="{cx(i):.1f}" '
+                      f'y="{ty(d["hi_c"]) - 5:.1f}" text-anchor="middle">'
+                      f'{_wx_rnd(d["hi_c"])}°</text>')
+            if d.get("lo_c") is not None:
+                s += (f'<text class="wx-lolab" x="{cx(i):.1f}" '
+                      f'y="{ty(d["lo_c"]) + 12:.1f}" text-anchor="middle">'
+                      f'{_wx_rnd(d["lo_c"])}°</text>')
+    for i, d in enumerate(days):
+        if d.get("rain_prob") is not None and d["rain_prob"] > 0:
+            bar_top = B - d["rain_prob"] / 100 * (B - T)
+            if d["rain_prob"] >= 18:
+                s += (f'<text class="wx-rlab in" x="{cx(i):.1f}" y="{B - 4}" '
+                      f'text-anchor="middle">{esc(d["rain_prob"])}%</text>')
+            else:
+                s += (f'<text class="wx-rlab" x="{cx(i):.1f}" y="{bar_top - 3:.1f}" '
+                      f'text-anchor="middle">{esc(d["rain_prob"])}%</text>')
+        try:
+            dd = date.fromisoformat(str(d.get("date"))[:10])
+            md = f"{dd.month}/{dd.day}"
+            wd = "一二三四五六日"[dd.weekday()]
+        except Exception:
+            md, wd = esc(str(d.get("date", ""))[5:].replace("-", "/")), "—"
+        s += (f'<text class="wx-xl" x="{cx(i):.1f}" y="176" '
+              f'text-anchor="middle">{md}</text>'
+              f'<text class="wx-xl" x="{cx(i):.1f}" y="190" '
+              f'text-anchor="middle">週{wd}</text>')
+    s += "</svg>"
+    summ = []
+    if tvals:
+        summ.append(f'氣溫 <b>{_wx_rnd(min(tvals))}–{_wx_rnd(max(tvals))}°C</b>')
+    if max_p is not None:
+        md = ""
+        if max_p > 0:
+            try:
+                dd = date.fromisoformat(str(days[max_i].get("date"))[:10])
+                md = f"{dd.month}/{dd.day} · "
+            except Exception:
+                md = ""
+        summ.append(f'最高降雨 <b>{md}{esc(max_p)}%</b>')
+    if summ:
+        s += f'<div class="wx-sum">{" · ".join(summ)}</div>'
+    return s
+
+
 def hi_lo_note(series, fmt="{:,.2f}"):
     if not series:
         return ""
@@ -2028,6 +2475,100 @@ def utilities_html(cfg):
     return html_out
 
 
+
+def _period_label(k):
+    k = str(k)
+    if re.fullmatch(r"\d{4}-\d{2}", k):
+        return k[2:4] + "/" + k[5:7]
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", k):
+        return k[2:4] + "/" + k[5:7]
+    return k
+
+
+def ind_trend_svg(series, fmt="{:,.2f}", unit="", second=None, step=False):
+    """經濟/房市指標近2-3年趨勢圖：面積+折線、軸標籤、懸停看值。
+    series=[[period_key, value], ...]；second=第二序列（如核心CPI）虛線。"""
+    pts_data = [(str(k), float(v)) for k, v in (series or [])
+                if isinstance(v, (int, float))]
+    if len(pts_data) < 2:
+        return ""
+    vals = [v for _, v in pts_data]
+    if second:
+        vals += [float(v) for _, v in second if isinstance(v, (int, float))]
+    lo, hi = min(vals), max(vals)
+    span = (hi - lo) or (abs(hi) * 0.1 or 1)
+    lo -= span * 0.12; hi += span * 0.18; span = hi - lo
+    w, h, pl, pr, pt, pb = 320, 118, 34, 8, 14, 20
+    iw, ih = w - pl - pr, h - pt - pb
+    def X(i):
+        return pl + i * iw / (len(pts_data) - 1)
+    def Y(v):
+        return pt + (hi - v) / span * ih
+    def line(data, color, dash=""):
+        pp = []
+        for i, (k, v) in enumerate(data):
+            if step and i:
+                pp.append(f"{X(i):.1f},{Y(data[i-1][1]):.1f}")
+            pp.append(f"{X(i):.1f},{Y(v):.1f}")
+        return (f'<polyline points="{" ".join(pp)}" fill="none" stroke="{color}" '
+                f'stroke-width="2" {dash}/>')
+    area_pts = " ".join(f"{X(i):.1f},{Y(v):.1f}" for i, (k, v) in enumerate(pts_data))
+    out = [f'<svg class="ind-chart" viewBox="0 0 {w} {h}" role="img" '
+           f'aria-label="近3年趨勢圖">']
+    for frac in (0, 0.5, 1):
+        yv = lo + span * frac
+        yy = Y(yv)
+        out.append(f'<line x1="{pl}" y1="{yy:.1f}" x2="{w-pr}" y2="{yy:.1f}" '
+                   f'stroke="var(--border)" stroke-dasharray="3 3"/>'
+                   f'<text x="{pl-3}" y="{yy+3:.1f}" text-anchor="end">{fmt.format(yv)}</text>')
+    out.append(f'<polygon points="{pl},{pt+ih} {area_pts} {w-pr},{pt+ih}" '
+               f'fill="var(--accent)" opacity="0.13"/>')
+    if second:
+        sec = [(str(k), float(v)) for k, v in second if isinstance(v, (int, float))]
+        # 第二序列與主序列同期間對齊（同長度時直接用索引）
+        if len(sec) == len(pts_data):
+            out.append(line(sec, "var(--muted)", 'stroke-dasharray="4 3"'))
+    out.append(line(pts_data, "var(--accent)"))
+    for i, (k, v) in enumerate(pts_data):
+        out.append(f'<circle cx="{X(i):.1f}" cy="{Y(v):.1f}" r="5" fill="transparent">'
+                   f'<title>{esc(k)}：{fmt.format(v)}{esc(unit)}</title></circle>')
+    lk, lv = pts_data[-1]
+    out.append(f'<circle cx="{X(len(pts_data)-1):.1f}" cy="{Y(lv):.1f}" r="3.5" fill="#d64545"/>'
+               f'<text x="{w-pr}" y="{max(10, Y(lv)-6):.1f}" text-anchor="end" '
+               f'style="fill:var(--text);font-weight:700">{fmt.format(lv)}{esc(unit)}</text>')
+    for i in sorted({0, len(pts_data) // 2, len(pts_data) - 1}):
+        anchor = "start" if i == 0 else "end" if i == len(pts_data) - 1 else "middle"
+        out.append(f'<text x="{X(i):.1f}" y="{h-5}" text-anchor="{anchor}">'
+                   f'{esc(_period_label(pts_data[i][0]))}</text>')
+    out.append('</svg>')
+    return "".join(out)
+
+
+def ind_trend_note(series, fmt="{:,.2f}", unit="", per_year=12):
+    """最新與前期/去年同期增減、期間高低。"""
+    data = [(str(k), float(v)) for k, v in (series or [])
+            if isinstance(v, (int, float))]
+    if len(data) < 2:
+        return ""
+    lk, lv = data[-1]
+    def diff(idx, label):
+        if len(data) <= idx:
+            return ""
+        d = lv - data[-1 - idx][1]
+        return f"{label} {format(d, '+' + fmt[2:-1])}" + esc(unit)
+    parts = [f'近{len(data)}期趨勢（{esc(data[0][0])}～{esc(lk)}）']
+    p1 = diff(1, "與前期")
+    if p1:
+        parts.append(p1)
+    py = diff(per_year, "去年同期")
+    if py:
+        parts.append(py)
+    hi = max(data, key=lambda x: x[1]); lo = min(data, key=lambda x: x[1])
+    parts.append(f'期間高 {fmt.format(hi[1])}{esc(unit)}（{esc(hi[0])}）'
+                 f' · 低 {fmt.format(lo[1])}{esc(unit)}（{esc(lo[0])}）')
+    return '<div class="ind-trend">' + " · ".join(parts) + '</div>'
+
+
 def render(data: dict, configs: dict, generated_at: str) -> str:
     fx, go, wx = data.get("fx"), data.get("gold_oil"), data.get("weather")
     nba, other = data.get("nba"), data.get("other_sports")
@@ -2046,7 +2587,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     _econ_seed = configs.get("economy") or {}
     _econ_live = data.get("econ") or {}
     def _ind(key):
-        """經濟/房市指標：即時抓到的值覆蓋種子，來源日期沿用種子說明。"""
+        """經濟/房市指標：即時抓到的值覆蓋種子並追加到歷史序列末端。"""
         base = dict(_econ_seed.get(key) or {})
         live = _econ_live.get(key) or {}
         if live.get("value") is not None:
@@ -2054,6 +2595,18 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
             if live.get("period"):
                 base["period"] = live["period"]
             base["_live"] = True
+            # 每日 fetcher 追加新值：period 解析成序列 key，比末點新就 append、同期間覆寫
+            m = re.search(r"(\d{4})年(\d{1,2})月", str(live.get("period", "")))
+            m2 = re.search(r"(\d{4}-\d{2}-\d{2})", str(live.get("period", "")))
+            skey = (f"{m.group(1)}-{int(m.group(2)):02d}" if m
+                    else m2.group(1) if m2 else None)
+            series = [list(x) for x in (base.get("series") or [])]
+            if skey and series:
+                if skey > str(series[-1][0]):
+                    series.append([skey, live["value"]])
+                elif skey == str(series[-1][0]):
+                    series[-1][1] = live["value"]
+                base["series"] = series[-40:]
         return base
     flights = configs["flights"]
     dests = flights.get("destinations", [])
@@ -2132,22 +2685,8 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     def _fmt(v, suffix=""):
         return "—" if v is None else f"{v}{suffix}"
 
-    hours_html = "".join(
-        f'<div class="wx-hour"><div class="t">{esc(h.get("time"))}</div>'
-        f'<div class="v">{esc(round(h["temp_c"])) if h.get("temp_c") is not None else "—"}°</div>'
-        f'<div class="r">{esc(_fmt(h.get("rain_prob"), "%"))}</div></div>'
-        for h in (wx.get("hourly12") or []))
-    if not hours_html:
-        hours_html = '<div class="wx-empty">逐時預報暫缺，定位成功後即時載入。</div>'
-    days_html = "".join(
-        f'<div class="wx-day"><span class="d">{esc(str(d.get("date", ""))[5:].replace("-", "/"))}</span>'
-        f'<span>{esc(d.get("weather_text", "—"))}</span>'
-        f'<span><b>{esc(round(d["lo_c"])) if d.get("lo_c") is not None else "—"}° – '
-        f'{esc(round(d["hi_c"])) if d.get("hi_c") is not None else "—"}°</b></span>'
-        f'<span>降雨 {esc(_fmt(d.get("rain_prob"), "%"))}</span></div>'
-        for d in (wx.get("daily7") or []))
-    if not days_html:
-        days_html = '<div class="wx-empty">每日預報暫缺，定位成功後即時載入。</div>'
+    hours_html = _wx_hours_svg(wx.get("hourly12"))
+    days_html = _wx_days_svg(wx.get("daily7"))
     hilo = (f'{_fmt(wx.get("today_lo_c"), "°")} – {_fmt(wx.get("today_hi_c"), "°C")}')
     wx_detail = (
         '<div class="wx-detail">'
@@ -2379,8 +2918,22 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         src = esc(d.get("source_name", ""))
         if d.get("source_url"):
             src = f'<a href="{esc(d["source_url"])}" target="_blank" rel="noopener">{src}</a>'
+        series = d.get("series") or []
+        per_year = 4 if series and "Q" in str(series[-1][0]) else 12
+        chart = ""
+        if key == "rediscount" and d.get("meetings"):
+            mser = [[m[0], m[1]] for m in d["meetings"]]
+            chart = (ind_trend_svg(mser, fmt, d.get("unit", ""), step=True)
+                     + '<div class="ind-trend">每季理監事會後利率（階梯線，'
+                       '升半碼自次日生效）· 近16次會議</div>')
+        elif series:
+            chart = (ind_trend_svg(series, fmt, d.get("unit", ""),
+                                   second=d.get("core_series"))
+                     + ind_trend_note(series, fmt, d.get("unit", ""), per_year)
+                     + ('<div class="ind-trend">虛線＝核心CPI（不含蔬果能源）</div>'
+                        if d.get("core_series") else ''))
         return (f'<div class="card"><div class="label">{esc(d.get("label"))}</div>'
-                f'<div class="value">{shown}</div>'
+                f'<div class="value">{shown}</div>{chart}'
                 f'<div class="note">{esc(d.get("period",""))} · {esc(d.get("note",""))}</div>'
                 f'<div class="src">{"自動抓取" if d.get("_live") else "設定檔資料"}：{src} · {esc(d.get("date",""))}</div></div>')
 
@@ -2474,6 +3027,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     # ---- 房市（房價指數/房貸利率/租金/移轉/建照使照/預售屋）----
     housing = [f'<div class="section" id="sec-house">{icon("house")}房價指數（六都 + 新竹）</div>']
     housing.append(house_index_html(configs["house_utilities"]))
+    housing.append('<div class="grid">' + ind_card("house_price_index") + '</div>')
     housing.append(f'<div class="section" id="sec-mortgage">{icon("percent")}房貸利率</div>')
     _rates = configs["rates"]
     _mort = dict(_rates); _mort["items"] = [it for it in _rates.get("items", []) if "房貸" in str(it.get("label", ""))]

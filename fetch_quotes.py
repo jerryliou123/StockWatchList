@@ -11,6 +11,11 @@ GitHub Actions 伺服器端每約 5 分鐘抓一次寫成網站同源 JSON，瀏
 只讀自己網站的檔案。注意 MIS 是網頁背後介面、無服務保證，可能擋
 雲端出口 IP；抓不到時自動退回 CNBC/TradingView 備援，不交空快照。
 
+快照另含 series：每檔當日分時序列 {code: {"d": 日期, "p":
+[[市場當地時間 HH:MM, 價格, 累計成交量], ...]}}，靠舊快照（workflow
+下載回 output/ 當保留底）逐輪 append 累積，每檔最多 100 點，供頁面
+畫當日走勢；收盤後保留最後交易日序列、不被盤外舊報價洗掉。
+
 用法：
     python fetch_quotes.py              # 台美都抓（每日 workflow 用）
     python fetch_quotes.py --only-open  # 只抓盤中市場（盤中 workflow 用）；
@@ -374,26 +379,138 @@ def build_snapshot(market, now_utc):
     }
 
 
+SERIES_MAX_POINTS = 100
+
+
+def _hhmm(v):
+    """取 HH:MM（接受 'HH:MM'/'HH:MM:SS'/'YYYY-MM-DD HH:MM:SS'），
+    格式不合回 None。"""
+    s = str(v or "")
+    if len(s) > 8 and s[10:11] == " ":
+        s = s[11:]
+    if (len(s) >= 5 and s[2] == ":" and s[:2].isdigit()
+            and s[3:5].isdigit() and int(s[:2]) < 24 and int(s[3:5]) < 60):
+        return s[:5]
+    return None
+
+
+def _series_point(hhmm, q):
+    vol = _num(q.get("volume"))
+    return [hhmm, round(float(q["price"]), 2),
+            int(vol) if vol is not None and vol >= 0 else None]
+
+
+def _clean_series_entry(entry):
+    """舊 series 條目清洗成 {"d": 日期, "p": [[HH:MM, 價, 量], ...]}，
+    格式壞掉回 None（當作沒有舊序列）。"""
+    if not isinstance(entry, dict):
+        return None
+    d = entry.get("d")
+    if not (isinstance(d, str) and len(d) == 10 and d[4] == d[7] == "-"):
+        return None
+    pts = []
+    for p in entry.get("p") or []:
+        if not (isinstance(p, (list, tuple)) and len(p) >= 2):
+            continue
+        t, price = _hhmm(p[0]), _num(p[1])
+        if not t or price is None or price <= 0:
+            continue
+        vol = _num(p[2]) if len(p) > 2 else None
+        pts.append([t, round(price, 2),
+                    int(vol) if vol is not None and vol >= 0 else None])
+    return {"d": d, "p": pts[-SERIES_MAX_POINTS:]}
+
+
+def attach_series(snap, old, fresh_codes=None):
+    """把當日分時序列併進 snap["series"]（純函數，不打 API、不寫檔）。
+
+    格式：{code: {"d": "2026-12-24", "p": [["09:35", 123.45, 123456]]}}
+    指數、個股、TXF 都存，每檔最多 100 點（保留最後 100 點）。
+    合併規則（以 quote.date 對舊 series 的 d）：
+    - 同日期：append 新點；同分鐘覆寫最後一點；時間倒退不 append，
+      但 TXF 夜盤跨午夜（最後一點 >=15:00、新點 <05:00）視為接續。
+    - quote.date 較新：重置為單點（換交易日）。
+    - quote.date 較舊或缺日期：保留舊 series 不 append（盤外舊報價
+      不洗掉最後交易日走勢）。
+    fresh_codes 給定時，不在其中的 code（新快照缺、靠舊報價保留者）
+    series 原樣保留；舊 series 有、新快照沒有的 code 也原樣保留。
+    append 時間用 quote.time 的 HH:MM，無則 generated_at_market 的。"""
+    old_series = {}
+    if isinstance(old, dict) and isinstance(old.get("series"), dict):
+        for code, entry in old["series"].items():
+            cleaned = _clean_series_entry(entry)
+            if cleaned:
+                old_series[code] = cleaned
+    gen_hhmm = _hhmm(snap.get("generated_at_market"))
+    series = {}
+    for code, q in (snap.get("quotes") or {}).items():
+        prev = old_series.get(code)
+        if fresh_codes is not None and code not in fresh_codes:
+            if prev:
+                series[code] = prev
+            continue
+        price = _num(q.get("price")) if isinstance(q, dict) else None
+        qdate = q.get("date") if isinstance(q, dict) else None
+        if not (isinstance(qdate, str) and len(qdate) == 10
+                and qdate[4] == qdate[7] == "-"):
+            qdate = None
+        if price is None or price <= 0 or qdate is None:
+            if prev:
+                series[code] = prev
+            continue
+        if prev and qdate < prev["d"]:
+            series[code] = prev
+            continue
+        hhmm = _hhmm(q.get("time")) or gen_hhmm
+        if not hhmm:
+            if prev:
+                series[code] = prev
+            continue
+        point = _series_point(hhmm, q)
+        if not prev or qdate > prev["d"]:
+            series[code] = {"d": qdate, "p": [point]}
+            continue
+        pts = prev["p"]
+        if not pts:
+            pts = [point]
+        elif hhmm == pts[-1][0]:
+            pts = pts[:-1] + [point]  # 同分鐘重複：覆寫不新增
+        elif (pts[-1][0] < "05:00" and hhmm >= "15:00"
+                and any(p[0] >= "15:00" for p in pts)):
+            pass  # 已跨午夜後遲到的午夜前舊點：時間倒退，不 append
+        elif hhmm > pts[-1][0] or (pts[-1][0] >= "15:00" and hhmm < "05:00"):
+            pts = pts + [point]  # 正常接續，或 TXF 夜盤跨午夜接續
+        # else 時間倒退：不 append，保留舊序列
+        series[code] = {"d": prev["d"], "p": pts[-SERIES_MAX_POINTS:]}
+    for code, prev in old_series.items():
+        series.setdefault(code, prev)
+    snap["series"] = series
+    return snap
+
+
 def write_snapshot(snap, out_dir):
     """寫檔；若新快照檔數不到一半且舊檔較多，保留舊檔不覆蓋
     （避免來源全掛時把好快照洗成空的，頁面靠快照年齡誠實降級）。
     回傳 True=有寫新檔。"""
     path = os.path.join(out_dir, f"quotes_{snap['market']}.json")
     # 單一來源暫時被擋（如 TradingView 403）時，舊快照有、新快照缺的
-    # 代號（尤其台指期）保留舊報價，日期欄位照實、頁面判新舊不誤套
+    # 代號（尤其台指期）保留舊報價，日期欄位照實、頁面判新舊不誤套；
+    # 舊 series 一併讀回來累積分時序列（缺的代號序列原樣保留）
+    old = None
+    fresh_codes = set(snap["quotes"])
     if os.path.exists(path):
         try:
             with open(path, encoding="utf-8") as f:
-                old_q = (json.load(f) or {}).get("quotes") or {}
-            for code, q in old_q.items():
+                old = json.load(f) or {}
+            for code, q in (old.get("quotes") or {}).items():
                 snap["quotes"].setdefault(code, q)
         except Exception:
-            pass
+            old = None
+    attach_series(snap, old, fresh_codes=fresh_codes)
     new_n = len(snap["quotes"])
     if new_n < snap["universe_count"] / 2 and os.path.exists(path):
         try:
-            with open(path, encoding="utf-8") as f:
-                old_n = len((json.load(f) or {}).get("quotes") or {})
+            old_n = len((old or {}).get("quotes") or {})
             if old_n > new_n:
                 print(f"{snap['market']}: 新快照僅 {new_n} 檔，保留舊快照 {old_n} 檔")
                 return False
