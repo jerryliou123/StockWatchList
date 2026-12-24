@@ -101,8 +101,7 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12
 .fs-photo .fs-fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:13px;padding:12px;text-align:center}
 .fs-photo img{position:relative;width:100%;height:100%;object-fit:cover;display:block}
 .fs-look-photo{aspect-ratio:3/4}
-.fs-look-photo img,.fs-pal-photo img,.fs-ov-photo img,.fs-model-photo img{object-position:center top}
-.fs-pal-photo{aspect-ratio:16/9}
+.fs-look-photo img,.fs-ov-photo img,.fs-model-photo img{object-position:center top}
 .fs-ov-photo{aspect-ratio:16/8;margin:6px 0}
 .fs-collage{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
 .fs-collage .fs-photo{margin:0;aspect-ratio:1/1}
@@ -139,10 +138,6 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12
 .fs-match{font-size:12px;line-height:1.7;text-align:left;margin:6px 0;overflow-wrap:break-word}
 .fs-selstrip{display:flex;gap:4px;justify-content:center;margin:6px 0;flex-wrap:wrap}
 .fs-selstrip img{width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid var(--border)}
-.fs-regions{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0 2px}
-.fs-regions .rlabel{font-size:12px;color:var(--muted);font-weight:700}
-.fs-regions button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
-.fs-regions button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:700}
 @keyframes fsFlash{0%,100%{box-shadow:0 0 0 0 rgba(0,0,0,0)}30%{box-shadow:0 0 0 4px var(--accent)}}
 .fs-flash{animation:fsFlash 1.5s ease 2;border-radius:12px}
 .ov-sw{display:flex;gap:6px;margin:8px 0 2px}
@@ -277,7 +272,7 @@ function liveNBA(){
     }).catch(function(){});
 }
 
-/* ---- 時尚：今日穿搭 / 每日配色 / 自己搭配器（真人模特兒照片，來源 Pexels 免費圖庫）---- */
+/* ---- 時尚：今日穿搭 / 每日配色 / 自由搭配器（真人模特兒照片，來源 Pexels 免費圖庫）---- */
 function fsImg(id,w,alt,cls){
   var url='https://images.pexels.com/photos/'+id+'/pexels-photo-'+id+'.jpeg?auto=compress&cs=tinysrgb&w='+(w||700);
   return '<div class="fs-photo '+(cls||'')+'"><span class="fs-fallback">'+fsEsc(alt)+'</span>'
@@ -290,118 +285,38 @@ var FS_COLORS=[
  {n:'墨綠',hex:'#2e5e4e'},{n:'酒紅',hex:'#7e2a3a'},{n:'粉紅',hex:'#f2b8c6'},
  {n:'黃',hex:'#f2c94c'},{n:'橘',hex:'#ef8354'},{n:'紫',hex:'#7c6aae'},{n:'咖啡',hex:'#6b4a35'}];
 var FS_PALETTES=[
- {name:'深藍海岸',desc:'深藍為主、白打底、橘色小面積點綴的清爽配法，適合春夏通勤與日常，照主60／輔30／點綴10比例穿。',en:'Navy Coast',colors:['#27436e','#f7f7f4','#ef8354'],names:['深藍','白','橘'],img:8703861},
- {name:'奶茶大地',desc:'駝色為主、米白打底、墨綠點綴的溫暖大地色配法，適合秋冬日常與約會，照主60／輔30／點綴10比例穿。',en:'Milky Earth',colors:['#c08a4e','#ece1cf','#2e5e4e'],names:['駝色','米白','墨綠'],img:11428513},
- {name:'黑白極簡',desc:'黑為主、白打底、紅色一點點提亮的俐落配法，適合上班與正式場合，照主60／輔30／點綴10比例穿。',en:'Mono Minimal',colors:['#23262b','#f7f7f4','#d64545'],names:['黑','白','紅'],img:4729306},
- {name:'櫻花粉灰',desc:'粉紅為主、灰色壓穩、白打底的柔和配法，適合春日約會與日常，照主60／輔30／點綴10比例穿。',en:'Sakura Grey',colors:['#f2b8c6','#9aa1ab','#f7f7f4'],names:['粉紅','灰','白'],img:28999165},
- {name:'森林晨光',desc:'墨綠為主、米白打底、黃色點綴的自然配法，適合秋冬外出與日常，照主60／輔30／點綴10比例穿。',en:'Forest Morning',colors:['#2e5e4e','#ece1cf','#f2c94c'],names:['墨綠','米白','黃'],img:8343192},
- {name:'酒紅夜幕',desc:'酒紅為主、黑壓色、米白提亮的沉穩配法，適合晚間約會與正式場合，照主60／輔30／點綴10比例穿。',en:'Wine Night',colors:['#7e2a3a','#23262b','#ece1cf'],names:['酒紅','黑','米白'],img:5233238},
- {name:'牛仔丹寧',desc:'牛仔藍為主、白打底、卡其點綴的休閒配法，適合日常與週末外出，照主60／輔30／點綴10比例穿。',en:'Denim Day',colors:['#4a6fa5','#f7f7f4','#b8a27e'],names:['牛仔藍','白','卡其'],img:19243446},
- {name:'薰衣草霧',desc:'紫為主、米白打底、淺藍點綴的柔霧配法，適合春日日常與約會，照主60／輔30／點綴10比例穿。',en:'Lavender Mist',colors:['#7c6aae','#ece1cf','#a8c8e8'],names:['紫','米白','淺藍'],img:31107388},
- {name:'焦糖咖啡',desc:'咖啡棕為主、米白打底、橘色小面積點綴的暖色配法，適合秋冬與約會，照主60／輔30／點綴10比例穿。',en:'Caramel Coffee',colors:['#6b4a35','#ece1cf','#ef8354'],names:['咖啡','米白','橘'],img:10837348},
- {name:'檸檬海鹽',desc:'黃為主、淺藍輔助、白打底的明亮配法，適合夏日日常與外出，照主60／輔30／點綴10比例穿。',en:'Lemon Sea Salt',colors:['#f2c94c','#a8c8e8','#f7f7f4'],names:['黃','淺藍','白'],img:33616980},
- {name:'橄欖軍裝',desc:'橄欖綠為主、黑壓色、米白提亮的工裝感配法，適合日常與戶外，照主60／輔30／點綴10比例穿。',en:'Olive Utility',colors:['#6b7250','#23262b','#ece1cf'],names:['橄欖綠','黑','米白'],img:9522561},
- {name:'莓果奶油',desc:'莓果紅為主、白打底、深藍點綴的甜而不膩配法，適合約會與日常，照主60／輔30／點綴10比例穿。',en:'Berry Cream',colors:['#a63d5c','#f7f7f4','#27436e'],names:['莓果紅','白','深藍'],img:8421167},
- {name:'霧藍清晨',desc:'淺藍為主、灰輔助、白打底的清爽配法，適合春夏通勤與日常，照主60／輔30／點綴10比例穿。',en:'Mist Blue',colors:['#a8c8e8','#9aa1ab','#f7f7f4'],names:['淺藍','灰','白'],img:17781171},
- {name:'落日橘棕',desc:'橘為主、咖啡壓穩、米白打底的暖陽配法，適合秋日外出與約會，照主60／輔30／點綴10比例穿。',en:'Sunset Brown',colors:['#ef8354','#6b4a35','#ece1cf'],names:['橘','咖啡','米白'],img:7624297}];
-/* 今日穿搭真人照片（Pexels，臉孔清楚露出）：暖>26°C / 涼18-26°C / 冷<18°C，每格 2-3 變體依日期輪替，雨天日常改深色款；region 依拍攝地/風格分類 */
-var FS_LOOKS={
- m:{
-  warm:[
-   {occ:'日常休閒',vars:[
-    {img:32222712,region:'台灣',items:'深色襯衫＋白短褲＋白運動鞋＋斜背包',why:'西門町街拍，短褲配襯衫清爽有型',tags:{"top": ["襯衫", "黑"], "outer": null, "bottom": ["短褲", "白"], "shoes": ["運動鞋", "白"], "acc": ["包", "黑"]}},
-    {img:31912525,region:'未標示',items:'白寬版T恤＋黑短褲＋黑鞋',why:'黑白基本款，夏天最不出錯',tags:{"top": ["T恤", "白"], "outer": null, "bottom": ["短褲", "黑"], "shoes": ["運動鞋", "黑"], "acc": null}}]},
-   {occ:'上班通勤',vars:[
-    {img:28938770,region:'未標示',items:'白襯衫＋黑西裝褲＋樂福鞋',why:'白襯衫黑褲最穩，袖口捲起更涼快。',tags:{"acc": ["包", "黑"], "bottom": ["西裝褲", "黑"], "outer": null, "shoes": ["樂福鞋", "黑"], "top": ["襯衫", "白"]}},
-    {img:20337690,region:'未標示',items:'淺藍襯衫＋卡其長褲＋駝色樂福鞋',why:'淺藍配卡其，辦公室清爽專業',tags:{"top": ["襯衫", "淺藍"], "outer": null, "bottom": ["長褲", "卡其"], "shoes": ["樂福鞋", "駝色"], "acc": null}},
-    {img:27852490,region:'歐洲',items:'白襯衫＋白長褲＋白運動鞋',why:'全白穿搭乾淨俐落，通勤不悶熱',tags:{"top": ["襯衫", "白"], "outer": null, "bottom": ["長褲", "白"], "shoes": ["運動鞋", "白"], "acc": null}}]},
-   {occ:'約會／外出',vars:[
-    {img:7433128,region:'未標示',items:'條紋短袖襯衫＋米色長褲＋黑皮鞋',why:'條紋有記憶點，米色下身清爽。',tags:{"acc": null, "bottom": ["長褲", "米白"], "outer": null, "shoes": ["皮鞋", "黑"], "top": ["襯衫", "米白"]}},
-    {img:7164521,region:'越南',items:'黑襯衫＋白長褲＋黑樂福鞋',why:'黑白對比俐落，約會顯精神',tags:{"top": ["襯衫", "黑"], "outer": null, "bottom": ["長褲", "白"], "shoes": ["樂福鞋", "黑"], "acc": null}},
-    {img:7593962,region:'泰國',items:'酒紅圖案襯衫＋白背心＋黑長褲',why:'圖案襯衫有記憶點，適合外出拍照',tags:{"top": ["襯衫", "酒紅"], "outer": null, "bottom": ["長褲", "黑"], "shoes": ["運動鞋", "黑"], "acc": null}}]}],
-  mild:[
-   {occ:'日常休閒',vars:[
-    {img:914472,region:'韓國',items:'白T恤＋灰夾克＋牛仔褲＋白運動鞋',why:'韓系休閒層次，春秋剛好',tags:{"top": ["T恤", "白"], "outer": ["夾克", "灰"], "bottom": ["牛仔褲", "牛仔藍"], "shoes": ["運動鞋", "白"], "acc": null}},
-    {img:28144503,region:'越南',items:'白T恤＋牛仔外套＋牛仔褲＋卡其鞋',why:'丹寧成套街頭感，日常耐看',tags:{"top": ["T恤", "白"], "outer": ["牛仔外套", "牛仔藍"], "bottom": ["牛仔褲", "牛仔藍"], "shoes": ["運動鞋", "卡其"], "acc": ["包", "黑"]}}]},
-   {occ:'上班通勤',vars:[
-    {img:9522561,region:'未標示',items:'灰格紋西裝外套＋白T＋黑褲＋白鞋',why:'西裝外套配白鞋，正式又不拘謹。',tags:{"acc": null, "bottom": ["長褲", "黑"], "outer": ["西裝外套", "灰"], "shoes": ["運動鞋", "白"], "top": ["T恤", "白"]}},
-    {img:4964952,region:'美洲',items:'白襯衫＋黑西裝外套＋黑西裝褲＋黑皮鞋＋公事包',why:'紐約街頭西裝，通勤氣場足',tags:{"top": ["襯衫", "白"], "outer": ["西裝外套", "黑"], "bottom": ["西裝褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": ["包", "黑"]}},
-    {img:28446973,region:'大陸',items:'白T恤＋灰西裝外套＋灰西裝褲',why:'西裝內搭T恤，正式中帶輕鬆',tags:{"top": ["T恤", "白"], "outer": ["西裝外套", "灰"], "bottom": ["西裝褲", "灰"], "shoes": ["皮鞋", "黑"], "acc": null}}]},
-   {occ:'約會／外出',vars:[
-    {img:37679616,region:'未標示',items:'灰西裝外套＋白襯衫＋深色長褲＋白鞋',why:'灰白配色乾淨，街拍感十足。',tags:{"acc": ["包", "灰"], "bottom": ["長褲", "黑"], "outer": ["西裝外套", "灰"], "shoes": ["運動鞋", "白"], "top": ["襯衫", "白"]}},
-    {img:30299388,region:'未標示',items:'灰高領毛衣＋咖啡長褲＋黑鞋',why:'秋日公園感，溫柔好親近',tags:{"top": ["毛衣", "灰"], "outer": null, "bottom": ["長褲", "咖啡"], "shoes": ["運動鞋", "黑"], "acc": null}},
-    {img:10356408,region:'歐洲',items:'黑T恤＋米白西裝外套＋深藍牛仔褲＋白運動鞋＋黑帽',why:'休閒西裝混搭，約會不拘謹',tags:{"top": ["T恤", "黑"], "outer": ["西裝外套", "米白"], "bottom": ["牛仔褲", "深藍"], "shoes": ["運動鞋", "白"], "acc": ["帽", "黑"]}}]}],
-  cold:[
-   {occ:'日常休閒',vars:[
-    {img:10837348,region:'未標示',items:'駝色長大衣＋深灰上衣＋牛仔褲＋針織帽',why:'長大衣擋風，牛仔褲耐穿好活動。',tags:{"acc": ["帽", "米白"], "bottom": ["牛仔褲", "牛仔藍"], "outer": ["大衣", "駝色"], "shoes": ["靴", "咖啡"], "top": ["毛衣", "灰"]}},
-    {img:29715857,region:'大陸',items:'深藍長大衣＋黑長褲',why:'長大衣抗寒，古城街景有氛圍',tags:{"top": ["大衣", "深藍"], "outer": ["大衣", "深藍"], "bottom": ["長褲", "黑"], "shoes": ["靴", "黑"], "acc": null}},
-    {img:15715765,region:'未標示',items:'灰針織上衣＋黑大衣＋卡其長褲＋咖啡靴',why:'雪地大衣配靴，保暖又俐落',tags:{"top": ["針織衫", "灰"], "outer": ["大衣", "黑"], "bottom": ["長褲", "卡其"], "shoes": ["靴", "咖啡"], "acc": null}}]},
-   {occ:'上班通勤',vars:[
-    {img:6207055,region:'歐洲',items:'駝色大衣＋灰長褲＋咖啡皮鞋',why:'駝色大衣是冬日通勤經典',tags:{"top": ["毛衣", "黑"], "outer": ["大衣", "駝色"], "bottom": ["長褲", "灰"], "shoes": ["皮鞋", "咖啡"], "acc": null}},
-    {img:9895712,region:'日本',items:'黑高領毛衣＋咖啡大衣＋黑長褲',why:'高領加大衣，日系沉穩通勤',tags:{"top": ["毛衣", "黑"], "outer": ["大衣", "咖啡"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": null}}]},
-   {occ:'約會／外出',vars:[
-    {img:5233238,region:'歐洲',items:'黑大衣＋紅圍巾＋手套',why:'紅圍巾是全黑穿搭的亮點。',tags:{"acc": ["圍巾", "紅"], "bottom": ["長褲", "黑"], "outer": ["大衣", "黑"], "shoes": ["皮鞋", "黑"], "top": ["毛衣", "黑"]}},
-    {img:37347065,region:'韓國',items:'黑高領毛衣＋米白大衣＋黑長褲',why:'米白長大衣韓系氛圍感強',tags:{"top": ["毛衣", "黑"], "outer": ["大衣", "米白"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": null}},
-    {img:7252074,region:'未標示',items:'黑高領毛衣＋咖啡大衣＋黑長褲＋黑皮鞋＋黑包',why:'咖啡大衣配全黑，夜晚約會沉穩',tags:{"top": ["毛衣", "黑"], "outer": ["大衣", "咖啡"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": ["包", "黑"]}}]}],
-  rain:[
-   {img:27646893,region:'未標示',items:'黑長大衣＋領帶＋黑長褲＋黑雨傘',why:'雨天長大衣撐傘，防潑又體面',tags:{"top": ["襯衫", "白"], "outer": ["大衣", "黑"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": ["雨傘", "黑"]}}]},
- f:{
-  warm:[
-   {occ:'日常休閒',vars:[
-    {img:36416950,region:'越南',items:'藍條紋襯衫＋黑背心＋白長裙＋黑帽',why:'條紋襯衫配白裙，清爽有層次',tags:{"acc": ["帽", "黑"], "bottom": ["長裙", "白"], "outer": null, "shoes": ["涼鞋", "白"], "top": ["襯衫", "淺藍"]}},
-    {img:34586553,region:'韓國',items:'白襯衫＋白寬褲＋小包',why:'全白韓系休閒，寬褲涼快',tags:{"acc": ["包", "米白"], "bottom": ["寬褲", "白"], "outer": null, "shoes": ["運動鞋", "黑"], "top": ["襯衫", "白"]}}]},
-   {occ:'上班通勤',vars:[
-    {img:15221657,region:'未標示',items:'白襯衫＋灰西裝褲＋麂皮鞋',why:'白襯衫灰褲俐落，通勤不出錯。',tags:{"acc": null, "bottom": ["西裝褲", "灰"], "outer": null, "shoes": ["樂福鞋", "駝色"], "top": ["襯衫", "白"]}},
-    {img:31556446,region:'未標示',items:'粉紅短袖上衣＋深藍長褲＋高跟鞋',why:'粉紅配深藍，通勤柔和專業',tags:{"acc": ["耳環", "黃"], "bottom": ["長褲", "深藍"], "outer": null, "shoes": ["高跟鞋", "米白"], "top": ["針織衫", "粉紅"]}},
-    {img:8872783,region:'未標示',items:'灰格紋洋裝＋涼鞋',why:'一件式洋裝通勤最省事俐落',tags:{"acc": null, "bottom": ["長裙", "灰"], "outer": null, "shoes": ["涼鞋", "米白"], "top": ["洋裝", "灰"]}}]},
-   {occ:'約會／外出',vars:[
-    {img:25473737,region:'台灣',items:'淺藍針織上衣＋墨綠蛋糕長裙',why:'淺藍配墨綠裙，約會清新出片',tags:{"acc": ["包", "灰"], "bottom": ["長裙", "墨綠"], "outer": null, "shoes": ["涼鞋", "白"], "top": ["針織衫", "淺藍"]}},
-    {img:5592368,region:'泰國',items:'酒紅上衣＋米白披肩＋白長裙',why:'酒紅配白裙，泰式外出氛圍',tags:{"acc": null, "bottom": ["長裙", "白"], "outer": ["風衣", "米白"], "shoes": ["涼鞋", "白"], "top": ["針織衫", "酒紅"]}}]}],
-  mild:[
-   {occ:'日常休閒',vars:[
-    {img:8456538,region:'大陸',items:'粉紅上衣＋牛仔外套＋牛仔褲＋橘包',why:'丹寧配橘包，北京街拍活力感',tags:{"acc": ["包", "橘"], "bottom": ["牛仔褲", "深藍"], "outer": ["牛仔外套", "牛仔藍"], "shoes": ["運動鞋", "粉紅"], "top": ["針織衫", "粉紅"]}},
-    {img:10057721,region:'未標示',items:'條紋上衣＋駝色風衣＋黑長褲',why:'風衣配條紋，秋日經典街拍',tags:{"acc": ["包", "米白"], "bottom": ["長褲", "黑"], "outer": ["風衣", "駝色"], "shoes": ["樂福鞋", "黑"], "top": ["針織衫", "白"]}},
-    {img:17781171,region:'未標示',items:'白T恤＋淺藍牛仔褲＋白鞋',why:'白T配淺色牛仔褲，乾淨清爽',tags:{"acc": null, "bottom": ["牛仔褲", "淺藍"], "outer": null, "shoes": ["運動鞋", "白"], "top": ["T恤", "白"]}}]},
-   {occ:'上班通勤',vars:[
-    {img:26728093,region:'韓國',items:'黑西裝外套＋黑西裝褲＋白鞋',why:'全黑西裝韓系通勤，俐落有氣場',tags:{"acc": null, "bottom": ["西裝褲", "黑"], "outer": ["西裝外套", "黑"], "shoes": ["高跟鞋", "白"], "top": ["襯衫", "黑"]}},
-    {img:5358105,region:'未標示',items:'深藍襯衫＋灰長大衣＋黑長褲',why:'長大衣通勤，咖啡在手很都會',tags:{"acc": ["包", "黑"], "bottom": ["長褲", "黑"], "outer": ["大衣", "灰"], "shoes": ["高跟鞋", "黑"], "top": ["襯衫", "深藍"]}},
-    {img:8343192,region:'未標示',items:'墨綠風衣＋黑長褲',why:'墨綠風衣俐落，通勤有記憶點',tags:{"acc": null, "bottom": ["長褲", "黑"], "outer": ["風衣", "墨綠"], "shoes": ["高跟鞋", "黑"], "top": ["針織衫", "墨綠"]}}]},
-   {occ:'約會／外出',vars:[
-    {img:6316074,region:'日本',items:'白針織上衣＋黑百褶裙＋黑靴',why:'東京街頭黑白配，約會酷甜',tags:{"acc": null, "bottom": ["百褶裙", "黑"], "outer": null, "shoes": ["靴", "黑"], "top": ["針織衫", "白"]}},
-    {img:11689875,region:'歐洲',items:'紫上衣＋橘黃長褲＋橘外套',why:'紫橘撞色大膽，巴黎街拍感',tags:{"acc": ["包", "黑"], "bottom": ["長褲", "橘"], "outer": ["夾克", "橘"], "shoes": ["高跟鞋", "黑"], "top": ["襯衫", "紫"]}},
-    {img:31107388,region:'未標示',items:'灰洋裝＋黑夾克＋黑鞋',why:'洋裝外搭夾克，甜酷約會感',tags:{"acc": null, "bottom": ["長裙", "灰"], "outer": ["夾克", "黑"], "shoes": ["運動鞋", "黑"], "top": ["洋裝", "灰"]}}]}],
-  cold:[
-   {occ:'日常休閒',vars:[
-    {img:9245677,region:'未標示',items:'米色風衣大衣＋白圍巾＋牛仔褲',why:'米色大衣溫柔，圍巾擋冷風。',tags:{"acc": ["圍巾", "白"], "bottom": ["牛仔褲", "牛仔藍"], "outer": ["風衣", "米白"], "shoes": ["運動鞋", "白"], "top": ["針織衫", "米白"]}},
-    {img:6617690,region:'未標示',items:'米白長大衣＋黑長褲＋雪靴',why:'雪地長大衣，保暖又柔和',tags:{"acc": ["帽", "米白"], "bottom": ["長褲", "黑"], "outer": ["大衣", "米白"], "shoes": ["靴", "灰"], "top": ["毛衣", "黑"]}},
-    {img:6092901,region:'未標示',items:'白羽絨外套＋牛仔褲＋咖啡靴＋酒紅帽',why:'羽絨配牛仔褲，冬日日常保暖',tags:{"acc": ["帽", "酒紅"], "bottom": ["牛仔褲", "深藍"], "outer": ["夾克", "白"], "shoes": ["靴", "咖啡"], "top": ["毛衣", "白"]}}]},
-   {occ:'上班通勤',vars:[
-    {img:3289166,region:'美洲',items:'白高領＋灰長大衣＋黑長褲＋黑靴',why:'紐約冬日通勤，灰大衣沉穩',tags:{"acc": ["圍巾", "灰"], "bottom": ["長褲", "黑"], "outer": ["大衣", "灰"], "shoes": ["靴", "黑"], "top": ["毛衣", "白"]}},
-    {img:10041236,region:'未標示',items:'白襯衫＋灰格紋長大衣＋黑寬褲',why:'格紋大衣通勤，專業有質感',tags:{"acc": ["包", "黑"], "bottom": ["寬褲", "黑"], "outer": ["大衣", "灰"], "shoes": ["高跟鞋", "咖啡"], "top": ["襯衫", "白"]}}]},
-   {occ:'約會／外出',vars:[
-    {img:11428513,region:'歐洲',items:'駝色大衣＋棕色長裙感下身',why:'駝色系整套，秋冬氛圍拉滿。',tags:{"acc": null, "bottom": ["長裙", "咖啡"], "outer": ["大衣", "駝色"], "shoes": ["靴", "咖啡"], "top": ["毛衣", "駝色"]}},
-    {img:1381551,region:'歐洲',items:'白上衣＋灰大衣＋黑長褲＋酒紅帽＋粉包',why:'灰大衣配酒紅帽，冬日約會亮點',tags:{"acc": ["帽", "酒紅"], "bottom": ["長褲", "黑"], "outer": ["大衣", "灰"], "shoes": ["長靴", "黑"], "top": ["毛衣", "白"]}},
-    {img:19169251,region:'未標示',items:'黑洋裝＋駝色長大衣＋黑長靴',why:'長大衣配長靴，氣場拉滿',tags:{"acc": null, "bottom": ["長裙", "黑"], "outer": ["大衣", "駝色"], "shoes": ["長靴", "黑"], "top": ["洋裝", "黑"]}}]}],
-  rain:[
-   {img:2887766,region:'未標示',items:'黑大衣＋黑長褲＋長靴＋雨傘',why:'雨天黑大衣配長靴，不怕濺濕。',tags:{"acc": ["雨傘", "黑"], "bottom": ["長褲", "黑"], "outer": ["大衣", "黑"], "shoes": ["長靴", "黑"], "top": ["毛衣", "黑"]}},
-   {img:28773252,region:'未標示',items:'深藍上衣＋咖啡長大衣＋深藍長褲＋透明雨傘',why:'雨天長大衣撐傘，優雅不怕濕',tags:{"acc": ["雨傘", "白"], "bottom": ["長褲", "深藍"], "outer": ["大衣", "咖啡"], "shoes": ["皮鞋", "黑"], "top": ["毛衣", "深藍"]}}]}
-};
+ {name:'深藍海岸',desc:'深藍為主、白打底、橘色小面積點綴的清爽配法，適合春夏通勤與日常，照主60／輔30／點綴10比例穿。',en:'Navy Coast',colors:['#27436e','#f7f7f4','#ef8354'],names:['深藍','白','橘']},
+ {name:'奶茶大地',desc:'駝色為主、米白打底、墨綠點綴的溫暖大地色配法，適合秋冬日常與約會，照主60／輔30／點綴10比例穿。',en:'Milky Earth',colors:['#c08a4e','#ece1cf','#2e5e4e'],names:['駝色','米白','墨綠']},
+ {name:'黑白極簡',desc:'黑為主、白打底、紅色一點點提亮的俐落配法，適合上班與正式場合，照主60／輔30／點綴10比例穿。',en:'Mono Minimal',colors:['#23262b','#f7f7f4','#d64545'],names:['黑','白','紅']},
+ {name:'櫻花粉灰',desc:'粉紅為主、灰色壓穩、白打底的柔和配法，適合春日約會與日常，照主60／輔30／點綴10比例穿。',en:'Sakura Grey',colors:['#f2b8c6','#9aa1ab','#f7f7f4'],names:['粉紅','灰','白']},
+ {name:'森林晨光',desc:'墨綠為主、米白打底、黃色點綴的自然配法，適合秋冬外出與日常，照主60／輔30／點綴10比例穿。',en:'Forest Morning',colors:['#2e5e4e','#ece1cf','#f2c94c'],names:['墨綠','米白','黃']},
+ {name:'酒紅夜幕',desc:'酒紅為主、黑壓色、米白提亮的沉穩配法，適合晚間約會與正式場合，照主60／輔30／點綴10比例穿。',en:'Wine Night',colors:['#7e2a3a','#23262b','#ece1cf'],names:['酒紅','黑','米白']},
+ {name:'牛仔丹寧',desc:'牛仔藍為主、白打底、卡其點綴的休閒配法，適合日常與週末外出，照主60／輔30／點綴10比例穿。',en:'Denim Day',colors:['#4a6fa5','#f7f7f4','#b8a27e'],names:['牛仔藍','白','卡其']},
+ {name:'薰衣草霧',desc:'紫為主、米白打底、淺藍點綴的柔霧配法，適合春日日常與約會，照主60／輔30／點綴10比例穿。',en:'Lavender Mist',colors:['#7c6aae','#ece1cf','#a8c8e8'],names:['紫','米白','淺藍']},
+ {name:'焦糖咖啡',desc:'咖啡棕為主、米白打底、橘色小面積點綴的暖色配法，適合秋冬與約會，照主60／輔30／點綴10比例穿。',en:'Caramel Coffee',colors:['#6b4a35','#ece1cf','#ef8354'],names:['咖啡','米白','橘']},
+ {name:'檸檬海鹽',desc:'黃為主、淺藍輔助、白打底的明亮配法，適合夏日日常與外出，照主60／輔30／點綴10比例穿。',en:'Lemon Sea Salt',colors:['#f2c94c','#a8c8e8','#f7f7f4'],names:['黃','淺藍','白']},
+ {name:'橄欖軍裝',desc:'橄欖綠為主、黑壓色、米白提亮的工裝感配法，適合日常與戶外，照主60／輔30／點綴10比例穿。',en:'Olive Utility',colors:['#6b7250','#23262b','#ece1cf'],names:['橄欖綠','黑','米白']},
+ {name:'莓果奶油',desc:'莓果紅為主、白打底、深藍點綴的甜而不膩配法，適合約會與日常，照主60／輔30／點綴10比例穿。',en:'Berry Cream',colors:['#a63d5c','#f7f7f4','#27436e'],names:['莓果紅','白','深藍']},
+ {name:'霧藍清晨',desc:'淺藍為主、灰輔助、白打底的清爽配法，適合春夏通勤與日常，照主60／輔30／點綴10比例穿。',en:'Mist Blue',colors:['#a8c8e8','#9aa1ab','#f7f7f4'],names:['淺藍','灰','白']},
+ {name:'落日橘棕',desc:'橘為主、咖啡壓穩、米白打底的暖陽配法，適合秋日外出與約會，照主60／輔30／點綴10比例穿。',en:'Sunset Brown',colors:['#ef8354','#6b4a35','#ece1cf'],names:['橘','咖啡','米白']}];
+/* 亞洲模特兒穿搭照片庫（Pexels，臉孔清楚、人佔主要畫面）：暖>26°C / 涼18-26°C / 冷<18°C，依日期輪替，雨天日常改深色款 */
+var FS_LOOKS={"m": [{"band": "warm", "occ": "日常休閒", "img": 32222712, "items": "深色襯衫＋白短褲＋白運動鞋＋斜背包", "why": "西門町街拍，短褲配襯衫清爽有型", "tags": {"top": ["襯衫", "黑"], "outer": null, "bottom": ["短褲", "白"], "shoes": ["運動鞋", "白"], "acc": ["包", "黑"]}}, {"band": "warm", "occ": "約會／外出", "img": 7593962, "items": "酒紅圖案襯衫＋白背心＋黑長褲", "why": "圖案襯衫有記憶點，適合外出拍照", "tags": {"top": ["襯衫", "酒紅"], "outer": null, "bottom": ["長褲", "黑"], "shoes": ["運動鞋", "黑"], "acc": null}}, {"band": "mild", "occ": "日常休閒", "img": 914472, "items": "白T恤＋灰夾克＋牛仔褲＋白運動鞋", "why": "韓系休閒層次，春秋剛好", "tags": {"top": ["T恤", "白"], "outer": ["夾克", "灰"], "bottom": ["牛仔褲", "牛仔藍"], "shoes": ["運動鞋", "白"], "acc": null}}, {"band": "mild", "occ": "日常休閒", "img": 28144503, "items": "白T恤＋牛仔外套＋牛仔褲＋卡其鞋", "why": "丹寧成套街頭感，日常耐看", "tags": {"top": ["T恤", "白"], "outer": ["牛仔外套", "牛仔藍"], "bottom": ["牛仔褲", "牛仔藍"], "shoes": ["運動鞋", "卡其"], "acc": ["包", "黑"]}}, {"band": "mild", "occ": "上班通勤", "img": 9522561, "items": "灰格紋西裝外套＋白T＋黑褲＋白鞋", "why": "西裝外套配白鞋，正式又不拘謹。", "tags": {"acc": null, "bottom": ["長褲", "黑"], "outer": ["西裝外套", "灰"], "shoes": ["運動鞋", "白"], "top": ["T恤", "白"]}}, {"band": "mild", "occ": "上班通勤", "img": 28446973, "items": "白T恤＋灰西裝外套＋灰西裝褲", "why": "西裝內搭T恤，正式中帶輕鬆", "tags": {"top": ["T恤", "白"], "outer": ["西裝外套", "灰"], "bottom": ["西裝褲", "灰"], "shoes": ["皮鞋", "黑"], "acc": null}}, {"band": "cold", "occ": "日常休閒", "img": 29715857, "items": "深藍長大衣＋黑長褲", "why": "長大衣抗寒，古城街景有氛圍", "tags": {"top": ["大衣", "深藍"], "outer": ["大衣", "深藍"], "bottom": ["長褲", "黑"], "shoes": ["靴", "黑"], "acc": null}}, {"band": "cold", "occ": "上班通勤", "img": 9895712, "items": "黑高領毛衣＋咖啡大衣＋黑長褲", "why": "高領加大衣，日系沉穩通勤", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "咖啡"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": null}}, {"band": "cold", "occ": "約會／外出", "img": 37347065, "items": "黑高領毛衣＋米白大衣＋黑長褲", "why": "米白長大衣韓系氛圍感強", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "米白"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": null}}, {"img": 35145461, "band": "warm", "occ": "約會／外出", "items": "淺藍條紋襯衫＋深藍破洞牛仔褲", "why": "淺藍襯衫配牛仔褲，夏日清爽有型", "tags": {"top": ["襯衫", "淺藍"], "outer": null, "bottom": ["牛仔褲", "深藍"], "shoes": null, "acc": null}}, {"img": 17251267, "band": "warm", "occ": "日常休閒", "items": "米白短袖襯衫＋黑T恤＋黑長褲", "why": "短袖襯衫外搭，夏天層次不悶熱", "tags": {"top": ["襯衫", "米白"], "outer": null, "bottom": ["長褲", "黑"], "shoes": null, "acc": null}}, {"img": 17117908, "band": "warm", "occ": "日常休閒", "items": "牛仔藍圖案短袖襯衫", "why": "圖案短袖襯衫有記憶點，適合外出", "tags": {"top": ["襯衫", "牛仔藍"], "outer": null, "bottom": null, "shoes": null, "acc": null}}, {"img": 35181260, "band": "warm", "occ": "上班通勤", "items": "牛仔藍圖案Polo衫＋灰長褲＋咖啡涼鞋", "why": "Polo衫配長褲，通勤清爽不隨便", "tags": {"top": ["Polo衫", "牛仔藍"], "outer": null, "bottom": ["長褲", "灰"], "shoes": ["涼鞋", "咖啡"], "acc": null}}, {"img": 9775828, "band": "warm", "occ": "日常休閒", "items": "白寬版T恤＋深藍長褲", "why": "白T基本款，夏天最不出錯", "tags": {"top": ["T恤", "白"], "outer": null, "bottom": ["長褲", "深藍"], "shoes": null, "acc": null}}, {"img": 8626755, "band": "warm", "occ": "日常休閒", "items": "白T恤＋卡其長褲＋卡其帽", "why": "白T配卡其褲，乾淨俐落", "tags": {"top": ["T恤", "白"], "outer": null, "bottom": ["長褲", "卡其"], "shoes": null, "acc": ["帽", "卡其"]}}, {"img": 20562307, "band": "warm", "occ": "日常休閒", "items": "深藍襯衫＋卡其長褲＋灰運動鞋＋卡其斜背包", "why": "深藍配卡其，日常街頭感", "tags": {"top": ["襯衫", "深藍"], "outer": null, "bottom": ["長褲", "卡其"], "shoes": ["運動鞋", "灰"], "acc": ["包", "卡其"]}}, {"img": 31862091, "band": "mild", "occ": "約會／外出", "items": "酒紅襯衫＋灰西裝褲", "why": "酒紅襯衫是全身亮點，約會顯氣色", "tags": {"top": ["襯衫", "酒紅"], "outer": null, "bottom": ["西裝褲", "灰"], "shoes": null, "acc": null}}, {"img": 8460436, "band": "mild", "occ": "約會／外出", "items": "粉紅襯衫＋米白長褲＋白運動鞋＋黑西裝外套搭肩", "why": "粉紅配米白柔和乾淨，外套搭肩有型", "tags": {"top": ["襯衫", "粉紅"], "outer": ["西裝外套", "黑"], "bottom": ["長褲", "米白"], "shoes": ["運動鞋", "白"], "acc": null}}, {"img": 9583920, "band": "mild", "occ": "日常休閒", "items": "咖啡格紋襯衫＋黑長褲＋黑斜背包", "why": "格紋襯衫日系日常，耐看好搭", "tags": {"top": ["襯衫", "咖啡"], "outer": null, "bottom": ["長褲", "黑"], "shoes": null, "acc": ["包", "黑"]}}, {"img": 8114358, "band": "mild", "occ": "日常休閒", "items": "白T恤＋卡其夾克＋黑長褲＋米白運動鞋＋黑包", "why": "卡其夾克工裝感，春秋剛好", "tags": {"top": ["T恤", "白"], "outer": ["夾克", "卡其"], "bottom": ["長褲", "黑"], "shoes": ["運動鞋", "米白"], "acc": ["包", "黑"]}}, {"img": 12168833, "band": "mild", "occ": "日常休閒", "items": "黑T恤＋淺藍牛仔外套＋淺藍牛仔褲", "why": "丹寧成套，街頭感十足", "tags": {"top": ["T恤", "黑"], "outer": ["牛仔外套", "牛仔藍"], "bottom": ["牛仔褲", "淺藍"], "shoes": null, "acc": null}}, {"img": 7066825, "band": "mild", "occ": "日常休閒", "items": "橘T恤＋黑牛仔外套＋咖啡長褲＋黑運動鞋", "why": "橘色內搭跳出黑外套，活力街頭風", "tags": {"top": ["T恤", "橘"], "outer": ["牛仔外套", "黑"], "bottom": ["長褲", "咖啡"], "shoes": ["運動鞋", "黑"], "acc": null}}, {"img": 6434157, "band": "cold", "occ": "約會／外出", "items": "黑圖案襯衫＋墨綠長大衣＋黑長褲＋黑靴", "why": "墨綠大衣是冬日亮點，氣場足", "tags": {"top": ["襯衫", "黑"], "outer": ["大衣", "墨綠"], "bottom": ["長褲", "黑"], "shoes": ["靴", "黑"], "acc": null}}, {"img": 34068193, "band": "cold", "occ": "日常休閒", "items": "黑毛衣＋墨綠長大衣", "why": "墨綠長大衣擋風，低調有質感", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "墨綠"], "bottom": null, "shoes": null, "acc": null}}, {"img": 8460720, "band": "cold", "occ": "上班通勤", "items": "深藍毛衣＋深藍長大衣＋黑長褲＋咖啡皮鞋", "why": "深藍大衣沉穩，冬日通勤經典", "tags": {"top": ["毛衣", "深藍"], "outer": ["大衣", "深藍"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "咖啡"], "acc": null}}, {"img": 30886736, "band": "cold", "occ": "上班通勤", "items": "白襯衫＋墨綠毛衣＋黑長褲", "why": "毛衣內搭襯衫領，正式又保暖", "tags": {"top": ["毛衣", "墨綠"], "outer": null, "bottom": ["長褲", "黑"], "shoes": null, "acc": null}}, {"img": 37846985, "band": "cold", "occ": "約會／外出", "items": "灰條紋襯衫＋駝色風衣＋深藍牛仔褲", "why": "駝色風衣配條紋，秋冬氛圍感", "tags": {"top": ["襯衫", "灰"], "outer": ["風衣", "駝色"], "bottom": ["牛仔褲", "深藍"], "shoes": null, "acc": null}}, {"img": 6213869, "band": "rain", "occ": "上班通勤", "items": "白襯衫＋黑長大衣＋黑長褲＋黑皮鞋＋透明雨傘", "why": "雨天長大衣撐傘，防潑又體面", "tags": {"top": ["襯衫", "白"], "outer": ["大衣", "黑"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": ["雨傘", "白"]}}], "f": [{"band": "warm", "occ": "日常休閒", "img": 36416950, "items": "藍條紋襯衫＋黑背心＋白長裙＋黑帽", "why": "條紋襯衫配白裙，清爽有層次", "tags": {"acc": ["帽", "黑"], "bottom": ["長裙", "白"], "outer": null, "shoes": ["涼鞋", "白"], "top": ["襯衫", "淺藍"]}}, {"band": "warm", "occ": "日常休閒", "img": 34586553, "items": "白襯衫＋白寬褲＋小包", "why": "全白韓系休閒，寬褲涼快", "tags": {"acc": ["包", "米白"], "bottom": ["寬褲", "白"], "outer": null, "shoes": ["運動鞋", "黑"], "top": ["襯衫", "白"]}}, {"band": "warm", "occ": "約會／外出", "img": 25473737, "items": "淺藍針織上衣＋墨綠蛋糕長裙", "why": "淺藍配墨綠裙，約會清新出片", "tags": {"acc": ["包", "灰"], "bottom": ["長裙", "墨綠"], "outer": null, "shoes": ["涼鞋", "白"], "top": ["針織衫", "淺藍"]}}, {"band": "warm", "occ": "約會／外出", "img": 5592368, "items": "酒紅上衣＋米白披肩＋白長裙", "why": "酒紅配白裙，泰式外出氛圍", "tags": {"acc": null, "bottom": ["長裙", "白"], "outer": ["風衣", "米白"], "shoes": ["涼鞋", "白"], "top": ["針織衫", "酒紅"]}}, {"band": "mild", "occ": "日常休閒", "img": 8456538, "items": "粉紅上衣＋牛仔外套＋牛仔褲＋橘包", "why": "丹寧配橘包，北京街拍活力感", "tags": {"acc": ["包", "橘"], "bottom": ["牛仔褲", "深藍"], "outer": ["牛仔外套", "牛仔藍"], "shoes": ["運動鞋", "粉紅"], "top": ["針織衫", "粉紅"]}}, {"band": "mild", "occ": "上班通勤", "img": 26728093, "items": "黑西裝外套＋黑西裝褲＋白鞋", "why": "全黑西裝韓系通勤，俐落有氣場", "tags": {"acc": null, "bottom": ["西裝褲", "黑"], "outer": ["西裝外套", "黑"], "shoes": ["高跟鞋", "白"], "top": ["襯衫", "黑"]}}, {"band": "mild", "occ": "約會／外出", "img": 6316074, "items": "白針織上衣＋黑百褶裙＋黑靴", "why": "東京街頭黑白配，約會酷甜", "tags": {"acc": null, "bottom": ["百褶裙", "黑"], "outer": null, "shoes": ["靴", "黑"], "top": ["針織衫", "白"]}}, {"band": "mild", "occ": "約會／外出", "img": 31107388, "items": "灰洋裝＋黑夾克＋黑鞋", "why": "洋裝外搭夾克，甜酷約會感", "tags": {"acc": null, "bottom": ["長裙", "灰"], "outer": ["夾克", "黑"], "shoes": ["運動鞋", "黑"], "top": ["洋裝", "灰"]}}, {"band": "rain", "occ": "日常休閒", "img": 28773252, "items": "深藍上衣＋咖啡長大衣＋深藍長褲＋透明雨傘", "why": "雨天長大衣撐傘，優雅不怕濕", "tags": {"acc": ["雨傘", "白"], "bottom": ["長褲", "深藍"], "outer": ["大衣", "咖啡"], "shoes": ["皮鞋", "黑"], "top": ["毛衣", "深藍"]}}, {"band": "warm", "occ": "約會／外出", "img": 24850948, "items": "白露肩洋裝", "why": "白洋裝清爽，夏日約會出片", "tags": {"top": ["洋裝", "白"], "outer": null, "bottom": ["短裙", "白"], "shoes": null, "acc": null}}, {"band": "warm", "occ": "約會／外出", "img": 13706414, "items": "米白細肩帶洋裝", "why": "米白洋裝溫柔，笑容有親和力", "tags": {"top": ["洋裝", "米白"], "outer": null, "bottom": ["長裙", "米白"], "shoes": null, "acc": null}}, {"band": "warm", "occ": "日常休閒", "img": 32502780, "items": "黑T恤＋牛仔短褲＋咖啡靴", "why": "曼谷夜街黑T配短褲，俐落有型", "tags": {"top": ["T恤", "黑"], "outer": null, "bottom": ["短褲", "牛仔藍"], "shoes": ["靴", "咖啡"], "acc": null}}, {"band": "warm", "occ": "約會／外出", "img": 5511506, "items": "白洋裝＋卡其草帽", "why": "白洋裝配草帽，春夏氛圍感強", "tags": {"top": ["洋裝", "白"], "outer": null, "bottom": ["長裙", "白"], "shoes": null, "acc": ["帽", "卡其"]}}, {"band": "warm", "occ": "日常休閒", "img": 24362261, "items": "黑無袖上衣＋黑牛仔褲", "why": "全黑俐落，黑上衣配牛仔褲經典", "tags": {"top": ["背心", "黑"], "outer": null, "bottom": ["牛仔褲", "黑"], "shoes": null, "acc": null}}, {"band": "warm", "occ": "上班通勤", "img": 12836129, "items": "白襯衫＋淺藍牛仔褲", "why": "白襯衫配淺色牛仔褲，乾淨清爽", "tags": {"top": ["襯衫", "白"], "outer": null, "bottom": ["牛仔褲", "淺藍"], "shoes": null, "acc": null}}, {"band": "warm", "occ": "日常休閒", "img": 27593345, "items": "卡其洋裝＋白襯衫外搭＋黑包", "why": "洋裝外搭襯衫，街頭層次感", "tags": {"top": ["洋裝", "卡其"], "outer": ["襯衫", "白"], "bottom": ["長裙", "卡其"], "shoes": null, "acc": ["包", "黑"]}}, {"band": "mild", "occ": "日常休閒", "img": 29563257, "items": "紅長袖上衣＋淺藍牛仔褲", "why": "紅上衣配牛仔褲，亮眼不浮誇", "tags": {"top": ["針織衫", "紅"], "outer": null, "bottom": ["牛仔褲", "淺藍"], "shoes": null, "acc": null}}, {"band": "mild", "occ": "日常休閒", "img": 7870603, "items": "紅針織毛衣＋淺藍牛仔褲", "why": "紅毛衣材質看得見，秋日暖感", "tags": {"top": ["毛衣", "紅"], "outer": null, "bottom": ["牛仔褲", "淺藍"], "shoes": null, "acc": null}}, {"band": "mild", "occ": "日常休閒", "img": 29180811, "items": "黑高領＋墨綠風衣＋黑長褲", "why": "墨綠長風衣俐落，街拍感十足", "tags": {"top": ["毛衣", "黑"], "outer": ["風衣", "墨綠"], "bottom": ["長褲", "黑"], "shoes": null, "acc": null}}, {"band": "mild", "occ": "約會／外出", "img": 29267530, "items": "墨綠外套＋咖啡圍巾", "why": "墨綠外套配圍巾，溫暖好親近", "tags": {"top": ["毛衣", "黑"], "outer": ["風衣", "墨綠"], "bottom": null, "shoes": null, "acc": ["圍巾", "咖啡"]}}, {"band": "mild", "occ": "日常休閒", "img": 9637850, "items": "淺粉紅針織上衣＋黑長褲", "why": "粉紅配黑，柔和又不甜膩", "tags": {"top": ["針織衫", "粉紅"], "outer": null, "bottom": ["長褲", "黑"], "shoes": null, "acc": null}}, {"band": "mild", "occ": "上班通勤", "img": 20074269, "items": "黑高領＋卡其風衣＋黑短裙＋黑包", "why": "風衣配短裙，通勤俐落有型", "tags": {"top": ["毛衣", "黑"], "outer": ["風衣", "卡其"], "bottom": ["短裙", "黑"], "shoes": null, "acc": ["包", "黑"]}}, {"band": "mild", "occ": "上班通勤", "img": 7682077, "items": "白T恤＋米白風衣＋灰長褲＋灰包", "why": "米白風衣乾淨，通勤不出錯", "tags": {"top": ["T恤", "白"], "outer": ["風衣", "米白"], "bottom": ["長褲", "灰"], "shoes": null, "acc": ["包", "灰"]}}, {"band": "mild", "occ": "日常休閒", "img": 2967324, "items": "白T恤＋牛仔外套＋深藍牛仔褲", "why": "丹寧外套配白T，日常耐看", "tags": {"top": ["T恤", "白"], "outer": ["牛仔外套", "牛仔藍"], "bottom": ["牛仔褲", "深藍"], "shoes": null, "acc": null}}, {"band": "mild", "occ": "日常休閒", "img": 19238451, "items": "黑短版上衣＋淺藍牛仔外套＋灰牛仔褲", "why": "黑上衣外搭丹寧，酷感街頭風", "tags": {"top": ["背心", "黑"], "outer": ["牛仔外套", "淺藍"], "bottom": ["牛仔褲", "灰"], "shoes": null, "acc": null}}, {"band": "cold", "occ": "上班通勤", "img": 8360771, "items": "黑高領＋黑長大衣＋黑長褲＋黑皮鞋", "why": "全黑長大衣，冬日氣場拉滿", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "黑"], "bottom": ["長褲", "黑"], "shoes": ["皮鞋", "黑"], "acc": null}}, {"band": "cold", "occ": "約會／外出", "img": 20478046, "items": "黑上衣＋米白毛領大衣", "why": "米白大衣配毛領，韓系冬日感", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "米白"], "bottom": null, "shoes": null, "acc": null}}, {"band": "cold", "occ": "上班通勤", "img": 8360777, "items": "黑高領毛衣＋黑大衣", "why": "黑大衣沉穩，臉孔清楚有質感", "tags": {"top": ["毛衣", "黑"], "outer": ["大衣", "黑"], "bottom": null, "shoes": null, "acc": null}}, {"band": "cold", "occ": "約會／外出", "img": 34578241, "items": "白毛毛外套＋黑長褲＋透明雨傘", "why": "東京夜街白外套，冬夜亮眼", "tags": {"top": ["針織衫", "白"], "outer": ["夾克", "白"], "bottom": ["長褲", "黑"], "shoes": null, "acc": ["雨傘", "白"]}}]};
 /* 搭配器實體單品照片（Pexels），每件標顏色供配色評分 */
 var FS_ITEMS={
- m:{top:[{n:'白色T恤',c:'白',hex:'#f7f7f4',img:14967412},{n:'淺藍針織衫',c:'淺藍',hex:'#6fa8c8',img:8553909},
+ m:{top:[{n:'白色T恤',c:'白',hex:'#f7f7f4',img:9775828},{n:'淺藍針織衫',c:'淺藍',hex:'#6fa8c8',img:35145461},
          {n:'米色針織毛衣',c:'米白',hex:'#d8c3a5',img:10965038},{n:'黑色Polo衫',c:'黑',hex:'#23262b',img:14197909}],
     outer:[{n:'駝色大衣',c:'駝色',hex:'#b98a5a',img:3205996},{n:'深棕長大衣',c:'咖啡',hex:'#4a3a30',img:11384822},
            {n:'淺藍牛仔外套',c:'牛仔藍',hex:'#7fa8c9',img:1804675},{n:'灰色西裝外套',c:'灰',hex:'#8a8d92',img:8250132}],
-    bottom:[{n:'深藍牛仔褲',c:'深藍',hex:'#2e3d55',img:1598507},{n:'黑色西裝褲',c:'黑',hex:'#23262b',img:28938770},
+    bottom:[{n:'深藍牛仔褲',c:'深藍',hex:'#2e3d55',img:1598507},{n:'黑色西裝褲',c:'黑',hex:'#23262b',img:9583920},
             {n:'卡其褲',c:'卡其',hex:'#c2a878',img:18185503},{n:'米色短褲',c:'米白',hex:'#e3d5bd',img:28079582}],
     shoes:[{n:'白紅運動鞋',c:'白',hex:'#f5f5f2',img:9537431},{n:'藍色運動鞋',c:'牛仔藍',hex:'#2f6fd0',img:5726925},
            {n:'深棕皮鞋',c:'咖啡',hex:'#4b2e20',img:31844639},{n:'棕色麂皮靴',c:'駝色',hex:'#8a5a3b',img:30272904}],
     acc:[{n:'黑色後背包',c:'黑',hex:'#23262b',img:9874706},{n:'棕色帽子',c:'咖啡',hex:'#7b4b2a',img:2851070},
-         {n:'銀色手錶',c:'灰',hex:'#c0c4cc',img:28222843},{n:'紅色圍巾',c:'酒紅',hex:'#b03030',img:5233238}]},
- f:{top:[{n:'米白襯衫',c:'米白',hex:'#efe6d8',img:11826336},{n:'紅色針織上衣',c:'酒紅',hex:'#b23a3a',img:8524419},
-         {n:'粉紅針織上衣',c:'粉紅',hex:'#e7548c',img:41311513},{n:'黑色短版上衣',c:'黑',hex:'#23262b',img:23947043}],
-    outer:[{n:'米色風衣',c:'米白',hex:'#e6ddcb',img:7736042},{n:'墨綠風衣',c:'墨綠',hex:'#4f7052',img:8343192},
-           {n:'淺藍牛仔外套',c:'淺藍',hex:'#a8c8e8',img:6610144},{n:'黑色皮風衣',c:'黑',hex:'#23262b',img:20636637}],
+         {n:'銀色手錶',c:'灰',hex:'#c0c4cc',img:28222843},{n:'紅色圍巾',c:'酒紅',hex:'#b03030',img:31862091}]},
+ f:{top:[{n:'米白襯衫',c:'米白',hex:'#efe6d8',img:12836129},{n:'紅色針織上衣',c:'酒紅',hex:'#b23a3a',img:29563257},
+         {n:'粉紅針織上衣',c:'粉紅',hex:'#e7548c',img:9637850},{n:'黑色短版上衣',c:'黑',hex:'#23262b',img:24362261}],
+    outer:[{n:'米色風衣',c:'米白',hex:'#e6ddcb',img:7682077},{n:'墨綠風衣',c:'墨綠',hex:'#4f7052',img:29180811},
+           {n:'淺藍牛仔外套',c:'淺藍',hex:'#a8c8e8',img:19238451},{n:'黑色皮風衣',c:'黑',hex:'#23262b',img:8360771}],
     bottom:[{n:'藍色牛仔褲',c:'牛仔藍',hex:'#3a5f8a',img:6769365},{n:'黑色長裙',c:'黑',hex:'#23262b',img:14436102},
             {n:'米色寬褲',c:'米白',hex:'#e8dcc8',img:27081006},{n:'粉格紋百褶裙',c:'粉紅',hex:'#e8b8c8',img:18210697}],
     shoes:[{n:'米白高跟涼鞋',c:'米白',hex:'#ece1cf',img:28861498},{n:'紅色高跟鞋',c:'酒紅',hex:'#b02a30',img:3682290},
@@ -410,8 +325,7 @@ var FS_ITEMS={
          {n:'棕色帽子',c:'咖啡',hex:'#5a3d2a',img:7895530},{n:'粉色圍巾',c:'粉紅',hex:'#e3a6b7',img:3566870}]}};
 var FS_PARTS=[['top','上衣'],['outer','外套'],['bottom','下身'],['shoes','鞋子'],['acc','配件']];
 function fsDefault(){return {top:0,outer:0,bottom:0,shoes:0,acc:0};}
-var FS_REGIONS=['全部','台灣','大陸','越南','泰國','日本','韓國','歐洲','美洲'];
-var FS={gender:'m',region:'全部',sel:{m:null,f:null},favs:[],temp:null,rain:null,wxSrc:'season',lookFallback:0};
+var FS={gender:'m',sel:{m:null,f:null},favs:[],temp:null,rain:null,wxSrc:'season',avoidImg:null,lastMatch:null};
 function fsDoy(d){d=d||new Date();var start=new Date(d.getFullYear(),0,0);
   return Math.floor((d-start)/86400000);}
 function fsDateLabel(){var d=new Date();return (d.getMonth()+1)+'/'+d.getDate();}
@@ -424,7 +338,6 @@ function fsValidSel(g,sel){
 function fsLoad(){
   try{var s=JSON.parse(localStorage.getItem('life-fashion-v2')||'{}');
     if(s.gender)FS.gender=s.gender;
-    if(s.region&&FS_REGIONS.indexOf(s.region)>=0)FS.region=s.region;
     if(s.sel)FS.sel=s.sel;
     if(s.favs)FS.favs=s.favs.filter(function(f){return fsValidSel(f.gender,f.sel);});
   }catch(e){}
@@ -433,7 +346,7 @@ function fsLoad(){
 }
 function fsSave(){
   try{localStorage.setItem('life-fashion-v2',JSON.stringify(
-    {gender:FS.gender,region:FS.region,sel:FS.sel,favs:FS.favs}));}catch(e){}
+    {gender:FS.gender,sel:FS.sel,favs:FS.favs}));}catch(e){}
 }
 function fsEsc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');}
 function fsItem(gender,part,sel){return FS_ITEMS[gender][part][sel[part]];}
@@ -470,25 +383,21 @@ function fsBand(){
   if(t>26)return 'warm';if(t>=18)return 'mild';return 'cold';
 }
 function fsPickVariant(vars,seed){
-  var pool=vars;
-  if(FS.region!=='全部'){
-    var rp=vars.filter(function(v){return v.region===FS.region;});
-    if(rp.length)pool=rp;else FS.lookFallback++;
-  }
-  return pool[((seed%pool.length)+pool.length)%pool.length];
+  return vars[((seed%vars.length)+vars.length)%vars.length];
 }
 function fsLooks(gender){
-  var band=fsBand(),rain=(FS.rain!=null&&FS.rain>=50),doy=fsDoy();
-  FS.lookFallback=0;
-  var sets=FS_LOOKS[gender][band].map(function(g,i){
-    var v=fsPickVariant(g.vars,doy+i);
-    return {occ:g.occ,img:v.img,items:v.items,why:v.why,region:v.region||'未標示'};
-  });
-  if(rain){
-    var rv=fsPickVariant(FS_LOOKS[gender].rain,doy);
-    sets[0]={occ:'日常休閒',img:rv.img,items:rv.items,why:rv.why,region:rv.region||'未標示'};
-  }
-  return sets;
+ var band=fsBand(),rain=(FS.rain!=null&&FS.rain>=50);var pool=FS_LOOKS[gender].filter(function(x){return x.band===band;});
+ if(!pool.length)pool=FS_LOOKS[gender];
+ var occs=['日常休閒','上班通勤','約會／外出'],seed=fsDoy(),out=[];
+ occs.forEach(function(occ,i){
+  var vars=pool.filter(function(x){return x.occ===occ;});
+  if(!vars.length)vars=pool;
+  var v=vars[(seed+i)%vars.length];
+  out.push({occ:occ,img:v.img,items:v.items,why:v.why,tags:v.tags});
+ });
+ if(rain){var rp=FS_LOOKS[gender].filter(function(x){return x.band==='rain';});
+  if(rp.length){var rv=rp[seed%rp.length];out[0]={occ:'日常休閒',img:rv.img,items:rv.items,why:rv.why,tags:rv.tags,rain:true};}}
+ return out;
 }
 function fsItemsText(gender,sel){
   return FS_PARTS.map(function(p){return fsItem(gender,p[0],sel).n;}).join('＋');
@@ -514,56 +423,14 @@ function fsCopyFallback(hex){
   var ta=document.createElement('textarea');ta.value=hex;document.body.appendChild(ta);
   ta.select();try{document.execCommand('copy');}catch(e){}document.body.removeChild(ta);
 }
-function fsNearest(gender,part,hex){
-  var target=fsHsl(hex),best=0,bestD=1e9;
-  FS_ITEMS[gender][part].forEach(function(it,i){
-    var h=fsHsl(it.hex);
-    var dh=Math.min(Math.abs(h.h-target.h),360-Math.abs(h.h-target.h))/180;
-    var d=dh*dh+(h.s-target.s)*(h.s-target.s)+(h.l-target.l)*(h.l-target.l)*2;
-    if(d<bestD){bestD=d;best=i;}
-  });
-  return best;
-}
-function fsApplyPalette(){
-  var p=fsPalette(),sel=FS.sel[FS.gender],before={};
-  FS_PARTS.forEach(function(pp){before[pp[0]]=fsItem(FS.gender,pp[0],sel).n;});
-  sel.outer=fsNearest(FS.gender,'outer',p.colors[0]);
-  sel.bottom=fsNearest(FS.gender,'bottom',p.colors[0]);
-  sel.top=fsNearest(FS.gender,'top',p.colors[1]);
-  sel.acc=fsNearest(FS.gender,'acc',p.colors[2]);
-  sel.shoes=fsNearest(FS.gender,'shoes',p.colors[2]);
-  fsSave();fsRenderMixer();
-  var changed=[],same=[];
-  FS_PARTS.forEach(function(pp){
-    var now=fsItem(FS.gender,pp[0],sel).n;
-    if(now!==before[pp[0]])changed.push(pp[1]+'→'+now);else same.push(pp[1]+'已是'+now);
-  });
-  var msg='已套用「'+p.name+'」配色：'+(changed.length?changed.join('、'):'單品已是這組配色')
-    +(same.length&&changed.length?'（'+same.join('、')+'）':'')+'。模特兒預覽已同步換圖。';
-  ['fs-toast','fs-mixer-toast'].forEach(function(id){
-    var t=document.getElementById(id);if(t)t.textContent=msg;});
-  var el=document.getElementById('sec-mixer');
-  if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
-  setTimeout(function(){
-    document.querySelectorAll('[data-fs-part]').forEach(function(n){
-      var part=n.getAttribute('data-fs-part');
-      if(changed.some(function(c){return c.indexOf(part+'→')===0;})){
-        n.classList.remove('fs-flash');void n.offsetWidth;n.classList.add('fs-flash');}
-    });
-    var prev=document.getElementById('fs-preview');
-    if(prev){prev.classList.remove('fs-flash');void prev.offsetWidth;prev.classList.add('fs-flash');}
-  },350);
-}
-function fsGender(g){FS.gender=g;fsSave();fsRenderAll();}
-function fsRegion(r){FS.region=r;fsSave();fsRenderAll();}
-function fsPick(part,idx){FS.sel[FS.gender][part]=idx;fsSave();fsRenderMixer();}
+function fsGender(g){FS.gender=g;FS.avoidImg=null;fsSave();fsRenderAll();}
+function fsPick(part,idx){if(FS.sel[FS.gender][part]===idx)return;FS.avoidImg=FS.lastMatch?FS.lastMatch.model.img:null;FS.sel[FS.gender][part]=idx;fsSave();fsRenderMixer();}
 function fsRenderLooks(){
   var box=document.getElementById('fs-looks');if(!box)return;
   var title=document.getElementById('fs-looks-title');
   if(title)title.textContent='今日穿搭 · '+fsDateLabel()+'，每天換一套';
   box.innerHTML=fsLooks(FS.gender).map(function(l){
-    return '<div class="card"><div class="label">'+l.occ
-      +(l.region&&l.region!=='未標示'?' · '+fsEsc(l.region)+'風格':'')+'</div>'
+    return '<div class="card"><div class="label">'+l.occ+'</div>'
       +fsImg(l.img,700,l.items,'fs-look-photo')
       +'<div class="fs-items">'+fsEsc(l.items)+'</div>'
       +'<div class="note">'+fsEsc(l.why)+'</div></div>';
@@ -575,53 +442,57 @@ function fsRenderLooks(){
       :(FS.wxSrc==='server'
         ?'依每日重建天氣（'+Math.round(FS.temp)+'°C、降雨機率 '+(FS.rain==null?'—':FS.rain+'%')+'）選照片厚薄；允許定位後改所在地區即時值。'
         :'天氣資料暫缺，先依季節預設選照片；允許定位後自動改依即時天氣。');
-    if(FS.region!=='全部'&&FS.lookFallback>0)
-      base+='「'+FS.region+'」地區這個天氣檔的照片較少，部分套組已混入其他地區照片補齊。';
     note.textContent=base;
   }
 }
-function fsPalettePhoto(p){
-  var best=null;
-  fsModels(FS.gender).forEach(function(m){
-    var cols=[];
-    FS_PARTS.forEach(function(pp){var t=m.tags&&m.tags[pp[0]];if(t)cols.push(t[1]);});
-    var score=0;
-    p.names.forEach(function(n){if(cols.indexOf(n)>=0)score+=2;
-      else if(cols.some(function(c){return FS_FAMILY[c]===FS_FAMILY[n];}))score+=1;});
-    if(FS.region!=='全部'&&m.region===FS.region)score+=3;
-    if(!best||score>best.score)best={img:m.img,score:score,region:m.region};
-  });
-  return best||{img:p.img,score:0,region:'未標示'};
+function fsPaletteLooks(p){
+  var scored=fsModels(FS.gender).map(function(m){
+    var score=0,roles=[],usedPart={};
+    p.names.forEach(function(n,ri){
+      var hit=null;
+      FS_PARTS.forEach(function(pp){var t=m.tags&&m.tags[pp[0]];
+        if(t&&t[1]===n&&!hit&&!usedPart[pp[0]])hit=[pp[0],pp[1]+t[0]];});
+      if(hit){usedPart[hit[0]]=1;score+=3-ri*0.4;roles.push(['主色','輔色','點綴色'][ri]+'用在'+hit[1]);}
+      else{
+        var fam=null;
+        FS_PARTS.forEach(function(pp){var t=m.tags&&m.tags[pp[0]];
+          if(t&&FS_FAMILY[t[1]]&&FS_FAMILY[t[1]]===FS_FAMILY[n]&&!fam&&!usedPart[pp[0]])fam=[pp[0],pp[1]+t[0]+'（'+t[1]+'近似）'];});
+        if(fam){usedPart[fam[0]]=1;score+=1.2;roles.push(['主色','輔色','點綴色'][ri]+'以'+fam[1]);}
+      }
+    });
+    return {model:m,score:score,roles:roles};
+  }).sort(function(a,b){return b.score-a.score;});
+  var top=scored.slice(0,9),out=[],seed=fsDoy();
+  for(var i=0;i<3&&top.length;i++){
+    var idx=(seed+i*3)%top.length;
+    out.push(top.splice(idx,1)[0]);
+  }
+  return out;
 }
 function fsRenderPalette(){
-  var p=fsPalette(),photoInfo=fsPalettePhoto(p);
+  var p=fsPalette(),looks=fsPaletteLooks(p);
   var name=document.getElementById('fs-pal-name');
   if(name)name.textContent=p.name+' · '+fsDateLabel();
   var desc=document.getElementById('fs-pal-desc');
   if(desc)desc.textContent=p.desc||'';
-  var photo=document.getElementById('fs-pal-photo');
-  if(photo)photo.innerHTML=fsImg(photoInfo.img,900,p.name+'配色穿搭','fs-pal-photo');
   var box=document.getElementById('fs-pal');
   if(box)box.innerHTML=fsSwatches(p.colors,p.names,true);
+  var lb=document.getElementById('fs-pal-looks');
+  if(lb)lb.innerHTML=looks.map(function(x,i){
+    return '<div class="card"><div class="label">'+['日常配法','通勤配法','約會配法'][i]+'</div>'
+      +fsImg(x.model.img,700,x.model.items,'fs-look-photo')
+      +'<div class="fs-items">'+fsEsc(x.model.items)+'</div>'
+      +'<div class="note">'+fsEsc(x.roles.length?x.roles.join('、'):'以這組配色的色調為主')+'</div></div>';
+  }).join('');
   var ov=document.getElementById('fs-ov-sw');
   if(ov)ov.innerHTML=p.colors.map(function(c){return '<i style="background:'+c+'"></i>';}).join('');
   var ovp=document.getElementById('fs-ov-photo');
-  if(ovp)ovp.innerHTML=fsImg(photoInfo.img,500,p.name+'配色穿搭','fs-ov-photo');
+  if(ovp&&looks.length)ovp.innerHTML=fsImg(looks[0].model.img,500,p.name+'配色穿搭','fs-ov-photo');
   var ovn=document.getElementById('fs-ov-name');
   if(ovn)ovn.textContent=p.name+' · '+p.names.join('／')+' · '+fsDateLabel();
 }
-/* 模特兒穿搭照片庫：由今日穿搭各變體組成，逐張有五部位款式/顏色標籤與地區 */
-function fsModels(gender){
-  var out=[],seen={};
-  ['warm','mild','cold'].forEach(function(band){
-    FS_LOOKS[gender][band].forEach(function(g){
-      g.vars.forEach(function(v){if(!seen[v.img]){seen[v.img]=1;out.push(v);}});
-    });
-  });
-  FS_LOOKS[gender].rain.forEach(function(v){
-    if(!seen[v.img]){seen[v.img]=1;out.push(v);}});
-  return out;
-}
+/* 模特兒穿搭照片庫：由今日穿搭各變體組成，亞洲模特兒，逐張有五部位款式/顏色標籤 */
+function fsModels(gender){return FS_LOOKS[gender];}
 var FS_FAMILY={'白':'中性','黑':'中性','灰':'中性','米白':'中性','卡其':'中性','駝色':'中性','咖啡':'中性',
  '深藍':'藍','牛仔藍':'藍','淺藍':'藍','墨綠':'綠','綠':'綠',
  '酒紅':'暖','紅':'暖','粉紅':'暖','橘':'暖','黃':'暖','紫':'紫'};
@@ -635,21 +506,26 @@ function fsStyleOf(item){
 function fsModelMatch(gender,sel){
   var best=null;
   fsModels(gender).forEach(function(m){
-    var score=0,matched=[],approx=[];
+    var score=0,maxScore=0,matched=[],approx=[];
+    var SYN=[['紅','酒紅'],['白','米白'],['牛仔藍','淺藍','深藍'],['咖啡','駝色','卡其'],['綠','墨綠']];
+    function syn(a,b){return SYN.some(function(g){return g.indexOf(a)>=0&&g.indexOf(b)>=0;});}
     FS_PARTS.forEach(function(pp){
       var part=pp[0],w=FS_WEIGHT[part],it=fsItem(gender,part,sel),tag=m.tags?m.tags[part]:null;
-      if(!tag){score+=w*0.35;approx.push(pp[1]+'（照片未穿外套/配件，近似）');return;}
+      if(!tag){maxScore+=w;score+=w*0.4;approx.push(pp[1]+'（照片未穿，近似）');return;}
+      maxScore+=w;
       var mStyle=tag[0],mColor=tag[1],style=fsStyleOf(it);
       var colorPts=0;
-      if(mColor===it.c)colorPts=0.7;
-      else if(FS_FAMILY[mColor]&&FS_FAMILY[mColor]===FS_FAMILY[it.c])colorPts=0.38;
-      var stylePts=(style&&mStyle&&(mStyle.indexOf(style)>=0||style.indexOf(mStyle)>=0))?0.3:0;
+      if(mColor===it.c)colorPts=0.65;
+      else if(syn(mColor,it.c))colorPts=0.55;
+      else if(FS_FAMILY[mColor]&&FS_FAMILY[mColor]===FS_FAMILY[it.c])colorPts=0.35;
+      var stylePts=(style&&mStyle&&(mStyle.indexOf(style)>=0||style.indexOf(mStyle)>=0))?0.35:0;
       score+=w*(colorPts+stylePts);
-      if(mColor===it.c)matched.push(pp[1]+' '+it.n);
+      if(mColor===it.c||syn(mColor,it.c))matched.push(pp[1]+' '+it.n);
       else approx.push(pp[1]+' 照片是'+mColor+mStyle+'（你選'+it.n+'）');
     });
-    var close=Math.round(score);
-    var pick=close+((FS.region!=='全部'&&m.region===FS.region)?60:0);
+    var close=maxScore?Math.round(score/maxScore*100):0;
+    var pick=close+matched.length*2;
+    if(FS.avoidImg&&m.img===FS.avoidImg)pick-=12;
     if(!best||pick>best.pick)best={model:m,close:close,pick:pick,matched:matched,approx:approx};
   });
   return best;
@@ -666,8 +542,6 @@ function fsRenderMixer(){
         +'.jpeg?auto=compress&cs=tinysrgb&w=120" alt="'+fsEsc(it.n)+'" title="'+pp[1]+' · '
         +fsEsc(it.n)+'" loading="lazy" onerror="this.remove()">';
     }).join('');
-    var regionNote=(FS.region!=='全部'&&match.model.region!==FS.region)
-      ?'<div class="note">「'+FS.region+'」地區最接近的照片不足，這張是混入的其他地區穿搭。</div>':'';
     prev.innerHTML=fsImg(match.model.img,700,match.model.items||'模特兒穿搭','fs-model-photo')
       +'<div class="fs-items">模特兒穿著：'+fsEsc(match.model.items||'')+'</div>'
       +'<div class="label" style="margin-top:6px">與你的搭配接近度</div>'
@@ -675,7 +549,7 @@ function fsRenderMixer(){
       +'<div class="fs-match">'
       +(match.matched.length?'對上：'+fsEsc(match.matched.join('、'))+'<br>':'')
       +(match.approx.length?'近似替代：'+fsEsc(match.approx.join('；')):'')
-      +'</div>'+regionNote
+      +'</div>'
       +'<div class="label">你選的單品</div><div class="fs-selstrip">'+strip+'</div>'
       +'<div class="note">左邊是圖庫裡與你所選單品與配色最接近的真人穿搭照，不是即時 AI 試穿；換右邊單品，模特兒照片會跟著換。</div>';
   }
@@ -725,7 +599,7 @@ function fsRenderFavs(){
 function fsSaveFav(){
   var sel=JSON.parse(JSON.stringify(FS.sel[FS.gender]));
   var match=FS.lastMatch||fsModelMatch(FS.gender,sel);
-  FS.favs.unshift({gender:FS.gender,region:FS.region,sel:sel,score:fsScore(FS.gender,sel).score,
+  FS.favs.unshift({gender:FS.gender,sel:sel,score:fsScore(FS.gender,sel).score,
     modelImg:match?match.model.img:null,close:match?match.close:null,
     date:new Date().toISOString().slice(0,10)});
   FS.favs=FS.favs.slice(0,20);fsSave();fsRenderFavs();
@@ -733,7 +607,7 @@ function fsSaveFav(){
 }
 function fsLoadFav(i){
   var f=FS.favs[i];if(!f)return;
-  FS.gender=f.gender;if(f.region)FS.region=f.region;
+  FS.gender=f.gender;FS.avoidImg=null;
   FS.sel[f.gender]=JSON.parse(JSON.stringify(f.sel));
   fsSave();fsRenderAll();
 }
@@ -741,8 +615,6 @@ function fsDelFav(i){FS.favs.splice(i,1);fsSave();fsRenderFavs();}
 function fsRenderAll(){
   document.querySelectorAll('.fs-seg button').forEach(function(b){
     b.classList.toggle('on',b.dataset.g===FS.gender);});
-  document.querySelectorAll('.fs-regions button').forEach(function(b){
-    b.classList.toggle('on',b.dataset.r===FS.region);});
   fsRenderPalette();fsRenderLooks();fsRenderMixer();
 }
 function fashionSetWeather(temp,rain){
@@ -765,11 +637,11 @@ function initFashion(){
 
 var I18N = {"en": {"交通": "Transport", "收合細項": "Hide details", "今日高低溫": "Today hi/lo", "體感": "Feels like", "濕度": "Humidity", "風速": "Wind", "未來12小時（氣溫 · 降雨機率）": "Next 12 hours (temp · rain chance)", "未來7天（高低溫 · 降雨機率）": "Next 7 days (hi/lo · rain chance)", "降雨": "Rain", "先顯示台北資料；允許定位後自動改所在地區即時值。": "Taipei shown first; allow location for live local values.", "逐時預報暫缺，定位成功後即時載入。": "Hourly forecast unavailable; loads live after location.", "每日預報暫缺，定位成功後即時載入。": "Daily forecast unavailable; loads live after location.", "生活總覽": "Life Overview", "總覽": "Overview", "錢與房": "Money & Housing", "出行": "Travel", "娛樂": "Entertainment", "民生用品": "Daily Goods", "今日提醒": "Today's reminders", "今日無特別提醒": "No special reminders today", "點看細項": "Details", "點看趨勢": "Trend", "點看比分": "Scores", "點看比價": "Compare", "天氣": "Weather", "所在地區": "Your area", "未來12小時降雨機率最高": "Max rain chance next 12h", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "Allow location to show local temperature and rain chance; Taipei shown until then", "美元匯率": "USD exchange rate", "日圓": "JPY", "歐元": "EUR", "對台幣": "vs TWD", "國際油價（西德州原油）": "Crude oil (WTI)", "布蘭特": "Brent", "國際金價": "Gold price", "盎司": "oz", "桶": "barrel", "換算約": "≈", "錢（參考）": "per qian (ref.)", "便宜機票": "Cheap flights", "目前查到最低": "Lowest found now", "比平常跌最兇": "Biggest drops vs usual", "今日籃球": "Basketball today", "場": "games", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "Scores refresh every minute; Taiwan basketball and other sports in Entertainment", "娛樂精選": "Entertainment picks", "電影": "Movies", "部": "titles", "演唱會": "Concerts", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "Only big or top-rated movies; popular concerts first, singer list later.", "市場 / 超市 / 百貨分欄比": "Market / supermarket / department store", "同品項換算單位價，點進去看三欄比價表。": "Unit prices compared across three channels.", "匯率趨勢（近90日）": "FX trend (90 days)", "油價趨勢（近90日）": "Oil trend (90 days)", "金價趨勢（近90日）": "Gold trend (90 days)", "近90日高": "90-day high", "低": "low", "目前距高點": "From high", "距低點": "from low", "利率（房貸 / 定存 / 信貸）": "Rates (mortgage / deposit / credit)", "房價指數 / 水電價 / 台灣零售油價": "House prices / utilities / Taiwan fuel", "住宅價格指數": "House price index", "地區": "Area", "指數": "Index", "季增減（比上一季）": "QoQ", "年增減（比去年同季）": "YoY", "全國": "Nationwide", "臺北市": "Taipei", "新北市": "New Taipei", "桃園市": "Taoyuan", "臺中市": "Taichung", "臺南市": "Tainan", "高雄市": "Kaohsiung", "新竹地區": "Hsinchu area", "電價（住宅，非夏月）": "Electricity (residential, non-summer)", "水價（台水供水區）": "Water (Taiwan Water area)", "元/度": "NT$/kWh or m³", "台灣零售油價（95無鉛）": "Taiwan fuel (95 unleaded)", "元/公升": "NT$/L", "國道壅塞": "Freeway congestion", "即時路況暫時抓不到": "Live traffic temporarily unavailable", "官方即時路況": "Official live traffic", "搜尋想去的國家或城市": "Search destination country or city", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "Search country/city, e.g. Japan, Tokyo, Vietnam", "價格待更新": "Price pending", "待更新": "Pending", "資料暫缺": "Data unavailable", "來源": "Source", "設定檔資料": "Config data", "資料日期": "Data date", "日期待更新": "Date pending", "籃球（主要）": "Basketball (main)", "台灣職籃": "Taiwan basketball", "其他運動（搜尋隊伍或賽事）": "Other sports (search team/event)", "搜尋其他運動，例如：MLB、英超、隊伍名": "Search other sports, e.g. MLB, EPL, team", "電影精選（只挑大作 / 評價最好）": "Movie picks (big / best-rated)", "演唱會（先列熱門場次）": "Concerts (popular first)", "上映": "Release", "售票/來源": "Tickets/source", "民生用品比價（單位價）": "Daily goods unit-price comparison", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "Search item/channel, e.g. eggs, supermarket", "品項": "Item", "傳統市場": "Traditional market", "超市": "Supermarket", "百貨超市": "Department-store supermarket", "雞蛋": "Eggs", "鮮奶": "Milk", "青菜": "Vegetables", "衛生紙": "Toilet paper", "白米": "Rice", "豬肉": "Pork", "雞肉": "Chicken", "食用油": "Cooking oil", "牛肉": "Beef", "蘋果": "Apples", "香蕉": "Bananas", "馬鈴薯": "Potatoes", "洋蔥": "Onions", "豆腐": "Tofu", "醬油": "Soy sauce", "洗髮精": "Shampoo", "牙膏": "Toothpaste", "咖啡": "Coffee", "每顆": "each", "每公升": "per liter", "每公斤": "per kg", "每抽": "per sheet", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "Item not in catalog yet. Ask Muse to research and add it; try another keyword.", "頁面產生時間": "Generated", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "Refresh: rebuilt daily 07:10/08:23/20:54 Taipei; weather (after location) and NBA scores refresh live. Cards are clickable. Every number shows source and date.", "平常價累積中（": "Usual price building (", "/3日）": "/3 days)", "近30日 ": "Last 30 days · ", "日中位數": "-day median", "暫定基準": "Provisional baseline", "正式基準": "Formal baseline", "平常價基準怎麼算？": "How the usual-price baseline works", "台北出發來回含稅；平常價累積中，滿3日啟用暫定基準。": "Round-trip from Taipei, tax incl.; usual-price baseline building (provisional at 3 days)."}, "vi": {"交通": "Giao thông", "收合細項": "Thu gọn", "今日高低溫": "Cao/thấp hôm nay", "體感": "Cảm giác", "濕度": "Độ ẩm", "風速": "Gió", "未來12小時（氣溫 · 降雨機率）": "12 giờ tới (nhiệt độ · khả năng mưa)", "未來7天（高低溫 · 降雨機率）": "7 ngày tới (cao/thấp · khả năng mưa)", "降雨": "Mưa", "先顯示台北資料；允許定位後自動改所在地區即時值。": "Hiện Đài Bắc trước; cho phép vị trí để xem tại chỗ.", "逐時預報暫缺，定位成功後即時載入。": "Chưa có dự báo theo giờ; tải trực tiếp sau khi có vị trí.", "每日預報暫缺，定位成功後即時載入。": "Chưa có dự báo ngày; tải trực tiếp sau khi có vị trí.", "生活總覽": "Tổng quan cuộc sống", "總覽": "Tổng quan", "錢與房": "Tiền & Nhà", "出行": "Di chuyển", "娛樂": "Giải trí", "民生用品": "Hàng thiết yếu", "今日提醒": "Nhắc nhở hôm nay", "今日無特別提醒": "Hôm nay không có nhắc nhở đặc biệt", "點看細項": "Chi tiết", "點看趨勢": "Xu hướng", "點看比分": "Tỷ số", "點看比價": "So sánh giá", "天氣": "Thời tiết", "所在地區": "Khu vực của bạn", "未來12小時降雨機率最高": "Khả năng mưa cao nhất 12 giờ tới", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "Cho phép vị trí để xem nhiệt độ và khả năng mưa tại chỗ; chưa có vị trí thì hiện Đài Bắc", "美元匯率": "Tỷ giá USD", "日圓": "JPY", "歐元": "EUR", "對台幣": "so với TWD", "國際油價（西德州原油）": "Dầu thô (WTI)", "布蘭特": "Brent", "國際金價": "Giá vàng", "盎司": "oz", "桶": "thùng", "換算約": "≈", "錢（參考）": "mỗi chỉ (tham khảo)", "便宜機票": "Vé máy bay rẻ", "目前查到最低": "Thấp nhất hiện tìm thấy", "比平常跌最兇": "Giảm mạnh nhất so với thường", "今日籃球": "Bóng rổ hôm nay", "場": "trận", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "Tỷ số cập nhật mỗi phút; bóng rổ Đài Loan và môn khác ở Giải trí", "娛樂精選": "Giải trí chọn lọc", "電影": "Phim", "部": "phim", "演唱會": "Hòa nhạc", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "Chỉ phim lớn/đánh giá cao; hòa nhạc phổ biến trước, danh sách ca sĩ sau.", "市場 / 超市 / 百貨分欄比": "Chợ / siêu thị / trung tâm thương mại", "同品項換算單位價，點進去看三欄比價表。": "So sánh giá đơn vị ba kênh.", "匯率趨勢（近90日）": "Xu hướng tỷ giá (90 ngày)", "油價趨勢（近90日）": "Xu hướng dầu (90 ngày)", "金價趨勢（近90日）": "Xu hướng vàng (90 ngày)", "近90日高": "Cao nhất 90 ngày", "低": "thấp", "目前距高點": "So với đỉnh", "距低點": "so với đáy", "利率（房貸 / 定存 / 信貸）": "Lãi suất (vay nhà / tiền gửi / tín dụng)", "房價指數 / 水電價 / 台灣零售油價": "Giá nhà / điện nước / xăng Đài Loan", "住宅價格指數": "Chỉ số giá nhà", "地區": "Khu vực", "指數": "Chỉ số", "季增減（比上一季）": "So với quý trước", "年增減（比去年同季）": "So với cùng kỳ năm trước", "全國": "Toàn quốc", "臺北市": "Đài Bắc", "新北市": "Tân Đài Bắc", "桃園市": "Đào Viên", "臺中市": "Đài Trung", "臺南市": "Đài Nam", "高雄市": "Cao Hùng", "新竹地區": "Khu vực Tân Trúc", "電價（住宅，非夏月）": "Điện (hộ gia đình, ngoài hè)", "水價（台水供水區）": "Nước (khu vực Taiwan Water)", "元/度": "NT$/đơn vị", "台灣零售油價（95無鉛）": "Xăng Đài Loan (95)", "元/公升": "NT$/lít", "國道壅塞": "Ùn tắc cao tốc", "即時路況暫時抓不到": "Chưa lấy được giao thông trực tiếp", "官方即時路況": "Giao thông chính thức", "搜尋想去的國家或城市": "Tìm quốc gia hoặc thành phố", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "Tìm quốc gia/thành phố, vd Nhật Bản, Tokyo", "價格待更新": "Giá chờ cập nhật", "待更新": "Chờ cập nhật", "資料暫缺": "Thiếu dữ liệu", "來源": "Nguồn", "設定檔資料": "Dữ liệu cấu hình", "資料日期": "Ngày dữ liệu", "日期待更新": "Ngày chờ cập nhật", "籃球（主要）": "Bóng rổ (chính)", "台灣職籃": "Bóng rổ Đài Loan", "其他運動（搜尋隊伍或賽事）": "Môn khác (tìm đội/sự kiện)", "搜尋其他運動，例如：MLB、英超、隊伍名": "Tìm môn khác, vd MLB, Ngoại hạng Anh", "電影精選（只挑大作 / 評價最好）": "Phim chọn lọc (lớn/đánh giá cao)", "演唱會（先列熱門場次）": "Hòa nhạc (phổ biến trước)", "上映": "Khởi chiếu", "售票/來源": "Vé/nguồn", "民生用品比價（單位價）": "So sánh giá đơn vị hàng thiết yếu", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "Tìm mặt hàng/kênh, vd trứng, siêu thị", "品項": "Mặt hàng", "傳統市場": "Chợ truyền thống", "超市": "Siêu thị", "百貨超市": "Siêu thị trung tâm thương mại", "雞蛋": "Trứng", "鮮奶": "Sữa tươi", "青菜": "Rau", "衛生紙": "Giấy vệ sinh", "白米": "Gạo", "豬肉": "Thịt heo", "雞肉": "Thịt gà", "食用油": "Dầu ăn", "牛肉": "Thịt bò", "蘋果": "Táo", "香蕉": "Chuối", "馬鈴薯": "Khoai tây", "洋蔥": "Hành tây", "豆腐": "Đậu phụ", "醬油": "Nước tương", "洗髮精": "Dầu gội", "牙膏": "Kem đánh răng", "咖啡": "Cà phê", "每顆": "mỗi quả", "每公升": "mỗi lít", "每公斤": "mỗi kg", "每抽": "mỗi tờ", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "Chưa có mặt hàng này. Hãy nhờ Muse tra cứu và thêm; thử từ khóa khác.", "頁面產生時間": "Tạo lúc", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "Cập nhật: dựng lại 07:10/08:23/20:54 giờ Đài Bắc; thời tiết và NBA cập nhật trực tiếp. Thẻ bấm được. Mọi số đều có nguồn và ngày.", "平常價累積中（": "Đang tích lũy giá thường (", "/3日）": "/3 ngày)", "近30日 ": "30 ngày qua · ", "日中位數": " ngày (trung vị)", "暫定基準": "Mốc tạm thời", "正式基準": "Mốc chính thức", "平常價基準怎麼算？": "Cách tính giá thường", "台北出發來回含稅；平常價累積中，滿3日啟用暫定基準。": "Khứ hồi từ Đài Bắc, gồm thuế; đang tích lũy giá thường (3 ngày dùng mốc tạm)."}, "th": {"交通": "การเดินทาง", "收合細項": "ซ่อนรายละเอียด", "今日高低溫": "สูงสุด/ต่ำสุดวันนี้", "體感": "รู้สึกเหมือน", "濕度": "ความชื้น", "風速": "ลม", "未來12小時（氣溫 · 降雨機率）": "12 ชม. ข้างหน้า (อุณหภูมิ · โอกาสฝน)", "未來7天（高低溫 · 降雨機率）": "7 วันข้างหน้า (สูงสุด/ต่ำสุด · โอกาสฝน)", "降雨": "ฝน", "先顯示台北資料；允許定位後自動改所在地區即時值。": "แสดงไทเปก่อน; อนุญาตตำแหน่งเพื่อดูข้อมูลพื้นที่สด", "逐時預報暫缺，定位成功後即時載入。": "ไม่มีพยากรณ์รายชั่วโมง; โหลดสดหลังระบุตำแหน่ง", "每日預報暫缺，定位成功後即時載入。": "ไม่มีพยากรณ์รายวัน; โหลดสดหลังระบุตำแหน่ง", "生活總覽": "ภาพรวมชีวิต", "總覽": "ภาพรวม", "錢與房": "เงินและที่อยู่อาศัย", "出行": "การเดินทาง", "娛樂": "บันเทิง", "民生用品": "สินค้าจำเป็น", "今日提醒": "แจ้งเตือนวันนี้", "今日無特別提醒": "วันนี้ไม่มีแจ้งเตือนพิเศษ", "點看細項": "รายละเอียด", "點看趨勢": "แนวโน้ม", "點看比分": "คะแนน", "點看比價": "เปรียบเทียบราคา", "天氣": "สภาพอากาศ", "所在地區": "พื้นที่ของคุณ", "未來12小時降雨機率最高": "โอกาสฝนสูงสุด 12 ชม. ข้างหน้า", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "อนุญาตตำแหน่งเพื่อดูอุณหภูมิและโอกาสฝนในพื้นที่; หากยังไม่มีจะแสดงไทเป", "美元匯率": "อัตราแลกเปลี่ยน USD", "日圓": "JPY", "歐元": "EUR", "對台幣": "เทียบ TWD", "國際油價（西德州原油）": "น้ำมันดิบ (WTI)", "布蘭特": "Brent", "國際金價": "ราคาทอง", "盎司": "ออนซ์", "桶": "บาร์เรล", "換算約": "≈", "錢（參考）": "ต่อเฉียน (อ้างอิง)", "便宜機票": "ตั๋วเครื่องบินราคาถูก", "目前查到最低": "ถูกสุดที่พบตอนนี้", "比平常跌最兇": "ลดลงมากสุดเทียบราคาปกติ", "今日籃球": "บาสเกตบอลวันนี้", "場": "เกม", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "คะแนนอัปเดตทุกนาที; บาสไต้หวันและกีฬาอื่นในบันเทิง", "娛樂精選": "บันเทิงแนะนำ", "電影": "ภาพยนตร์", "部": "เรื่อง", "演唱會": "คอนเสิร์ต", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "เฉพาะหนังใหญ่/คะแนนสูง; คอนเสิร์ตยอดนิยมก่อน รายชื่อนักร้องทีหลัง", "市場 / 超市 / 百貨分欄比": "ตลาด / ซูเปอร์มาร์เก็ต / ห้างสรรพสินค้า", "同品項換算單位價，點進去看三欄比價表。": "เปรียบเทียบราคาต่อหน่วยสามช่องทาง", "匯率趨勢（近90日）": "แนวโน้มค่าเงิน (90 วัน)", "油價趨勢（近90日）": "แนวโน้มน้ำมัน (90 วัน)", "金價趨勢（近90日）": "แนวโน้มทอง (90 วัน)", "近90日高": "สูงสุด 90 วัน", "低": "ต่ำสุด", "目前距高點": "จากจุดสูงสุด", "距低點": "จากจุดต่ำสุด", "利率（房貸 / 定存 / 信貸）": "อัตราดอกเบี้ย (บ้าน/ฝาก/สินเชื่อ)", "房價指數 / 水電價 / 台灣零售油價": "ราคาบ้าน / ค่าสาธารณูปโภค / น้ำมันไต้หวัน", "住宅價格指數": "ดัชนีราคาบ้าน", "地區": "พื้นที่", "指數": "ดัชนี", "季增減（比上一季）": "เทียบไตรมาสก่อน", "年增減（比去年同季）": "เทียบปีก่อน", "全國": "ทั่วประเทศ", "臺北市": "ไทเป", "新北市": "นิวไทเป", "桃園市": "เถาหยวน", "臺中市": "ไถจง", "臺南市": "ไถหนาน", "高雄市": "เกาสง", "新竹地區": "พื้นที่ซินจู๋", "電價（住宅，非夏月）": "ค่าไฟ (บ้านพัก ไม่ใช่ฤดูร้อน)", "水價（台水供水區）": "ค่าน้ำ (เขต Taiwan Water)", "元/度": "NT$/หน่วย", "台灣零售油價（95無鉛）": "น้ำมันไต้หวัน (95)", "元/公升": "NT$/ลิตร", "國道壅塞": "รถติดทางด่วน", "即時路況暫時抓不到": "ดึงข้อมูลจราจรสดไม่ได้ชั่วคราว", "官方即時路況": "จราจรทางการ", "搜尋想去的國家或城市": "ค้นหาประเทศหรือเมือง", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "ค้นหาประเทศ/เมือง เช่น ญี่ปุ่น โตเกียว", "價格待更新": "ราคารออัปเดต", "待更新": "รออัปเดต", "資料暫缺": "ไม่มีข้อมูล", "來源": "แหล่งที่มา", "設定檔資料": "ข้อมูลตั้งค่า", "資料日期": "วันที่ข้อมูล", "日期待更新": "วันที่รออัปเดต", "籃球（主要）": "บาสเกตบอล (หลัก)", "台灣職籃": "บาสเกตบอลไต้หวัน", "其他運動（搜尋隊伍或賽事）": "กีฬาอื่น (ค้นหาทีม/รายการ)", "搜尋其他運動，例如：MLB、英超、隊伍名": "ค้นหากีฬาอื่น เช่น MLB พรีเมียร์ลีก", "電影精選（只挑大作 / 評價最好）": "หนังแนะนำ (ใหญ่/คะแนนสูง)", "演唱會（先列熱門場次）": "คอนเสิร์ต (ยอดนิยมก่อน)", "上映": "เข้าฉาย", "售票/來源": "ตั๋ว/แหล่งที่มา", "民生用品比價（單位價）": "เปรียบเทียบราคาต่อหน่วยสินค้าจำเป็น", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "ค้นหาสินค้า/ช่องทาง เช่น ไข่ ซูเปอร์มาร์เก็ต", "品項": "สินค้า", "傳統市場": "ตลาดสด", "超市": "ซูเปอร์มาร์เก็ต", "百貨超市": "ซูเปอร์มาร์เก็ตในห้าง", "雞蛋": "ไข่", "鮮奶": "นมสด", "青菜": "ผัก", "衛生紙": "กระดาษชำระ", "白米": "ข้าวสาร", "豬肉": "หมู", "雞肉": "ไก่", "食用油": "น้ำมันพืช", "牛肉": "เนื้อวัว", "蘋果": "แอปเปิล", "香蕉": "กล้วย", "馬鈴薯": "มันฝรั่ง", "洋蔥": "หัวหอม", "豆腐": "เต้าหู้", "醬油": "ซีอิ๊ว", "洗髮精": "แชมพู", "牙膏": "ยาสีฟัน", "咖啡": "กาแฟ", "每顆": "ต่อฟอง/ลูก", "每公升": "ต่อลิตร", "每公斤": "ต่อกก.", "每抽": "ต่อแผ่น", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "ยังไม่มีสินค้านี้ ให้ Muse ค้นและเพิ่ม หรือลองคำอื่น", "頁面產生時間": "สร้างเมื่อ", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "อัปเดต: สร้างใหม่ 07:10/08:23/20:54 เวลาไทเป; สภาพอากาศและ NBA อัปเดตสด การ์ดกดได้ ทุกตัวเลขมีแหล่งและวันที่", "平常價累積中（": "กำลังสะสมราคาปกติ (", "/3日）": "/3 วัน)", "近30日 ": "30 วันล่าสุด · ", "日中位數": " วัน (ค่ามัธยฐาน)", "暫定基準": "เกณฑ์ชั่วคราว", "正式基準": "เกณฑ์ทางการ", "平常價基準怎麼算？": "วิธีคำนวณราคาปกติ", "台北出發來回含稅；平常價累積中，滿3日啟用暫定基準。": "ไป-กลับจากไทเป รวมภาษี; กำลังสะสมราคาปกติ (ครบ 3 วันใช้เกณฑ์ชั่วคราว)"}, "es": {"交通": "Transporte", "收合細項": "Ocultar detalles", "今日高低溫": "Máx/mín hoy", "體感": "Sensación", "濕度": "Humedad", "風速": "Viento", "未來12小時（氣溫 · 降雨機率）": "Próximas 12 h (temp. · prob. lluvia)", "未來7天（高低溫 · 降雨機率）": "Próximos 7 días (máx/mín · prob. lluvia)", "降雨": "Lluvia", "先顯示台北資料；允許定位後自動改所在地區即時值。": "Primero Taipéi; permite ubicación para datos locales en vivo.", "逐時預報暫缺，定位成功後即時載入。": "Sin pronóstico por hora; carga en vivo tras ubicar.", "每日預報暫缺，定位成功後即時載入。": "Sin pronóstico diario; carga en vivo tras ubicar.", "生活總覽": "Resumen de vida", "總覽": "Resumen", "錢與房": "Dinero y vivienda", "出行": "Viajes", "娛樂": "Entretenimiento", "民生用品": "Productos diarios", "今日提醒": "Recordatorios de hoy", "今日無特別提醒": "Sin recordatorios especiales hoy", "點看細項": "Detalles", "點看趨勢": "Tendencia", "點看比分": "Marcadores", "點看比價": "Comparar precios", "天氣": "Clima", "所在地區": "Tu zona", "未來12小時降雨機率最高": "Prob. máx. de lluvia 12 h", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "Permite la ubicación para ver temperatura y lluvia local; mientras tanto, Taipéi", "美元匯率": "Tipo de cambio USD", "日圓": "JPY", "歐元": "EUR", "對台幣": "frente a TWD", "國際油價（西德州原油）": "Petróleo (WTI)", "布蘭特": "Brent", "國際金價": "Precio del oro", "盎司": "onza", "桶": "barril", "換算約": "≈", "錢（參考）": "por qian (ref.)", "便宜機票": "Vuelos baratos", "目前查到最低": "Más barato encontrado", "比平常跌最兇": "Mayores caídas vs habitual", "今日籃球": "Baloncesto hoy", "場": "partidos", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "Marcadores cada minuto; baloncesto de Taiwán y otros deportes en Entretenimiento", "娛樂精選": "Entretenimiento destacado", "電影": "Películas", "部": "títulos", "演唱會": "Conciertos", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "Solo películas grandes o mejor valoradas; conciertos populares primero.", "市場 / 超市 / 百貨分欄比": "Mercado / supermercado / grandes almacenes", "同品項換算單位價，點進去看三欄比價表。": "Precios por unidad en tres canales.", "匯率趨勢（近90日）": "Tendencia FX (90 días)", "油價趨勢（近90日）": "Tendencia petróleo (90 días)", "金價趨勢（近90日）": "Tendencia oro (90 días)", "近90日高": "Máx. 90 días", "低": "mín.", "目前距高點": "Desde el máximo", "距低點": "desde el mínimo", "利率（房貸 / 定存 / 信貸）": "Tasas (hipoteca / depósito / crédito)", "房價指數 / 水電價 / 台灣零售油價": "Vivienda / servicios / combustible Taiwán", "住宅價格指數": "Índice de precios de vivienda", "地區": "Zona", "指數": "Índice", "季增減（比上一季）": "Trimestral", "年增減（比去年同季）": "Interanual", "全國": "Nacional", "臺北市": "Taipéi", "新北市": "Nuevo Taipéi", "桃園市": "Taoyuan", "臺中市": "Taichung", "臺南市": "Tainan", "高雄市": "Kaohsiung", "新竹地區": "Zona de Hsinchu", "電價（住宅，非夏月）": "Electricidad (residencial)", "水價（台水供水區）": "Agua (Taiwan Water)", "元/度": "NT$/unidad", "台灣零售油價（95無鉛）": "Combustible Taiwán (95)", "元/公升": "NT$/L", "國道壅塞": "Congestión en autopista", "即時路況暫時抓不到": "Tráfico en vivo no disponible", "官方即時路況": "Tráfico oficial", "搜尋想去的國家或城市": "Buscar país o ciudad", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "Buscar país/ciudad, ej. Japón, Tokio", "價格待更新": "Precio pendiente", "待更新": "Pendiente", "資料暫缺": "Datos no disponibles", "來源": "Fuente", "設定檔資料": "Datos de configuración", "資料日期": "Fecha de datos", "日期待更新": "Fecha pendiente", "籃球（主要）": "Baloncesto (principal)", "台灣職籃": "Baloncesto de Taiwán", "其他運動（搜尋隊伍或賽事）": "Otros deportes (buscar)", "搜尋其他運動，例如：MLB、英超、隊伍名": "Buscar otros deportes, ej. MLB", "電影精選（只挑大作 / 評價最好）": "Películas (grandes/mejor valoradas)", "演唱會（先列熱門場次）": "Conciertos (populares primero)", "上映": "Estreno", "售票/來源": "Entradas/fuente", "民生用品比價（單位價）": "Comparación de precios por unidad", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "Buscar producto/canal, ej. huevos", "品項": "Producto", "傳統市場": "Mercado tradicional", "超市": "Supermercado", "百貨超市": "Supermercado de grandes almacenes", "雞蛋": "Huevos", "鮮奶": "Leche", "青菜": "Verduras", "衛生紙": "Papel higiénico", "白米": "Arroz", "豬肉": "Cerdo", "雞肉": "Pollo", "食用油": "Aceite de cocina", "牛肉": "Carne de res", "蘋果": "Manzanas", "香蕉": "Plátanos", "馬鈴薯": "Papas", "洋蔥": "Cebollas", "豆腐": "Tofu", "醬油": "Salsa de soja", "洗髮精": "Champú", "牙膏": "Pasta dental", "咖啡": "Café", "每顆": "cada uno", "每公升": "por litro", "每公斤": "por kg", "每抽": "por hoja", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "Producto aún no catalogado. Pide a Muse que lo investigue y añada.", "頁面產生時間": "Generado", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "Actualización: reconstruido 07:10/08:23/20:54 Taipéi; clima y NBA en vivo. Tarjetas clicables.", "平常價累積中（": "Precio habitual en acumulación (", "/3日）": "/3 días)", "近30日 ": "Últimos 30 días · ", "日中位數": " días (mediana)", "暫定基準": "Base provisional", "正式基準": "Base formal", "平常價基準怎麼算？": "Cómo se calcula el precio habitual", "台北出發來回含稅；平常價累積中，滿3日啟用暫定基準。": "Ida y vuelta desde Taipéi, impuestos incl.; precio habitual en acumulación (provisional a los 3 días)."}, "de": {"交通": "Verkehr", "收合細項": "Details ausblenden", "今日高低溫": "Heute Hoch/Tief", "體感": "Gefühlt", "濕度": "Feuchte", "風速": "Wind", "未來12小時（氣溫 · 降雨機率）": "Nächste 12 Std. (Temp. · Regenwahrsch.)", "未來7天（高低溫 · 降雨機率）": "Nächste 7 Tage (Hoch/Tief · Regenwahrsch.)", "降雨": "Regen", "先顯示台北資料；允許定位後自動改所在地區即時值。": "Zuerst Taipeh; Standort erlauben für Live-Werte vor Ort.", "逐時預報暫缺，定位成功後即時載入。": "Stundenprognose fehlt; lädt live nach Standort.", "每日預報暫缺，定位成功後即時載入。": "Tagesprognose fehlt; lädt live nach Standort.", "生活總覽": "Lebensübersicht", "總覽": "Übersicht", "錢與房": "Geld & Wohnen", "出行": "Unterwegs", "娛樂": "Unterhaltung", "民生用品": "Alltagsgüter", "今日提醒": "Heutige Hinweise", "今日無特別提醒": "Heute keine besonderen Hinweise", "點看細項": "Details", "點看趨勢": "Trend", "點看比分": "Ergebnisse", "點看比價": "Preise vergleichen", "天氣": "Wetter", "所在地區": "Ihre Region", "未來12小時降雨機率最高": "Max. Regenwahrscheinlichkeit 12 Std.", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "Standort erlauben für lokale Temperatur und Regen; sonst Taipeh", "美元匯率": "USD-Wechselkurs", "日圓": "JPY", "歐元": "EUR", "對台幣": "gegen TWD", "國際油價（西德州原油）": "Rohöl (WTI)", "布蘭特": "Brent", "國際金價": "Goldpreis", "盎司": "Unze", "桶": "Barrel", "換算約": "≈", "錢（參考）": "pro Qian (Ref.)", "便宜機票": "Günstige Flüge", "目前查到最低": "Günstigster gefunden", "比平常跌最兇": "Größte Rückgänge", "今日籃球": "Basketball heute", "場": "Spiele", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "Ergebnisse minütlich; Taiwan-Basketball und andere Sportarten unter Unterhaltung", "娛樂精選": "Unterhaltungs-Highlights", "電影": "Filme", "部": "Titel", "演唱會": "Konzerte", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "Nur große oder topbewertete Filme; beliebte Konzerte zuerst.", "市場 / 超市 / 百貨分欄比": "Markt / Supermarkt / Kaufhaus", "同品項換算單位價，點進去看三欄比價表。": "Stückpreise in drei Kanälen.", "匯率趨勢（近90日）": "Wechselkurstrend (90 Tage)", "油價趨勢（近90日）": "Öltrend (90 Tage)", "金價趨勢（近90日）": "Goldtrend (90 Tage)", "近90日高": "90-Tage-Hoch", "低": "Tief", "目前距高點": "Vom Hoch", "距低點": "vom Tief", "利率（房貸 / 定存 / 信貸）": "Zinsen (Hypothek / Einlage / Kredit)", "房價指數 / 水電價 / 台灣零售油價": "Hauspreise / Nebenkosten / Kraftstoff Taiwan", "住宅價格指數": "Hauspreisindex", "地區": "Region", "指數": "Index", "季增減（比上一季）": "Quartal", "年增減（比去年同季）": "Jahr", "全國": "Landesweit", "臺北市": "Taipeh", "新北市": "Neu-Taipeh", "桃園市": "Taoyuan", "臺中市": "Taichung", "臺南市": "Tainan", "高雄市": "Kaohsiung", "新竹地區": "Region Hsinchu", "電價（住宅，非夏月）": "Strom (Haushalt)", "水價（台水供水區）": "Wasser (Taiwan Water)", "元/度": "NT$/Einheit", "台灣零售油價（95無鉛）": "Kraftstoff Taiwan (95)", "元/公升": "NT$/L", "國道壅塞": "Autobahnstau", "即時路況暫時抓不到": "Live-Verkehr vorübergehend nicht verfügbar", "官方即時路況": "Offizieller Live-Verkehr", "搜尋想去的國家或城市": "Land oder Stadt suchen", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "Land/Stadt suchen, z. B. Japan, Tokio", "價格待更新": "Preis ausstehend", "待更新": "Ausstehend", "資料暫缺": "Daten nicht verfügbar", "來源": "Quelle", "設定檔資料": "Konfigurationsdaten", "資料日期": "Datendatum", "日期待更新": "Datum ausstehend", "籃球（主要）": "Basketball (Haupt)", "台灣職籃": "Taiwan-Basketball", "其他運動（搜尋隊伍或賽事）": "Andere Sportarten (Suche)", "搜尋其他運動，例如：MLB、英超、隊伍名": "Andere Sportarten suchen, z. B. MLB", "電影精選（只挑大作 / 評價最好）": "Filmauswahl (groß/topbewertet)", "演唱會（先列熱門場次）": "Konzerte (beliebte zuerst)", "上映": "Start", "售票/來源": "Tickets/Quelle", "民生用品比價（單位價）": "Stückpreisvergleich", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "Artikel/Kanal suchen, z. B. Eier", "品項": "Artikel", "傳統市場": "Traditioneller Markt", "超市": "Supermarkt", "百貨超市": "Kaufhaus-Supermarkt", "雞蛋": "Eier", "鮮奶": "Milch", "青菜": "Gemüse", "衛生紙": "Toilettenpapier", "白米": "Reis", "豬肉": "Schweinefleisch", "雞肉": "Hähnchen", "食用油": "Speiseöl", "牛肉": "Rindfleisch", "蘋果": "Äpfel", "香蕉": "Bananen", "馬鈴薯": "Kartoffeln", "洋蔥": "Zwiebeln", "豆腐": "Tofu", "醬油": "Sojasauce", "洗髮精": "Shampoo", "牙膏": "Zahnpasta", "咖啡": "Kaffee", "每顆": "Stück", "每公升": "pro Liter", "每公斤": "pro kg", "每抽": "pro Blatt", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "Artikel noch nicht im Katalog. Muse kann ihn recherchieren und hinzufügen.", "頁面產生時間": "Erstellt", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "Aktualisierung: täglich 07:10/08:23/20:54 Taipeh neu erstellt; Wetter und NBA live. Karten anklickbar.", "平常價累積中（": "Üblicher Preis wird gesammelt (", "/3日）": "/3 Tage)", "近30日 ": "Letzte 30 Tage · ", "日中位數": " Tage (Median)", "暫定基準": "Vorläufige Basis", "正式基準": "Formale Basis", "平常價基準怎麼算？": "So wird der übliche Preis berechnet", "台北出發來回含稅；平常價累積中，滿3日啟用暫定基準。": "Hin und zurück ab Taipeh, inkl. Steuern; üblicher Preis wird gesammelt (vorläufig ab 3 Tagen)."}};
 /* 時尚標籤六語（穿搭單品/理由句為繁中，英文介面另有配色名英文） */
-Object.assign(I18N.en,{"時尚":"Fashion","今日推薦配色":"Today's palette","點看穿搭":"Outfits","今日穿搭建議":"Today's outfit ideas","日常休閒":"Casual","上班通勤":"Work commute","約會／外出":"Date / outing","男裝":"Men","女裝":"Women","配色靈感":"Color inspiration","主色":"Main","輔色":"Sub","點綴色":"Accent","套用到搭配器":"Apply to mixer","自己搭配器":"Outfit mixer","上衣":"Top","外套":"Outer","下身":"Bottom","鞋子":"Shoes","配件":"Accessory","收藏這套":"Save this outfit","我的收藏":"My saved outfits","配色評分":"Color score","依天氣給三套，男女可切換；點進去自己搭配。":"Three weather-based outfits, men/women switchable; tap to mix your own.","模特兒地區":"Model region","全部":"All","台灣":"Taiwan","大陸":"Mainland China","越南":"Vietnam","泰國":"Thailand","日本":"Japan","韓國":"Korea","歐洲":"Europe","美洲":"Americas","今日配色靈感":"Today's color inspiration","模特兒預覽":"Model preview","與你的搭配接近度":"Match with your outfit","你選的單品":"Your picks"});
-Object.assign(I18N.vi,{"時尚":"Thời trang","今日推薦配色":"Phối màu hôm nay","點看穿搭":"Xem trang phục","今日穿搭建議":"Gợi ý trang phục hôm nay","日常休閒":"Thường ngày","上班通勤":"Đi làm","約會／外出":"Hẹn hò / ra ngoài","男裝":"Nam","女裝":"Nữ","配色靈感":"Cảm hứng phối màu","主色":"Màu chính","輔色":"Màu phụ","點綴色":"Màu nhấn","套用到搭配器":"Áp dụng vào bộ phối","自己搭配器":"Tự phối đồ","上衣":"Áo","外套":"Áo khoác","下身":"Quần/váy","鞋子":"Giày","配件":"Phụ kiện","收藏這套":"Lưu bộ này","我的收藏":"Bộ đã lưu","配色評分":"Điểm phối màu","依天氣給三套，男女可切換；點進去自己搭配。":"Ba bộ theo thời tiết, chuyển nam/nữ; chạm để tự phối.","模特兒地區":"Khu vực người mẫu","全部":"Tất cả","台灣":"Đài Loan","大陸":"Trung Quốc đại lục","越南":"Việt Nam","泰國":"Thái Lan","日本":"Nhật Bản","韓國":"Hàn Quốc","歐洲":"Châu Âu","美洲":"Châu Mỹ","今日配色靈感":"Phối màu hôm nay","模特兒預覽":"Xem người mẫu","與你的搭配接近度":"Độ giống bộ của bạn","你選的單品":"Món bạn chọn"});
-Object.assign(I18N.th,{"時尚":"แฟชั่น","今日推薦配色":"โทนสีวันนี้","點看穿搭":"ดูชุด","今日穿搭建議":"ไอเดียแต่งตัววันนี้","日常休閒":"ลำลอง","上班通勤":"ไปทำงาน","約會／外出":"เดท / ออกไปข้างนอก","男裝":"ผู้ชาย","女裝":"ผู้หญิง","配色靈感":"ไอเดียโทนสี","主色":"สีหลัก","輔色":"สีรอง","點綴色":"สีเน้น","套用到搭配器":"ใช้กับตัวจัดชุด","自己搭配器":"จัดชุดเอง","上衣":"เสื้อ","外套":"เสื้อคลุม","下身":"ท่อนล่าง","鞋子":"รองเท้า","配件":"เครื่องประดับ","收藏這套":"บันทึกชุดนี้","我的收藏":"ชุดที่บันทึก","配色評分":"คะแนนโทนสี","依天氣給三套，男女可切換；點進去自己搭配。":"สามชุดตามอากาศ สลับชาย/หญิง แตะเพื่อจัดเอง","模特兒地區":"ภูมิภาคนางแบบ","全部":"ทั้งหมด","台灣":"ไต้หวัน","大陸":"จีนแผ่นดินใหญ่","越南":"เวียดนาม","泰國":"ไทย","日本":"ญี่ปุ่น","韓國":"เกาหลี","歐洲":"ยุโรป","美洲":"อเมริกา","今日配色靈感":"โทนสีวันนี้","模特兒預覽":"ดูนางแบบ","與你的搭配接近度":"ความใกล้เคียงกับชุดของคุณ","你選的單品":"ชิ้นที่คุณเลือก"});
-Object.assign(I18N.es,{"時尚":"Moda","今日推薦配色":"Paleta de hoy","點看穿搭":"Ver conjuntos","今日穿搭建議":"Ideas de hoy","日常休閒":"Casual","上班通勤":"Trabajo","約會／外出":"Cita / salida","男裝":"Hombre","女裝":"Mujer","配色靈感":"Inspiración de color","主色":"Principal","輔色":"Secundario","點綴色":"Acento","套用到搭配器":"Aplicar al mezclador","自己搭配器":"Mezclador de conjuntos","上衣":"Parte superior","外套":"Abrigo","下身":"Parte inferior","鞋子":"Zapatos","配件":"Accesorio","收藏這套":"Guardar conjunto","我的收藏":"Mis conjuntos","配色評分":"Puntuación de color","依天氣給三套，男女可切換；點進去自己搭配。":"Tres conjuntos según el clima, hombre/mujer; toca para crear el tuyo.","模特兒地區":"Región de modelos","全部":"Todo","台灣":"Taiwán","大陸":"China continental","越南":"Vietnam","泰國":"Tailandia","日本":"Japón","韓國":"Corea","歐洲":"Europa","美洲":"América","今日配色靈感":"Inspiración de color de hoy","模特兒預覽":"Vista del modelo","與你的搭配接近度":"Parecido con tu conjunto","你選的單品":"Tus elecciones"});
-Object.assign(I18N.de,{"時尚":"Mode","今日推薦配色":"Farbpalette heute","點看穿搭":"Outfits ansehen","今日穿搭建議":"Outfit-Ideen heute","日常休閒":"Lässig","上班通勤":"Arbeit","約會／外出":"Date / Ausgehen","男裝":"Herren","女裝":"Damen","配色靈感":"Farbinspiration","主色":"Hauptfarbe","輔色":"Nebenfarbe","點綴色":"Akzent","套用到搭配器":"In Mixer übernehmen","自己搭配器":"Outfit-Mixer","上衣":"Oberteil","外套":"Jacke","下身":"Unterteil","鞋子":"Schuhe","配件":"Accessoire","收藏這套":"Outfit speichern","我的收藏":"Gespeicherte Outfits","配色評分":"Farbwertung","依天氣給三套，男女可切換；點進去自己搭配。":"Drei Outfits nach Wetter, Herren/Damen umschaltbar; tippen zum Selbermischen.","模特兒地區":"Modelregion","全部":"Alle","台灣":"Taiwan","大陸":"Festlandchina","越南":"Vietnam","泰國":"Thailand","日本":"Japan","韓國":"Korea","歐洲":"Europa","美洲":"Amerika","今日配色靈感":"Farbidee heute","模特兒預覽":"Modelvorschau","與你的搭配接近度":"Ähnlichkeit mit deinem Outfit","你選的單品":"Deine Auswahl"});
+Object.assign(I18N.en,{"時尚":"Fashion","今日推薦配色":"Today's palette","點看穿搭":"Outfits","今日穿搭建議":"Today's outfit ideas","日常休閒":"Casual","上班通勤":"Work commute","約會／外出":"Date / outing","男裝":"Men","女裝":"Women","配色靈感":"Color inspiration","主色":"Main","輔色":"Sub","點綴色":"Accent","自由搭配器":"Free outfit mixer","上衣":"Top","外套":"Outer","下身":"Bottom","鞋子":"Shoes","配件":"Accessory","收藏這套":"Save this outfit","我的收藏":"My saved outfits","配色評分":"Color score","依天氣給三套，男女可切換；點進去自己搭配。":"Three weather-based outfits, men/women switchable; tap to mix your own.","今日配色靈感":"Today's color inspiration","模特兒預覽":"Model preview","與你的搭配接近度":"Match with your outfit","你選的單品":"Your picks"});
+Object.assign(I18N.vi,{"時尚":"Thời trang","今日推薦配色":"Phối màu hôm nay","點看穿搭":"Xem trang phục","今日穿搭建議":"Gợi ý trang phục hôm nay","日常休閒":"Thường ngày","上班通勤":"Đi làm","約會／外出":"Hẹn hò / ra ngoài","男裝":"Nam","女裝":"Nữ","配色靈感":"Cảm hứng phối màu","主色":"Màu chính","輔色":"Màu phụ","點綴色":"Màu nhấn","自由搭配器":"Tự phối tự do","上衣":"Áo","外套":"Áo khoác","下身":"Quần/váy","鞋子":"Giày","配件":"Phụ kiện","收藏這套":"Lưu bộ này","我的收藏":"Bộ đã lưu","配色評分":"Điểm phối màu","依天氣給三套，男女可切換；點進去自己搭配。":"Ba bộ theo thời tiết, chuyển nam/nữ; chạm để tự phối.","今日配色靈感":"Phối màu hôm nay","模特兒預覽":"Xem người mẫu","與你的搭配接近度":"Độ giống bộ của bạn","你選的單品":"Món bạn chọn"});
+Object.assign(I18N.th,{"時尚":"แฟชั่น","今日推薦配色":"โทนสีวันนี้","點看穿搭":"ดูชุด","今日穿搭建議":"ไอเดียแต่งตัววันนี้","日常休閒":"ลำลอง","上班通勤":"ไปทำงาน","約會／外出":"เดท / ออกไปข้างนอก","男裝":"ผู้ชาย","女裝":"ผู้หญิง","配色靈感":"ไอเดียโทนสี","主色":"สีหลัก","輔色":"สีรอง","點綴色":"สีเน้น","自由搭配器":"จัดชุดอิสระ","上衣":"เสื้อ","外套":"เสื้อคลุม","下身":"ท่อนล่าง","鞋子":"รองเท้า","配件":"เครื่องประดับ","收藏這套":"บันทึกชุดนี้","我的收藏":"ชุดที่บันทึก","配色評分":"คะแนนโทนสี","依天氣給三套，男女可切換；點進去自己搭配。":"สามชุดตามอากาศ สลับชาย/หญิง แตะเพื่อจัดเอง","今日配色靈感":"โทนสีวันนี้","模特兒預覽":"ดูนางแบบ","與你的搭配接近度":"ความใกล้เคียงกับชุดของคุณ","你選的單品":"ชิ้นที่คุณเลือก"});
+Object.assign(I18N.es,{"時尚":"Moda","今日推薦配色":"Paleta de hoy","點看穿搭":"Ver conjuntos","今日穿搭建議":"Ideas de hoy","日常休閒":"Casual","上班通勤":"Trabajo","約會／外出":"Cita / salida","男裝":"Hombre","女裝":"Mujer","配色靈感":"Inspiración de color","主色":"Principal","輔色":"Secundario","點綴色":"Acento","自由搭配器":"Mezclador libre","上衣":"Parte superior","外套":"Abrigo","下身":"Parte inferior","鞋子":"Zapatos","配件":"Accesorio","收藏這套":"Guardar conjunto","我的收藏":"Mis conjuntos","配色評分":"Puntuación de color","依天氣給三套，男女可切換；點進去自己搭配。":"Tres conjuntos según el clima, hombre/mujer; toca para crear el tuyo.","今日配色靈感":"Inspiración de color de hoy","模特兒預覽":"Vista del modelo","與你的搭配接近度":"Parecido con tu conjunto","你選的單品":"Tus elecciones"});
+Object.assign(I18N.de,{"時尚":"Mode","今日推薦配色":"Farbpalette heute","點看穿搭":"Outfits ansehen","今日穿搭建議":"Outfit-Ideen heute","日常休閒":"Lässig","上班通勤":"Arbeit","約會／外出":"Date / Ausgehen","男裝":"Herren","女裝":"Damen","配色靈感":"Farbinspiration","主色":"Hauptfarbe","輔色":"Nebenfarbe","點綴色":"Akzent","自由搭配器":"Freier Outfit-Mixer","上衣":"Oberteil","外套":"Jacke","下身":"Unterteil","鞋子":"Schuhe","配件":"Accessoire","收藏這套":"Outfit speichern","我的收藏":"Gespeicherte Outfits","配色評分":"Farbwertung","依天氣給三套，男女可切換；點進去自己搭配。":"Drei Outfits nach Wetter, Herren/Damen umschaltbar; tippen zum Selbermischen.","今日配色靈感":"Farbidee heute","模特兒預覽":"Modelvorschau","與你的搭配接近度":"Ähnlichkeit mit deinem Outfit","你選的單品":"Deine Auswahl"});
 var LANG_TITLES = {zh:'生活總覽', en:'Life Overview', vi:'Tổng quan cuộc sống', th:'ภาพรวมชีวิต', es:'Resumen de vida', de:'Lebensübersicht'};
 function applyLang(lang){
   localStorage.setItem('life-lang', lang);
@@ -1238,7 +1110,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         '<div id="fs-ov-photo"></div>'
         '<div class="ov-sw" id="fs-ov-sw"></div>'
         '<div class="value" style="font-size:18px" id="fs-ov-name">今日配色</div>'
-        '<div class="note">今日穿搭每天換一套，男女與模特兒地區可切換；點進去自己搭配。</div></div>')
+        '<div class="note">今日穿搭每天換一套，亞洲模特兒、男女可切換；點進去自由搭配。</div></div>')
     goods = configs["goods"]
     cards.append(
         '<div class="card click" onclick="goTab(\'goods\',\'sec-goods\')">'
@@ -1520,27 +1392,22 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
                     '傳統市場、超市、百貨超市分欄；特價、會員價、買一送一分開標。'
                     '查不到可靠價格的格子顯示待更新，不編數字。</div>')
 
-    # ---- 時尚（真人模特兒照片版：今日穿搭/每日配色/自己搭配器，照片來源 Pexels）----
+    # ---- 時尚（真人模特兒照片版：今日穿搭/每日配色/自由搭配器，照片來源 Pexels）----
     fashion = [
         f'<div class="section" id="sec-fashion">{icon("shirt")}時尚</div>',
         '<div class="fs-seg" role="group" aria-label="男裝女裝切換">'
         '<button type="button" data-g="m" onclick="fsGender(\'m\')">男裝</button>'
         '<button type="button" data-g="f" onclick="fsGender(\'f\')">女裝</button></div>',
-        '<div class="fs-regions"><span class="rlabel">模特兒地區</span>'
-        + "".join(f'<button type="button" data-r="{r}" onclick="fsRegion(\'{r}\')">{r}</button>'
-                  for r in ("全部","台灣","大陸","越南","泰國","日本","韓國","歐洲","美洲"))
-        + '</div>',
         f'<div class="section" id="fs-looks-title">{icon("shirt")}今日穿搭建議</div>',
         '<div class="foot" id="fs-wx-note" style="margin:0 0 10px"></div>',
         '<div class="fs-looks" id="fs-looks"></div>',
         f'<div class="section">{icon("shirt")}今日配色靈感 · <span id="fs-pal-name"></span></div>',
-        '<div class="card"><div id="fs-pal-photo"></div>'
-        '<div class="fs-pal-desc" id="fs-pal-desc"></div><div id="fs-pal"></div>'
-        '<div class="note">每天換一組配色。點色票複製色碼；按「套用到搭配器」會換單品並捲到搭配器看模特兒穿著。</div>'
-        '<div class="fs-actions"><button type="button" class="fs-btn solid" '
-        'onclick="fsApplyPalette()">套用到搭配器</button></div>'
+        '<div class="card"><div class="fs-pal-desc" id="fs-pal-desc"></div>'
+        '<div id="fs-pal"></div>'
+        '<div class="note">每天換一組配色，依這組配色推薦三套穿搭。點色票可複製色碼。</div>'
         '<div class="fs-toast" id="fs-toast"></div></div>',
-        f'<div class="section" id="sec-mixer">{icon("shirt")}自己搭配器</div>',
+        '<div class="fs-looks" id="fs-pal-looks"></div>',
+        f'<div class="section" id="sec-mixer">{icon("shirt")}自由搭配器</div>',
         '<div class="fs-mixer">'
         '<div class="card fs-preview"><div class="label">模特兒預覽</div><div id="fs-preview"></div>'
         '<div class="fs-toast" id="fs-mixer-toast"></div>'
@@ -1551,10 +1418,9 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         '<div class="card" id="fs-controls"></div></div>',
         f'<div class="section">{icon("shirt")}我的收藏</div>',
         '<div class="card" id="fs-favs"></div>',
-        '<div class="foot">照片來源：Pexels 免費圖庫（真人模特兒與實體單品，臉孔清楚露出），配色與款式僅供參考；'
+        '<div class="foot">照片來源：Pexels 免費圖庫（亞洲模特兒與實體單品，臉孔清楚露出），配色與款式僅供參考；'
         '今日穿搭與配色每天輪替，依頁面天氣選厚薄，雨天日常改深色款。'
-        '地區依照片拍攝地／風格分類，圖庫未標示模特兒國籍；某地區照片較少時會混入其他地區並在頁面明說。'
-        '搭配器左邊是圖庫最接近所選單品與配色的真人穿搭照，不是即時 AI 試穿。'
+        '自由搭配器左邊是圖庫最接近所選單品與配色的亞洲模特兒穿搭照，不是即時 AI 試穿。'
         '收藏存在這台裝置的瀏覽器（localStorage），換裝置不會同步。</div>',
     ]
 
