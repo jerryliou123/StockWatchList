@@ -342,12 +342,6 @@ function newsThumb(i,cls){
   if(!i.image)return '<div class="'+cls+'">'+ph+'</div>';
   return '<div class="'+cls+'">'+ph+'<img src="'+newsEsc(i.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()"></div>';
 }
-/* 薪資標籤六語（行業/公司名原文，動態結論句為繁中） */
-Object.assign(I18N.en,{"薪資":"Salary","點看薪資":"Salary","年薪":"Annual","月薪":"Monthly","選擇行業":"Choose industry","清除":"Clear","口徑與限制":"Definitions & limits"});
-Object.assign(I18N.vi,{"薪資":"Lương","點看薪資":"Xem lương","年薪":"Lương năm","月薪":"Lương tháng","選擇行業":"Chọn ngành","清除":"Xóa","口徑與限制":"Định nghĩa & giới hạn"});
-Object.assign(I18N.th,{"薪資":"เงินเดือน","點看薪資":"ดูเงินเดือน","年薪":"รายปี","月薪":"รายเดือน","選擇行業":"เลือกอุตสาหกรรม","清除":"ล้าง","口徑與限制":"นิยามและข้อจำกัด"});
-Object.assign(I18N.es,{"薪資":"Salarios","點看薪資":"Ver salarios","年薪":"Anual","月薪":"Mensual","選擇行業":"Elegir sector","清除":"Borrar","口徑與限制":"Definiciones y límites"});
-Object.assign(I18N.de,{"薪資":"Gehalt","點看薪資":"Gehalt ansehen","年薪":"Jährlich","月薪":"Monatlich","選擇行業":"Branche wählen","清除":"Löschen","口徑與限制":"Definitionen & Grenzen"});
 function renderNews(){
   var L=newsL();
   var items=(newsData&&newsData.items)||[];
@@ -1432,7 +1426,13 @@ function salOwnChange(){
 }
 function salOwnClear(){localStorage.removeItem('life-salary-own');salRender();}
 function initSalary(){
-  var d=salData(); var sel=document.getElementById('sal-industry'); if(!d||!sel)return;
+  var d=salData(); var sel=document.getElementById('sal-industry'); if(!sel)return;
+  if(!d||!d.industries||!d.industries.length){
+    sel.innerHTML='<option>薪資資料暫缺</option>';
+    var b=document.getElementById('sal-body');
+    if(b)b.innerHTML='<div class="note">薪資資料暫缺，下次重建會自動補上。</div>';
+    return;
+  }
   SAL.ind=parseInt(localStorage.getItem('life-salary-industry')||'0',10)||0;
   if(SAL.ind>=d.industries.length)SAL.ind=0;
   SAL.mode=localStorage.getItem('life-salary-mode')==='monthly'?'monthly':'annual';
@@ -1462,6 +1462,12 @@ Object.assign(I18N.vi,{"國際新聞":"Tin quốc tế","點看新聞":"Xem tin"
 Object.assign(I18N.th,{"國際新聞":"ข่าวโลก","點看新聞":"ดูข่าว","全部":"ทั้งหมด","國際政治":"การเมืองโลก","經濟":"เศรษฐกิจ","科技":"เทคโนโลยี","氣候災害":"สภาพอากาศและภัยพิบัติ","其他國際":"ข่าวโลกอื่น ๆ","只收通訊社與公共媒體，點標題看原文。":"เฉพาะสำนักข่าวและสื่อสาธารณะ แตะหัวข้อเพื่ออ่านต้นฉบับ","來源與篩選原則":"แหล่งข่าวและหลักการคัดเลือก"});
 Object.assign(I18N.es,{"國際新聞":"Noticias mundiales","點看新聞":"Noticias","全部":"Todo","國際政治":"Política mundial","經濟":"Economía","科技":"Tecnología","氣候災害":"Clima y desastres","其他國際":"Otro mundo","只收通訊社與公共媒體，點標題看原文。":"Solo agencias y medios públicos; toca el titular para el original.","來源與篩選原則":"Fuentes y criterios de selección"});
 Object.assign(I18N.de,{"國際新聞":"Weltnachrichten","點看新聞":"News","全部":"Alle","國際政治":"Weltpolitik","經濟":"Wirtschaft","科技":"Technologie","氣候災害":"Klima & Katastrophen","其他國際":"Sonstige Welt","只收通訊社與公共媒體，點標題看原文。":"Nur Nachrichtenagenturen und öffentlich-rechtliche Medien; Titel antippen fürs Original.","來源與篩選原則":"Quellen & Auswahlprinzipien"});
+/* 薪資標籤六語（行業/公司名原文，動態結論句為繁中） */
+Object.assign(I18N.en,{"薪資":"Salary","點看薪資":"Salary","年薪":"Annual","月薪":"Monthly","選擇行業":"Choose industry","清除":"Clear","口徑與限制":"Definitions & limits"});
+Object.assign(I18N.vi,{"薪資":"Lương","點看薪資":"Xem lương","年薪":"Lương năm","月薪":"Lương tháng","選擇行業":"Chọn ngành","清除":"Xóa","口徑與限制":"Định nghĩa & giới hạn"});
+Object.assign(I18N.th,{"薪資":"เงินเดือน","點看薪資":"ดูเงินเดือน","年薪":"รายปี","月薪":"รายเดือน","選擇行業":"เลือกอุตสาหกรรม","清除":"ล้าง","口徑與限制":"นิยามและข้อจำกัด"});
+Object.assign(I18N.es,{"薪資":"Salarios","點看薪資":"Ver salarios","年薪":"Anual","月薪":"Mensual","選擇行業":"Elegir sector","清除":"Borrar","口徑與限制":"Definiciones y límites"});
+Object.assign(I18N.de,{"薪資":"Gehalt","點看薪資":"Gehalt ansehen","年薪":"Jährlich","月薪":"Monatlich","選擇行業":"Branche wählen","清除":"Löschen","口徑與限制":"Definitionen & Grenzen"});
 var LANG_TITLES = {zh:'生活總覽', en:'Life Overview', vi:'Tổng quan cuộc sống', th:'ภาพรวมชีวิต', es:'Resumen de vida', de:'Lebensübersicht'};
 function applyLang(lang){
   localStorage.setItem('life-lang', lang);
@@ -1503,10 +1509,18 @@ function setLang(lang){
   applyLang(lang);
 }
 
+function safeInit(name,fn){try{fn();}catch(e){if(window.console)console.error('[life] '+name+' init failed',e);}}
 document.addEventListener('DOMContentLoaded',function(){
-  var savedLang=localStorage.getItem('life-lang')||'zh'; if(savedLang!=='zh') applyLang(savedLang); else {var sel=document.getElementById('lang-sel'); if(sel) sel.value='zh';}
-  initWeather(); liveNBA(); setInterval(liveNBA,60000); initFashion();
-  renderNews(); refreshNews(); setInterval(refreshNews,900000); initSalary();
+  safeInit('lang',function(){
+    var savedLang=localStorage.getItem('life-lang')||'zh';
+    if(savedLang!=='zh'&&I18N[savedLang]) applyLang(savedLang);
+    else {var sel=document.getElementById('lang-sel'); if(sel) sel.value='zh';}
+  });
+  safeInit('weather',initWeather);
+  safeInit('nba',function(){liveNBA(); setInterval(liveNBA,60000);});
+  safeInit('fashion',initFashion);
+  safeInit('news',function(){renderNews(); refreshNews(); setInterval(refreshNews,900000);});
+  safeInit('salary',initSalary);
 });
 """
 
