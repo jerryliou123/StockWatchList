@@ -1029,13 +1029,25 @@ function applyLive(quotes){
   const maxDate=Object.values(quotes).map(q=>q.date).filter(Boolean).sort().pop()||null;
   // 盤中只接受今日報價：延遲來源開盤初期還回昨收時不覆寫、不算刷新成功，
   // 避免狀態列顯示已更新但價格其實沒跳
-  const today=marketOpenNow()?marketToday():null;
-  const fresh=q=>q&&(!q.date||((!today||q.date>=today)
+  const openNow=marketOpenNow();
+  const today=openNow?marketToday():null;
+  // 報價日期未新於頁面收盤資料日期：頁面本體已是該日正式收盤與漲跌，
+  // 不得再套快照重算。CNBC 盤外 prev 會等於 price（昨收欄位退化成現價），
+  // 用 price/prev-1 會把熱力圖/指數/趨勢股漲跌全覆寫成 0%、K棒壓平
+  // （2026-12-24 美股盤外實例：快照與頁面同為 12/23、全 +0.00%）。
+  // 只有報價日新於資料日（盤中即時、或收盤後每日重建前的最後快照）
+  // 才套價重算漲跌；台股 MIS 的 prev 是正確昨收，同一規則防呆一致。
+  const fresh=q=>q&&(!(q.date&&D.data_date&&q.date<=D.data_date))
+    &&(!q.date||((!today||q.date>=today)
     &&(!maxDate||q.date>=maxDate)
     &&(!liveAppliedDate||q.date>=liveAppliedDate)));
+  // 無日期報價的防呆：盤外 prev==price 視為昨收欄位退化，改用頁面
+  // 收盤資料反推的昨收，避免同樣算出 0%
+  const prevOf=(q,code)=>(q.prev&&!(q.prev===q.price&&!openNow))
+    ?q.prev:livePrevClose(code);
   const upd=(obj,code)=>{
     const q=quotes[code];if(!fresh(q))return;
-    const prev=q.prev||livePrevClose(code);
+    const prev=prevOf(q,code);
     obj.close=Math.round(q.price*100)/100;
     if(prev)obj.gain_pct=Math.round((q.price/prev-1)*10000)/100;
     n++;
@@ -1051,7 +1063,7 @@ function applyLive(quotes){
   for(const r of (D.rotation||[])){
     for(const m of (r.member_rows||[])){
       const q=quotes[m.code];if(!fresh(q))continue;
-      const prev=q.prev||livePrevClose(m.code);
+      const prev=prevOf(q,m.code);
       if(prev)m.gain_pct=Math.round((q.price/prev-1)*10000)/100;
       if(q.amount)m.amount=q.amount;
     }
