@@ -106,7 +106,9 @@ def main():
     if sal:
         print(f"salary: 行業 {len(sal.get('industries', []))} 類、"
               f"公司 {len(sal.get('companies', []))} 家"
-              f"（{sal.get('company_year')} 年度）")
+              f"（{sal.get('company_year')} 年度）、"
+              f"職類 {len(sal.get('occupations', []))} 類"
+              f"（{sal.get('occupation_year')} 年調查）")
     generated = fetchers.now_taipei().strftime("%Y-%m-%d %H:%M")
     html_text = render.render(data, configs, generated)
     out_dir = os.path.join(base, "output")

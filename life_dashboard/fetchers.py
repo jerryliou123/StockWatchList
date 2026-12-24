@@ -702,13 +702,100 @@ def _mops_salary_year(roc_year: int):
     return inds, arr
 
 
+# 職類別薪資：勞動部開放資料 16 個行業別資料集（政府資料開放平臺，
+# 每年更新為最新調查年度），按受僱員工人數加權彙總成全行業職類表。
+# 與官方全行業表可能小幅差異（未含礦業、部分細格保密未公布）。
+_MOL_OCC_CSVS = [
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030089-jka",  # 製造業
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030090-LEO",  # 電力及燃氣
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030091-Fm9",  # 用水及污染整治
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030092-bB0",  # 營建工程
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030093-F0a",  # 批發及零售
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030094-xR6",  # 運輸及倉儲
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030095-O63",  # 住宿及餐飲
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030096-HbR",  # 出版影音及資通訊
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030097-Uz7",  # 金融及保險
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030098-Lwz",  # 不動產
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030099-AJQ",  # 專業科學及技術
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030100-3AF",  # 支援服務
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030101-Q9u",  # 教育
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030102-fI8",  # 醫療保健及社工
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030103-BA5",  # 藝術娛樂休閒
+    "https://apiservice.mol.gov.tw/OdService/download/A17000000J-030104-ZDJ",  # 其他服務
+]
+
+
+def _mol_occupations():
+    """抓 16 行業職類別薪資 CSV（只取大行業總計列）加權彙總。
+    回傳 (調查年度, [[職類, 人數, 7月經常性薪資元, 前年全年薪資所得萬元], ...])
+    或 None（任一檔失敗/資料明顯不完整就不用，避免半套）。"""
+    import csv as _csv
+    import io as _io
+    import re as _re
+
+    agg = {}
+    year = None
+    for url in _MOL_OCC_CSVS:
+        req = urllib.request.Request(url, headers=UA)
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            text = resp.read().decode("utf-8-sig", "ignore")
+        rows = [r for r in _csv.DictReader(_io.StringIO(text))
+                if _re.fullmatch(r"[A-Z]0{9}", (r.get("行業別") or "").strip())]
+        if not rows:
+            return None
+        for r in rows:
+            def num(k):
+                v = (r.get(k) or "").strip().replace(",", "")
+                try:
+                    return float(v)
+                except Exception:
+                    return None
+            y = num("年度")
+            if y:
+                year = int(y)
+            emp = num("7月底受僱員工人數")
+            mon = num("7月經常性薪資（金額元）")
+            ann_key = [k for k in r if "全年薪資所得" in k]
+            ann = num(ann_key[0]) if ann_key else None
+            a = agg.setdefault((r.get("職類別") or "").strip(),
+                               {"emp": 0.0, "mon_w": 0.0, "ann_w": 0.0, "ann_emp": 0.0})
+            if emp and mon:
+                a["emp"] += emp
+                a["mon_w"] += emp * mon
+                if ann:
+                    a["ann_w"] += emp * ann
+                    a["ann_emp"] += emp
+    occs = [[o, int(round(a["emp"])), int(round(a["mon_w"] / a["emp"])),
+             round(a["ann_w"] / a["ann_emp"], 1) if a["ann_emp"] else None]
+            for o, a in agg.items() if a["emp"] > 0]
+    occs.sort(key=lambda x: -x[1])
+    if len(occs) < 150 or not any(o[0] == "護理人員" for o in occs):
+        return None
+    return year, occs
+
+
 def fetch_salary(seed: dict) -> dict:
-    """回傳薪資資料 dict（種子 + 必要時更新公司層年度）。
-    公司薪資每年 6 月底揭示前一年度：7 月起最新年度 = 今年-1，之前 = 今年-2。"""
+    """回傳薪資資料 dict（種子 + 必要時更新公司層/職類別年度）。
+    公司薪資每年 6 月底揭示前一年度：7 月起最新年度 = 今年-1，之前 = 今年-2。
+    職類別薪資調查每年 5 月底公布前一年度調查：6 月起最新調查年 = 今年-1。"""
     if not seed:
         return {}
     out = dict(seed)
     now = now_taipei()
+    occ_latest = now.year - 1 if now.month >= 6 else now.year - 2
+    if int(out.get("occupation_year") or 0) < occ_latest:
+        try:
+            got_occ = _mol_occupations()
+        except Exception:
+            got_occ = None
+        if got_occ and got_occ[0] and got_occ[0] > int(out.get("occupation_year") or 0):
+            oy, occs = got_occ
+            out["occupations"] = occs
+            out["occupation_year"] = oy
+            out["occupation_label"] = (
+                f"{oy - 1911}年職類別薪資調查：{oy - 1911}年7月平均經常性薪資"
+                f"（月薪）與{oy - 1912}年全年平均薪資所得（年薪）")
+            out["occupation_fetched"] = now.strftime("%Y-%m-%d")
     latest_year = now.year - 1 if now.month >= 7 else now.year - 2
     if int(out.get("company_year") or 0) < latest_year:
         try:

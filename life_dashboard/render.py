@@ -184,6 +184,15 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12
 .sal-me{position:absolute;top:-9px;width:4px;height:52px;background:#d64545;border-radius:2px;box-shadow:0 0 0 2px var(--surface)}
 .sal-me span{position:absolute;top:-24px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:800;color:#d64545;white-space:nowrap}
 .sal-big{font-size:30px;font-weight:800;line-height:1.3}
+.sal-ladder{margin-top:8px}
+.sal-step{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:14px}
+.sal-step .nm{flex:0 0 118px;color:var(--muted)}
+.sal-step .track{flex:1;height:20px;border:1px solid var(--border);border-radius:6px;position:relative;min-width:0;overflow:hidden}
+.sal-step .fill{height:100%;border-radius:5px;background:linear-gradient(90deg,#93c5fd,#2563eb)}
+.sal-step.me .nm{color:#d64545;font-weight:800}
+.sal-step.me .fill{background:linear-gradient(90deg,#f0a35e,#d64545)}
+.sal-step .vl{flex:0 0 auto;font-weight:700;white-space:nowrap}
+@media(max-width:560px){.sal-step .nm{flex-basis:92px;font-size:13px}.sal-step{font-size:13px}}
 """
 
 JS = """
@@ -1270,9 +1279,19 @@ function initFashion(){
   fsRenderAll();
 }
 
-/* ---- 薪資分頁：行業（主計總處）+ 公司（公開資訊觀測站）+ 自身定位 ----
+/* ---- 薪資分頁：行業（主計總處）+ 公司（公開資訊觀測站）
+   + 職類（勞動部職類別薪資調查）+ 年資階梯（主計總處年齡曲線縮放估算）+ 自身定位 ----
    個人薪資只存 localStorage（life-salary-own，年薪元），不上傳、不進公開頁面。 */
-var SAL={ind:0,mode:'annual',sort:'avg',q:''};
+var SAL={ind:0,mode:'annual',sort:'avg',q:'',view:'industry',occ:'護理人員',occQ:'',years:''};
+var SAL_ALIAS={'護理師':'護理人員','護士':'護理人員','護理':'護理人員','藥師':'藥事人員(含藥師)',
+ '醫檢師':'醫學及病理檢驗人員','檢驗師':'醫學及病理檢驗人員','放射師':'醫療設備控制技術員',
+ '工程師':'電機、電子工程師','軟體工程師':'資訊及通訊專業人員(含系統分析、程式設計、資料庫及網路專業人員)',
+ '程式設計師':'資訊及通訊專業人員(含系統分析、程式設計、資料庫及網路專業人員)',
+ '業務員':'工商業銷售代表(含業務員)','業務':'工商業銷售代表(含業務員)',
+ '行政人員':'辦公室綜合事務人員(含資料登錄、一般事務秘書)','行政':'辦公室綜合事務人員(含資料登錄、一般事務秘書)',
+ '作業員':'組裝(現場)人員','店員':'商店銷售及展售人員(含門市店長)','門市人員':'商店銷售及展售人員(含門市店長)',
+ '司機':'小客、貨車駕駛人員','看護':'健康照顧人員(含看護、月子照護)','保全':'建築物管理員、保全及警衛人員',
+ '會計':'會計人員','廚師':'廚師(含廚房領班)','客服':'電話及網路客服人員'};
 function salData(){return window.SALARY||null;}
 function salEsc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function salFmtAnnual(twd){ /* 年薪元 -> 萬 */
@@ -1317,8 +1336,135 @@ function salCompanies(ind){
     return names.indexOf(d.mops_industries[c[2]])>=0;
   });
 }
+function salOccList(){var d=salData();return (d&&d.occupations)||[];}
+function salOcc(){
+  var list=salOccList(); if(!list.length)return null;
+  for(var i=0;i<list.length;i++)if(list[i][0]===SAL.occ)return list[i];
+  return list[0];
+}
+function salOccPercentile(occ,annualTwd){
+  /* 職類只有平均數：用整體平均/中位比推估職類中位，再以整體十分位形狀縮放估百分位 */
+  var d=salData(); if(!d||!occ||!occ[3]||!annualTwd)return null;
+  var overall=d.industries[0];
+  var estMedianWan=occ[3]*overall.median_wan/overall.mean_wan;
+  return salPercentile({median_wan:estMedianWan},annualTwd);
+}
+function salLadderSteps(occ){
+  /* 年資階梯（估算）：主計總處年齡別中位數曲線形狀，縮放到本職類平均年薪。
+     官方無職類別年資/職等薪資統計，年資約對應年齡組僅為代理。 */
+  var d=salData(); if(!d||!occ||!occ[3]||!d.age_curve)return [];
+  var overallMedian=d.industries[0].median_wan;
+  var defs=[['新進（未滿1年）',0],['1-3年',1],['3-10年',2],['10-20年',3],['20年以上',4]];
+  return defs.map(function(s){
+    var age=d.age_curve[s[1]];
+    return {name:s[0],age:age[0],annualWan:occ[3]*age[1]/overallMedian};
+  });
+}
+function salMyStep(){
+  var y=parseFloat(SAL.years);
+  if(isNaN(y)||y<0)return -1;
+  if(y<1)return 0; if(y<3)return 1; if(y<10)return 2; if(y<20)return 3; return 4;
+}
+function salRenderOcc(){
+  var d=salData(); var box=document.getElementById('sal-body'); if(!d||!box)return;
+  var occ=salOcc(); var own=salOwnAnnual();
+  var unit=SAL.mode==='annual'?'年薪':'月薪';
+  document.querySelectorAll('#sal-mode button').forEach(function(b){
+    b.classList.toggle('on',b.dataset.m===SAL.mode);});
+  var ownInput=document.getElementById('sal-own-input');
+  if(ownInput&&document.activeElement!==ownInput){
+    ownInput.value=own?(SAL.mode==='annual'?Math.round(own/10000*10)/10:Math.round(own/12)):'';
+    ownInput.placeholder=SAL.mode==='annual'?'你的年薪（萬元）':'你的月薪（元，含獎金攤提）';
+  }
+  if(!occ){box.innerHTML='<div class="note">職類別薪資資料暫缺，下次重建會自動補上。</div>';salOverview();return;}
+  var annualTwd=occ[3]?occ[3]*10000:null;
+  var overall=d.industries[0];
+  var html='<div class="grid">'
+    +'<div class="card"><div class="label">'+salEsc(occ[0])+' 平均經常性月薪（固定月薪，不含年終獎金）</div>'
+    +'<div class="sal-big">NT$ '+occ[2].toLocaleString('en-US')+'</div>'
+    +'<div class="note">'+salEsc(d.occupation_label||'')+'</div></div>'
+    +'<div class="card"><div class="label">'+salEsc(occ[0])+' 平均年薪（全年薪資所得，含獎金紅利）</div>'
+    +'<div class="sal-big">'+(annualTwd?salFmt(annualTwd):'—')+'</div>'
+    +'<div class="note">月薪模式為年薪÷12 攤提；與左邊經常性月薪口徑不同（年薪含獎金、且為前一年全年在職者），不要直接相減。</div></div>'
+    +'<div class="card"><div class="label">受僱人數與整體對照</div>'
+    +'<div class="sal-big">'+occ[1].toLocaleString('en-US')+' 人</div>'
+    +'<div class="note">本職類平均年薪約為整體中位年薪（'+salFmtAnnual(overall.median_wan*10000)+'）的 '
+    +(annualTwd?Math.round(annualTwd/(overall.median_wan*10000)*100):'—')+'%。平均被高薪拉高，不等於多數人薪資。</div></div>'
+    +'</div>';
+  if(occ[0]==='護理人員'){
+    html+='<div class="note" style="margin-top:10px">護理師／護士都歸在「護理人員」職類。臨床進階 N1–N4 沒有官方薪資統計，'
+      +'進階津貼各醫院自訂、金額差異大，頁面不列單一數字；下方年資階梯為年齡曲線縮放估算。</div>';
+  }
+  /* 年資階梯 */
+  var steps=salLadderSteps(occ); var myStep=salMyStep();
+  if(steps.length){
+    var maxW=Math.max.apply(null,steps.map(function(s){return s.annualWan;}));
+    html+='<div class="card" style="margin-top:12px"><div class="label">年資薪資階梯（估算：主計總處年齡別中位數曲線縮放到本職類平均年薪）</div>'
+      +'<div class="sal-ladder">'
+      +steps.map(function(s,i){
+        var v=SAL.mode==='annual'?salFmtAnnual(s.annualWan*10000)
+          :'NT$ '+Math.round(s.annualWan*10000/12).toLocaleString('en-US');
+        return '<div class="sal-step'+(i===myStep?' me':'')+'"><span class="nm">'+s.name+'</span>'
+          +'<span class="track"><span class="fill" style="display:block;width:'+Math.round(s.annualWan/maxW*100)+'%"></span></span>'
+          +'<span class="vl">'+v+'</span></div>';
+      }).join('')
+      +'</div><div class="note">年資約對應年齡組：'+steps.map(function(s){return s.name+'≈'+s.age;}).join('、')
+      +'（'+salEsc(d.age_label||'')+'）。官方沒有職類別年資或職等薪資統計，這是形狀縮放估算，不是該職類實測年資薪資。</div>';
+    if(own&&myStep>=0){
+      var mine=steps[myStep]; var vs=Math.round((own/(mine.annualWan*10000)-1)*100);
+      var next=steps[myStep+1];
+      html+='<div class="value" style="font-size:19px;margin-top:10px">你約落在「'+mine.name+'」階，'
+        +'比同年資估算'+unit+(vs>=0?'高':'低')+' '+Math.abs(vs)+'%</div>'
+        +(next?'<div class="note">下一階（'+next.name+'）估算'+unit+'約 '
+          +(SAL.mode==='annual'?salFmtAnnual(next.annualWan*10000):'NT$ '+Math.round(next.annualWan*10000/12).toLocaleString('en-US'))
+          +'，與你目前差 '+salFmt(Math.abs(next.annualWan*10000-own))+'。</div>'
+          :'<div class="note">已是最高年資階。</div>');
+    }else if(own){
+      html+='<div class="note" style="margin-top:10px">再輸入你的年資（年），這裡會標你落在哪一階、比同年資估算高低多少。</div>';
+    }
+    html+='</div>';
+  }
+  /* 自身定位 */
+  html+='<div class="card" style="margin-top:12px">';
+  if(own&&annualTwd){
+    var pct=salOccPercentile(occ,own);
+    var vsAvg=Math.round((own/annualTwd-1)*100);
+    html+='<div class="value" style="font-size:19px">你的'+unit+'約高於本職類 '+pct+'% 的受僱員工（估算）</div>'
+      +'<div class="note">比本職類平均年薪 '+(vsAvg>=0?'高':'低')+' '+Math.abs(vsAvg)
+      +'%。百分位為估算：職類只有平均數，頁面用整體平均/中位比推估職類中位，再以整體十分位形狀縮放內插。</div>';
+  }else{
+    html+='<div class="note">在上方輸入你的薪資（和年資），這裡會顯示你落在本職類第幾百分位、年資階梯位置。輸入只存在這台裝置的瀏覽器，不會上傳。</div>';
+  }
+  html+='</div>';
+  /* 職類表（搜尋結果） */
+  var q=SAL.occQ.trim();
+  var list=salOccList().filter(function(o){
+    if(!q)return true;
+    if(o[0].indexOf(q)>=0)return true;
+    return SAL_ALIAS[q]===o[0];
+  });
+  html+='<div class="section">全部職類（'+salOccList().length+' 類，依受僱人數排序，點列切換）</div>';
+  if(!list.length){
+    html+='<div class="card"><div class="note">找不到「'+salEsc(q)+'」這個職類。勞動部職類名稱較正式，可試：護理、工程師、業務、行政、作業員、店員、廚師、司機。</div></div>';
+  }else{
+    var rows=list.slice(0,60).map(function(o){
+      return '<tr onclick="salOccPickIdx('+salOccList().indexOf(o)+')" style="cursor:pointer'
+        +(o[0]===occ[0]?';font-weight:800':'')+'"><td>'+salEsc(o[0])+'</td>'
+        +'<td>NT$ '+o[2].toLocaleString('en-US')+'</td>'
+        +'<td>'+(o[3]?salFmt(o[3]*10000):'—')+'</td>'
+        +'<td>'+o[1].toLocaleString('en-US')+'</td></tr>';
+    }).join('');
+    html+='<div class="tblwrap"><table><tr><th>職類</th><th>平均經常性月薪</th><th>平均'+unit+'</th><th>受僱人數</th></tr>'
+      +rows+'</table></div>'
+      +'<div class="note">共 '+list.length+' 類'+(list.length>60?'，顯示人數最多的 60 類，搜尋可縮小範圍':'')
+      +'。來源：'+salEsc(d.occupation_source||'')+'</div>';
+  }
+  box.innerHTML=html;
+  salOverview();
+}
 function salRender(){
   var d=salData(); var box=document.getElementById('sal-body'); if(!d||!box)return;
+  if(SAL.view==='occupation'){salRenderOcc();return;}
   var ind=d.industries[SAL.ind]||d.industries[0];
   var own=salOwnAnnual();
   var medianTwd=ind.median_wan*10000, meanTwd=ind.mean_wan*10000;
@@ -1407,11 +1553,20 @@ function salRender(){
 function salOverview(){
   var d=salData(); var v=document.getElementById('sal-ov-value');
   var n=document.getElementById('sal-ov-note'); if(!d||!v||!n)return;
-  var ind=d.industries[SAL.ind]||d.industries[0];
   var own=salOwnAnnual();
+  if(SAL.view==='occupation'){
+    var occ=salOcc();
+    if(occ){
+      v.textContent=occ[0]+' 平均年薪 '+(occ[3]?salFmtAnnual(occ[3]*10000):'—');
+      n.textContent=own?('你的年薪約高於本職類 '+salOccPercentile(occ,own)+'% 受僱員工（估算），點進去看年資階梯')
+        :'點進去搜尋職類、輸入你的薪資與年資，看你在職類的百分位';
+      return;
+    }
+  }
+  var ind=d.industries[SAL.ind]||d.industries[0];
   v.textContent=ind.name.replace(/（.*?）/g,'')+' 中位年薪 '+salFmtAnnual(ind.median_wan*10000);
   n.textContent=own?('你的年薪約高於本行業 '+salPercentile(ind,own)+'% 受僱員工（估算），點進去看分佈與公司排名')
-    :'點進去選行業、輸入你的薪資，看你在行業的百分位';
+    :'點進去選行業或職類、輸入你的薪資，看你在行業的百分位';
 }
 function salIndustry(i){SAL.ind=parseInt(i,10)||0;localStorage.setItem('life-salary-industry',String(SAL.ind));salRender();}
 function salMode(m){SAL.mode=m;localStorage.setItem('life-salary-mode',m);salRender();}
@@ -1425,6 +1580,42 @@ function salOwnChange(){
   salRender();
 }
 function salOwnClear(){localStorage.removeItem('life-salary-own');salRender();}
+function salView(v){
+  SAL.view=(v==='occupation')?'occupation':'industry';
+  localStorage.setItem('life-salary-view',SAL.view);
+  salSyncControls(); salRender();
+}
+function salSyncControls(){
+  document.querySelectorAll('#sal-view button').forEach(function(b){
+    b.classList.toggle('on',b.dataset.v===SAL.view);});
+  var ind=document.getElementById('sal-industry');
+  var occBox=document.getElementById('sal-occ-box');
+  var yrs=document.getElementById('sal-years');
+  if(ind)ind.style.display=SAL.view==='industry'?'':'none';
+  if(occBox)occBox.style.display=SAL.view==='occupation'?'':'none';
+  if(yrs)yrs.style.display=SAL.view==='occupation'?'':'none';
+}
+function salOccPick(name){
+  SAL.occ=name; localStorage.setItem('life-salary-occ',name); salRender();
+}
+function salOccPickIdx(i){
+  var o=salOccList()[i]; if(o)salOccPick(o[0]);
+}
+function salOccSearch(q){
+  SAL.occQ=q;
+  if(SAL_ALIAS[q]){SAL.occ=SAL_ALIAS[q];localStorage.setItem('life-salary-occ',SAL.occ);}
+  var el=document.getElementById('sal-occ-q'); var pos=el?el.selectionStart:null;
+  salRender();
+  var el2=document.getElementById('sal-occ-q');
+  if(el2){el2.focus();if(pos!=null)try{el2.setSelectionRange(pos,pos);}catch(e){}}
+}
+function salYearsChange(){
+  var el=document.getElementById('sal-years'); if(!el)return;
+  SAL.years=el.value;
+  if(el.value==='')localStorage.removeItem('life-salary-years');
+  else localStorage.setItem('life-salary-years',el.value);
+  salRender();
+}
 function initSalary(){
   var d=salData(); var sel=document.getElementById('sal-industry'); if(!sel)return;
   if(!d||!d.industries||!d.industries.length){
@@ -1434,11 +1625,18 @@ function initSalary(){
     return;
   }
   SAL.ind=parseInt(localStorage.getItem('life-salary-industry')||'0',10)||0;
-  if(SAL.ind>=d.industries.length)SAL.ind=0;
+  if(SAL.ind<0||SAL.ind>=d.industries.length)SAL.ind=0;
   SAL.mode=localStorage.getItem('life-salary-mode')==='monthly'?'monthly':'annual';
+  SAL.view=localStorage.getItem('life-salary-view')==='occupation'?'occupation':'industry';
+  var savedOcc=localStorage.getItem('life-salary-occ');
+  if(savedOcc&&salOccList().some(function(o){return o[0]===savedOcc;}))SAL.occ=savedOcc;
+  SAL.years=localStorage.getItem('life-salary-years')||'';
+  var yrs=document.getElementById('sal-years');
+  if(yrs)yrs.value=SAL.years;
   sel.innerHTML=d.industries.map(function(ind,i){
     return '<option value="'+i+'"'+(i===SAL.ind?' selected':'')+'>'+salEsc(ind.name)+'</option>';
   }).join('');
+  salSyncControls();
   salRender();
 }
 
@@ -1463,11 +1661,11 @@ Object.assign(I18N.th,{"國際新聞":"ข่าวโลก","點看新聞":"�
 Object.assign(I18N.es,{"國際新聞":"Noticias mundiales","點看新聞":"Noticias","全部":"Todo","國際政治":"Política mundial","經濟":"Economía","科技":"Tecnología","氣候災害":"Clima y desastres","其他國際":"Otro mundo","只收通訊社與公共媒體，點標題看原文。":"Solo agencias y medios públicos; toca el titular para el original.","來源與篩選原則":"Fuentes y criterios de selección"});
 Object.assign(I18N.de,{"國際新聞":"Weltnachrichten","點看新聞":"News","全部":"Alle","國際政治":"Weltpolitik","經濟":"Wirtschaft","科技":"Technologie","氣候災害":"Klima & Katastrophen","其他國際":"Sonstige Welt","只收通訊社與公共媒體，點標題看原文。":"Nur Nachrichtenagenturen und öffentlich-rechtliche Medien; Titel antippen fürs Original.","來源與篩選原則":"Quellen & Auswahlprinzipien"});
 /* 薪資標籤六語（行業/公司名原文，動態結論句為繁中） */
-Object.assign(I18N.en,{"薪資":"Salary","點看薪資":"Salary","年薪":"Annual","月薪":"Monthly","選擇行業":"Choose industry","清除":"Clear","口徑與限制":"Definitions & limits"});
-Object.assign(I18N.vi,{"薪資":"Lương","點看薪資":"Xem lương","年薪":"Lương năm","月薪":"Lương tháng","選擇行業":"Chọn ngành","清除":"Xóa","口徑與限制":"Định nghĩa & giới hạn"});
-Object.assign(I18N.th,{"薪資":"เงินเดือน","點看薪資":"ดูเงินเดือน","年薪":"รายปี","月薪":"รายเดือน","選擇行業":"เลือกอุตสาหกรรม","清除":"ล้าง","口徑與限制":"นิยามและข้อจำกัด"});
-Object.assign(I18N.es,{"薪資":"Salarios","點看薪資":"Ver salarios","年薪":"Anual","月薪":"Mensual","選擇行業":"Elegir sector","清除":"Borrar","口徑與限制":"Definiciones y límites"});
-Object.assign(I18N.de,{"薪資":"Gehalt","點看薪資":"Gehalt ansehen","年薪":"Jährlich","月薪":"Monatlich","選擇行業":"Branche wählen","清除":"Löschen","口徑與限制":"Definitionen & Grenzen"});
+Object.assign(I18N.en,{"薪資":"Salary","點看薪資":"Salary","年薪":"Annual","月薪":"Monthly","選擇行業":"Choose industry","清除":"Clear","口徑與限制":"Definitions & limits","依行業":"By industry","依職類":"By occupation","看我的位置":"My position","年資（年）":"Years of experience"});
+Object.assign(I18N.vi,{"薪資":"Lương","點看薪資":"Xem lương","年薪":"Lương năm","月薪":"Lương tháng","選擇行業":"Chọn ngành","清除":"Xóa","口徑與限制":"Định nghĩa & giới hạn","依行業":"Theo ngành","依職類":"Theo nghề","看我的位置":"Vị trí của tôi","年資（年）":"Số năm kinh nghiệm"});
+Object.assign(I18N.th,{"薪資":"เงินเดือน","點看薪資":"ดูเงินเดือน","年薪":"รายปี","月薪":"รายเดือน","選擇行業":"เลือกอุตสาหกรรม","清除":"ล้าง","口徑與限制":"นิยามและข้อจำกัด","依行業":"ตามอุตสาหกรรม","依職類":"ตามอาชีพ","看我的位置":"ตำแหน่งของฉัน","年資（年）":"ปีประสบการณ์"});
+Object.assign(I18N.es,{"薪資":"Salarios","點看薪資":"Ver salarios","年薪":"Anual","月薪":"Mensual","選擇行業":"Elegir sector","清除":"Borrar","口徑與限制":"Definiciones y límites","依行業":"Por sector","依職類":"Por ocupación","看我的位置":"Mi posición","年資（年）":"Años de experiencia"});
+Object.assign(I18N.de,{"薪資":"Gehalt","點看薪資":"Gehalt ansehen","年薪":"Jährlich","月薪":"Monatlich","選擇行業":"Branche wählen","清除":"Löschen","口徑與限制":"Definitionen & Grenzen","依行業":"Nach Branche","依職類":"Nach Beruf","看我的位置":"Meine Position","年資（年）":"Berufsjahre"});
 var LANG_TITLES = {zh:'生活總覽', en:'Life Overview', vi:'Tổng quan cuộc sống', th:'ภาพรวมชีวิต', es:'Resumen de vida', de:'Lebensübersicht'};
 function applyLang(lang){
   localStorage.setItem('life-lang', lang);
@@ -2274,12 +2472,20 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     salary_panel = [
         f'<div class="section" id="sec-salary">{icon("salary")}薪資</div>',
         '<div class="sal-controls">'
+        '<span class="fs-seg" id="sal-view" role="group" aria-label="依行業或依職類">'
+        '<button type="button" data-v="industry" onclick="salView(\'industry\')">依行業</button>'
+        '<button type="button" data-v="occupation" onclick="salView(\'occupation\')">依職類</button></span>'
         '<select id="sal-industry" onchange="salIndustry(this.value)" aria-label="選擇行業"></select>'
+        '<span id="sal-occ-box" style="display:none;flex:1 1 220px;min-width:0">'
+        '<input class="search" style="margin:0;width:100%" id="sal-occ-q" '
+        'placeholder="搜尋職類，例如：護理、工程師、業務、廚師" oninput="salOccSearch(this.value)"></span>'
         '<span class="fs-seg" id="sal-mode" role="group" aria-label="年薪月薪切換">'
         '<button type="button" data-m="annual" onclick="salMode(\'annual\')">年薪</button>'
         '<button type="button" data-m="monthly" onclick="salMode(\'monthly\')">月薪</button></span>'
         '<span class="sal-own"><input type="number" id="sal-own-input" min="0" step="any" '
         'placeholder="你的年薪（萬元）" onchange="salOwnChange()">'
+        '<input type="number" id="sal-years" min="0" step="any" style="display:none;width:110px" '
+        'placeholder="年資（年）" onchange="salYearsChange()">'
         '<button type="button" class="fs-btn" onclick="salOwnChange()">看我的位置</button>'
         '<button type="button" class="fs-btn" onclick="salOwnClear()">清除</button></span></div>',
         '<div class="note" style="margin-bottom:10px">你的薪資只存在這台裝置的瀏覽器（localStorage），'
@@ -2297,9 +2503,17 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         '排除經理人與部分工時，含獎金、紅利與員工酬勞，屬地主義（在台僱用員工）；'
         '未考量各公司生產基地、人力結構（如外籍員工比例），跨公司比較要留意。'
         '年度資料落後一年（每年 6 月底揭示前一年度），行業年薪中位數每年 11 月底公布前一年度。</p>'
+        f'<p>職類層：{esc(sal_cfg.get("occupation_source"))}。'
+        '對象為工業及服務業全時受僱員工（含外籍移工，不含雇主、自營作業者與部分工時）；'
+        '月薪為調查年 7 月經常性薪資（本薪加固定津貼獎金，不含加班費與年終），'
+        '年薪為前一年全年均在職者之全年薪資所得（含獎金紅利、不含加班費），兩者年份與口徑不同。'
+        '職類只有平均數、沒有中位數，百分位與年資階梯都是估算：百分位用整體平均/中位比推估職類中位再縮放十分位形狀；'
+        '年資階梯用主計總處年齡別中位數曲線形狀縮放到職類平均年薪，年資約對應年齡組只是代理。'
+        '官方沒有職類別年資或職等（如護理 N1–N4、工程師職級）薪資統計，進階津貼與職級加給各公司自訂，頁面不編單一數字。</p>'
         f'<p>來源連結：<a href="{esc(sal_cfg.get("annual_url"))}" target="_blank" rel="noopener">主計總處年薪中位數新聞稿</a> · '
         f'<a href="{esc(sal_cfg.get("monthly_url"))}" target="_blank" rel="noopener">主計總處月薪統計</a> · '
-        f'<a href="{esc(sal_cfg.get("company_url"))}" target="_blank" rel="noopener">公開資訊觀測站非主管薪資</a></p>'
+        f'<a href="{esc(sal_cfg.get("company_url"))}" target="_blank" rel="noopener">公開資訊觀測站非主管薪資</a> · '
+        f'<a href="{esc(sal_cfg.get("occupation_url"))}" target="_blank" rel="noopener">勞動部職類別薪資調查</a></p>'
         '</details>',
     ]
 
