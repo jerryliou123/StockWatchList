@@ -377,3 +377,221 @@ def fetch_freeway():
             "source": "高公局交通資料庫 TISVCloud",
             "source_url": "https://tisvcloud.freeway.gov.tw",
             "data_time": now_taipei().strftime("%Y-%m-%d %H:%M")}
+
+
+# ---- 國際新聞（白名單：國際通訊社 + 公共媒體 RSS）----
+# 篩選原則：只收國際通訊社與公共廣播媒體的官方 RSS；不收政黨/政治傾向
+# 鮮明媒體、內容農場、論壇、未具名爆料與純評論/社論。Reuters/AP/AFP/NHK
+# 目前無公開可用 RSS（實測 401/403/連不上），有公開 feed 時再加入白名單。
+NEWS_SOURCES = [
+    {"name": "中央社 CNA", "url": "https://feeds.feedburner.com/rsscna/intworld",
+     "lang": "zh", "kind": "通訊社", "boost_h": 3},
+    {"name": "BBC 中文", "url": "https://feeds.bbci.co.uk/zhongwen/trad/rss.xml",
+     "lang": "zh", "kind": "公共媒體", "boost_h": 2},
+    {"name": "BBC World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+     "lang": "en", "kind": "公共媒體", "boost_h": 0},
+    {"name": "DW 德國之聲", "url": "https://rss.dw.com/xml/rss-en-world",
+     "lang": "en", "kind": "公共媒體", "boost_h": 0},
+    {"name": "UN News 聯合國新聞",
+     "url": "https://news.un.org/feed/subscribe/en/news/all/rss.xml",
+     "lang": "en", "kind": "國際組織", "boost_h": 0},
+    {"name": "NPR", "url": "https://feeds.npr.org/1004/rss.xml",
+     "lang": "en", "kind": "公共媒體", "boost_h": 0},
+    {"name": "PBS NewsHour", "url": "https://www.pbs.org/newshour/feeds/rss/headlines",
+     "lang": "en", "kind": "公共媒體", "boost_h": 0},
+    {"name": "CBC News", "url": "https://www.cbc.ca/cmlink/rss-world",
+     "lang": "en", "kind": "公共媒體", "boost_h": 0},
+    {"name": "Yonhap 韓聯社", "url": "https://en.yna.co.kr/RSS/news.xml",
+     "lang": "en", "kind": "通訊社", "boost_h": 0},
+]
+
+_CLICKBAIT = ("驚呆", "震驚", "必看", "嚇壞", "傻眼", "曝光！", "快看",
+              "you won't believe", "shocking", "mind-blowing", "jaw-dropping")
+_OPINION = ("社論", "評論：", "專欄", "opinion:", "opinion |", "commentary:",
+            "editorial:", "analysis:")
+_CATEGORY_KEYWORDS = [
+    ("氣候災害", ("地震", "颱風", "颶風", "洪水", "水災", "野火", "氣候", "乾旱",
+                  "earthquake", "hurricane", "typhoon", "flood", "wildfire",
+                  "climate", "drought", "storm", "tsunami", "volcano")),
+    ("科技", ("晶片", "半導體", "人工智慧", "太空", "火箭", "衛星", "網路攻擊",
+              "chip", "semiconductor", "artificial intelligence", " ai ",
+              "space", "rocket", "satellite", "cyber", "nasa", "tech")),
+    ("經濟", ("經濟", "股市", "通膨", "利率", "央行", "貿易", "關稅", "油價",
+              "economy", "economic", "stock", "inflation", "interest rate",
+              "central bank", "trade", "tariff", "oil price", "gdp", "market")),
+    ("國際政治", ("總統", "選舉", "戰爭", "停火", "外交", "制裁", "峰會", "政府",
+                  "president", "election", "war", "ceasefire", "diplomat",
+                  "sanction", "summit", "government", "minister", "military",
+                  "troops", "peace")),
+]
+
+
+def _news_category(title: str, summary: str) -> str:
+    title_low, text = title.lower(), f" {title} {summary} ".lower()
+    best, best_score = "其他國際", 0
+    for cat, words in _CATEGORY_KEYWORDS:
+        score = sum(2 if w in title_low else 1 for w in words if w in text)
+        if score > best_score:
+            best, best_score = cat, score
+    return best
+
+
+def _strip_html(text: str) -> str:
+    import html as _html
+    import re as _re
+    text = _re.sub(r"<[^>]+>", " ", text or "")
+    return " ".join(_html.unescape(text).split())
+
+
+def _parse_feed(raw: bytes):
+    """解析 RSS 2.0 / Atom，回傳 [{title, link, summary, published(datetime)}]。"""
+    import gzip
+    import xml.etree.ElementTree as ET
+    from email.utils import parsedate_to_datetime
+
+    if raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    root = ET.fromstring(raw)
+    atom = "{http://www.w3.org/2005/Atom}"
+    items = []
+    for el in root.iter():
+        tag = el.tag.split("}")[-1]
+        if tag not in ("item", "entry"):
+            continue
+        fields = {}
+        for child in el:
+            ctag = child.tag.split("}")[-1]
+            if ctag == "link" and child.get("href"):
+                fields.setdefault("link", child.get("href"))
+            elif child.text:
+                fields.setdefault(ctag, child.text.strip())
+        title = _strip_html(fields.get("title", ""))
+        link = (fields.get("link") or "").strip()
+        if not title or not link.startswith("http"):
+            continue
+        summary = _strip_html(fields.get("description") or fields.get("summary")
+                              or fields.get("content") or "")
+        published = None
+        for key in ("pubDate", "published", "updated", "date"):
+            val = fields.get(key)
+            if not val:
+                continue
+            try:
+                published = parsedate_to_datetime(val)
+            except Exception:
+                try:
+                    published = datetime.fromisoformat(
+                        val.replace("Z", "+00:00"))
+                except Exception:
+                    published = None
+            if published:
+                break
+        if published is not None and published.tzinfo is None:
+            published = published.replace(tzinfo=timezone.utc)
+        items.append({"title": title, "link": link,
+                      "summary": summary[:220], "published": published})
+    return items
+
+
+def _title_tokens(title: str):
+    import re as _re
+    low = title.lower()
+    words = set(_re.findall(r"[a-z0-9]{3,}", low))
+    zh = _re.findall(r"[\u4e00-\u9fff]", low)
+    words |= {"".join(zh[i:i + 2]) for i in range(len(zh) - 1)}
+    return words
+
+
+def fetch_news(max_items: int = 60):
+    """抓白名單 RSS → 篩選（48h 內、去聳動/評論）→ 去重合併多來源 → 排序。
+
+    中文來源（中央社/BBC 中文）排序加權提前，方便閱讀；顯示時間仍是實際
+    發布時間。全部來源失敗回傳 None。
+    """
+    now = now_taipei()
+    cutoff = now - timedelta(hours=48)
+    collected, source_status = [], []
+    for src in NEWS_SOURCES:
+        try:
+            req = urllib.request.Request(src["url"], headers=UA)
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                raw = resp.read()
+            entries = _parse_feed(raw)
+            kept = 0
+            for e in entries:
+                pub = e["published"]
+                if pub is None:
+                    continue
+                pub_tp = pub.astimezone(TAIPEI)
+                if pub_tp < cutoff or pub_tp > now + timedelta(hours=2):
+                    continue
+                low = e["title"].lower()
+                if any(w in low for w in _CLICKBAIT):
+                    continue
+                if any(w in low for w in _OPINION):
+                    continue
+                if len(e["title"]) < 8:
+                    continue
+                e.update({"source": src["name"], "lang": src["lang"],
+                          "published_tp": pub_tp, "boost_h": src["boost_h"]})
+                collected.append(e)
+                kept += 1
+            source_status.append({"name": src["name"], "kind": src["kind"],
+                                  "lang": src["lang"], "ok": True,
+                                  "count": kept})
+        except Exception as exc:
+            source_status.append({"name": src["name"], "kind": src["kind"],
+                                  "lang": src["lang"], "ok": False,
+                                  "count": 0,
+                                  "error": type(exc).__name__})
+    if not collected:
+        return None
+    # 去重：標題詞彙重疊高視為同一事件，保留排序權重高者為主、其餘列 also
+    # 單一來源最多取最新 15 則，避免韓聯社等高頻 feed 洗版
+    per_source = {}
+    capped = []
+    for e in sorted(collected, key=lambda x: x["published_tp"], reverse=True):
+        per_source[e["source"]] = per_source.get(e["source"], 0) + 1
+        if per_source[e["source"]] <= 15:
+            capped.append(e)
+    collected = capped
+    collected.sort(key=lambda e: (e["published_tp"]
+                                  + timedelta(hours=e["boost_h"])),
+                   reverse=True)
+    merged = []
+    for e in collected:
+        tokens = _title_tokens(e["title"])
+        hit = None
+        for m in merged:
+            inter = len(tokens & m["_tokens"])
+            union = len(tokens | m["_tokens"]) or 1
+            contain = inter / (min(len(tokens), len(m["_tokens"])) or 1)
+            if inter / union >= 0.35 or contain >= 0.6:
+                hit = m
+                break
+        if hit is None:
+            e["_tokens"] = tokens
+            e["also"] = []
+            merged.append(e)
+        elif e["source"] != hit["source"] and all(
+                a["source"] != e["source"] for a in hit["also"]):
+            hit["also"].append({"source": e["source"], "link": e["link"]})
+    items = []
+    for e in merged[:max_items]:
+        items.append({
+            "title": e["title"], "link": e["link"], "source": e["source"],
+            "lang": e["lang"], "summary": e["summary"],
+            "category": _news_category(e["title"], e["summary"]),
+            "published": e["published_tp"].strftime("%Y-%m-%d %H:%M"),
+            "published_iso": e["published_tp"].isoformat(),
+            "also": e["also"],
+            "multi": 1 + len(e["also"]),
+        })
+    return {"items": items, "sources": source_status,
+            "generated_at": now.strftime("%Y-%m-%d %H:%M"),
+            "generated_iso": now.isoformat()}
+
+
+def write_news_json(path: str, news: dict) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(news, f, ensure_ascii=False, indent=1)

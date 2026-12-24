@@ -23,8 +23,10 @@ TAIPEI = timezone(timedelta(hours=8))
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from watchlist.aux import aux_levels
+from watchlist.chips import fetch_chips
 from watchlist.data import fetch_foreign_map, fetch_yahoo
 from watchlist.indicators import enrich
+from watchlist.indices import fetch_tw_extra_indices
 from watchlist.i18n import company_desc_en, translate_industry
 from watchlist.render import render_page
 from watchlist.strategies import (candidate_indicators, exclusion_reasons,
@@ -83,21 +85,25 @@ def stock_payload(code, name, industry, desc, rows, industry_en='', desc_en='', 
                   round(r["low"], 2), round(r["close"], 2),
                   int(r["volume"] or 0), round(r["ema9"], 2),
                   round(r["ma5"], 2), round(r["ma10"], 2),
-                  round(r["ma20"], 2), round(r["ma60"], 2)] for r in tail],
+                  round(r["ma20"], 2), round(r["ma60"], 2),
+                  round(r["k"], 1), round(r["d"], 1)] for r in tail],
         "aux": aux_levels(rows),
     }
 
 
-INDEX_NAME_EN = {"^TWII": "TAIEX", "^GSPC": "S&P 500", "^IXIC": "Nasdaq",
+INDEX_NAME_EN = {"^TWII": "TAIEX", "^TW50": "Taiwan 50", "^TWOII": "TPEx Index",
+                 "TXF": "TAIEX Futures (near month)",
+                 "^GSPC": "S&P 500", "^IXIC": "Nasdaq",
                  "^SOX": "Philadelphia Semiconductor (SOX)"}
 
 
-def index_card(code, name, rows, note):
+def index_card(code, name, rows, note, prev_close=None):
     last, prev = rows[-1], rows[-2]
+    base = prev_close or prev["close"]
     return {"code": code, "name": name,
             "name_en": INDEX_NAME_EN.get(code, name),
             "close": round(last["close"], 2),
-            "gain_pct": round((last["close"] / prev["close"] - 1) * 100, 2),
+            "gain_pct": round((last["close"] / base - 1) * 100, 2),
             "spark": [round(r["close"], 2) for r in rows[-30:]],
             "note": note}
 
@@ -202,21 +208,35 @@ def theme_category(market, industry):
 def build(market, refresh=True):
     tz = "Asia/Taipei" if market == "tw" else "America/New_York"
     uni = load_universe(market)
-    index_defs = ([("^TWII", "加權指數")] if market == "tw" else
+    index_defs = ([("^TWII", "加權指數"), ("^TW50", "台灣50指數"),
+                   ("^TWOII", "櫃買指數"), ("TXF", "台指期近月")]
+                  if market == "tw" else
                   [("^GSPC", "S&P 500"), ("^IXIC", "Nasdaq"), ("^SOX", "費城半導體 SOX")])
+    extra_idx = fetch_tw_extra_indices(refresh=refresh) if market == "tw" else {}
     indices, index_rows = [], {}
     for sym, label in index_defs:
-        rows = enrich(fetch_yahoo(sym, tz, refresh=refresh))
+        if sym in extra_idx:
+            rows = enrich(extra_idx[sym]["rows"])
+        elif market == "tw" and sym != "^TWII":
+            continue  # 額外指數抓不到就跳過該卡，不編造
+        else:
+            rows = enrich(fetch_yahoo(sym, tz, refresh=refresh))
         index_rows[sym] = rows
         last = rows[-1]
         if market == "tw":
-            note = (f"月線 {last['ma20']:,.0f}｜季線 {last['ma60']:,.0f}｜"
+            def _ma(v):
+                return f"{v:,.0f}" if v == v else "—"
+            note = (f"月線 {_ma(last['ma20'])}｜季線 {_ma(last['ma60'])}｜"
                     + ("站上季線" if last["close"] > last["ma60"] else "季線之下，大盤偏弱"))
+            if sym in extra_idx:
+                note += "｜" + extra_idx[sym]["note_suffix"]
         else:
             note = (f"50日 {last['ma50']:,.0f}｜200日 {last['ma200']:,.0f}｜"
                     + ("站上50/200日" if last["close"] > last["ma50"] and last["close"] > last["ma200"]
                        else "未同時站上50/200日"))
-        indices.append(index_card(sym, label, rows, note))
+        indices.append(index_card(
+            sym, label, rows, note,
+            prev_close=(extra_idx.get(sym) or {}).get("prev_same_close")))
     main_index = index_rows[index_defs[0][0]]
     index_close = {r["date"]: r["close"] for r in main_index}
     index_ret20 = {r["date"]: r["ret20"] for r in main_index}
@@ -250,9 +270,12 @@ def build(market, refresh=True):
     # 最近 45 個交易日涵蓋連買/5 日累計與近 30 日紙上訊號；逐日快取，
     # 之後每天只補新的一天（2 個請求），不再逐檔撞 FinMind 免費額度。
     foreign_map = {}
+    chips_map = {}
     if market == "tw":
         trading_dates = [r["date"] for r in main_index][-45:]
         foreign_map = fetch_foreign_map(uni, trading_dates, refresh=refresh)
+        # 籌碼：三大法人10日＋融資10日＋集保大戶（週），官方全市場逐日抓
+        chips_map = fetch_chips(uni, trading_dates[-15:], refresh=refresh)
 
     def _fetch(u):
         code = u["code"] if market == "tw" else u["ticker"]
@@ -295,6 +318,8 @@ def build(market, refresh=True):
             foreign_tag,
             yahoo=(u["yahoo"] if market == "tw" else u["yahoo_ticker"]))
         stocks[code]["theme"] = theme_category(market, industry)
+        if market == "tw" and code in chips_map:
+            stocks[code]["chips"] = chips_map[code]
         if not math.isnan(rows[-1]["gain"]):
             amount = rows[-1]["close"] * float(rows[-1]["volume"] or 0)
             if not amount or math.isnan(amount):
@@ -437,6 +462,8 @@ def build(market, refresh=True):
             print(f"[{n}/{len(uni)}] 完成")
     # 指數也放進 stocks 供點開看圖
     for sym, label in index_defs:
+        if sym not in index_rows:
+            continue
         rows = index_rows[sym]
         stocks[sym] = stock_payload(sym, label, "指數", f"{label} 指數走勢。", rows,
                                     yahoo=sym)
@@ -566,7 +593,7 @@ def build(market, refresh=True):
             "2R無時間停損變體約53-57%但證據不足。候選策略回測：台股TW-GAP15樣本外勝率約64.5%、"
             "期望值約+4.87%/筆；美股US-E06W樣本外約65.3%、+2.91%/筆。股票池有倖存者偏誤、"
             "參數經搜尋挑選，數字系統性偏樂觀；紙上觀察累積紀錄再評估，不投入真實資金。"
-            "資料：Yahoo Finance公開非官方還原價（缺漏日以CNBC日線補齊）、證交所/櫃買官方外資；輔助畫線未回測驗證。"),
+            "資料：Yahoo Finance公開非官方還原價（缺漏日以CNBC日線補齊）、證交所/櫃買官方三大法人與融資、集保結算所股權分散表（週資料）；籌碼乾淨度為參考判讀、未回測，不改策略訊號；輔助畫線未回測驗證。"),
     }
     return payload, failures
 

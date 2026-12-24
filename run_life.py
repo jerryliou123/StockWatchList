@@ -90,6 +90,7 @@ def main():
         "other_sports": fetchers.fetch_other_sports(),
         "history": fetchers.fetch_history(),
         "freeway": fetchers.fetch_freeway(),
+        "news": fetchers.fetch_news(),
     }
     for name, val in data.items():
         ok = bool(val) and not (name == "freeway" and not val.get("slowest"))
@@ -107,6 +108,11 @@ def main():
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(html_text)
     print(f"已產生 {out_path}（{len(html_text)} bytes）")
+    # 同源新聞快照：頁面開著時每 15 分鐘讀 news.json 更新，失敗保留頁面內新聞
+    if data.get("news"):
+        fetchers.write_news_json(os.path.join(out_dir, "news.json"),
+                                 data["news"])
+        print(f"news.json：{len(data['news']['items'])} 則國際新聞")
 
 
 if __name__ == "__main__":

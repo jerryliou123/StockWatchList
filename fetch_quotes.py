@@ -54,7 +54,15 @@ def market_open(market, now_utc):
     if market == "tw":
         t = now_utc.astimezone(TAIPEI)
         mins = t.hour * 60 + t.minute
-        return t.weekday() < 5 and 540 <= mins <= 825
+        # 股票盤 09:00-13:45；台指期日盤 08:45-13:45、夜盤 15:00-05:00
+        # （夜盤歸屬次一交易日，週六凌晨 00:00-05:00 為週五夜盤）
+        if t.weekday() < 5 and 525 <= mins <= 825:
+            return True
+        if t.weekday() < 5 and mins >= 900:
+            return True
+        if t.weekday() in (0, 1, 2, 3, 4, 5) and mins <= 300 and t.weekday() != 0:
+            return True
+        return False
     t = now_utc.astimezone(et_offset(now_utc))
     mins = t.hour * 60 + t.minute
     return t.weekday() < 5 and 570 <= mins <= 975
@@ -96,6 +104,8 @@ def fetch_mis(universe):
     items = [(("tse_" if m == "TWSE" else "otc_") + c + ".tw", c)
              for c, m in universe]
     items.append(("tse_t00.tw", "^TWII"))
+    items.append(("tse_TW50.tw", "^TW50"))   # 台灣50指數（MIS 實查代碼）
+    items.append(("otc_o00.tw", "^TWOII"))   # 櫃買指數
     # MIS 需要 session cookie：先開首頁暖機（失敗不擋，API 照打）
     opener = urllib.request.build_opener(
         urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
@@ -140,8 +150,9 @@ def fetch_mis(universe):
             sym = ("tse_" if m.get("ex") == "tse" else "otc_") \
                 + str(m.get("c") or "") + ".tw"
             code = code_map.get(sym)
-            if not code and m.get("c") == "t00":
-                code = "^TWII"
+            if not code:
+                code = {"t00": "^TWII", "TW50": "^TW50",
+                        "o00": "^TWOII"}.get(str(m.get("c") or ""))
             price = _num(m.get("z"))
             if not code or not price or price <= 0:
                 continue
@@ -169,6 +180,7 @@ def fetch_cnbc(market, universe):
     if market == "tw":
         sym_map = {c + "-TW": c for c, m in universe if m == "TWSE"}
         sym_map[".TWII"] = "^TWII"
+        sym_map[".FTSETW50"] = "^TW50"  # 櫃買 CNBC 無即時（只有日線）
     else:
         sym_map = {c: c for c, _ in universe}
         sym_map.update({".SPX": "^GSPC", ".IXIC": "^IXIC", ".SOX": "^SOX"})
@@ -222,13 +234,24 @@ def fetch_tradingview(market, universe, now_utc):
             dt = datetime.fromtimestamp(d[7], tz)
             date = dt.strftime("%Y-%m-%d")
             qtime = dt.strftime("%H:%M:%S")
+        if code == "TXF":
+            # 夜盤歸屬次一交易日：TV update_time 是實際時間，頁面以報價
+            # 日期判新舊，15:00 後要標次一交易日才不會被當舊收盤擋下
+            now_t = datetime.now(TAIPEI)
+            dd = now_t.date()
+            if now_t.hour >= 15:
+                dd += timedelta(days=1)
+                while dd.weekday() >= 5:
+                    dd += timedelta(days=1)
+            date = dd.isoformat()
         out[code] = {
             "price": price,
             "prev": price / (1 + chg / 100) if chg is not None and chg > -100 else None,
             "open": _num(d[2]), "high": _num(d[3]), "low": _num(d[4]),
             "volume": vol if vol and vol > 0 else None,
             "date": date, "time": qtime,
-            "amount": price * vol if vol and vol > 0 else None,
+            "amount": None if code == "TXF" else
+                      (price * vol if vol and vol > 0 else None),
             "source": "TradingView",
         }
 
@@ -242,10 +265,14 @@ def fetch_tradingview(market, universe, now_utc):
             d = row.get("d") or []
             if d and d[0] in codes:
                 put(d[0], d)
-    idx = ({"TWSE:IX0001": "^TWII"} if market == "tw" else
+    idx = ({"TWSE:IX0001": "^TWII", "FTSE:TW50": "^TW50",
+            "TPEX:IX0043": "^TWOII", "TAIFEX:TXF1!": "TXF"}
+           if market == "tw" else
            {"SP:SPX": "^GSPC", "NASDAQ:IXIC": "^IXIC", "NASDAQ:SOX": "^SOX"})
     try:
-        j = _get_json(f"https://scanner.tradingview.com/{mkt}/scan", {
+        # 指數走 global 端點（taiwan scan 偶被擋；TXF1! 為台指期近月連續，
+        # TV 標示延遲約15分，期交所 MIS 抓不到時的備援）
+        j = _get_json("https://scanner.tradingview.com/global/scan", {
             "symbols": {"tickers": list(idx), "query": {"types": []}},
             "columns": cols})
         for row in j.get("data") or []:
@@ -253,6 +280,61 @@ def fetch_tradingview(market, universe, now_utc):
                 put(idx[row["s"]], row.get("d") or [])
     except Exception:
         pass  # 指數抓不到不影響個股
+    return out
+
+
+def fetch_taifex():
+    """期交所 MIS 台指期近月即時（官方不延遲；可能被 Cloudflare 擋，
+    失敗交給 TradingView TXF1! 備援）。回 {"TXF": quote}。"""
+    payload = {"MarketType": "0", "SymbolType": "F", "KindID": "1",
+               "CID": "TXF", "ExpireMonth": "", "RowSize": "",
+               "PageNo": "", "SortColumn": "", "AscDesc": "A"}
+    out = {}
+    for market_type in ("0", "1"):  # 一般/盤後都試，取有成交者
+        payload["MarketType"] = market_type
+        req = urllib.request.Request(
+            "https://mis.taifex.com.tw/futures/api/getQuoteList",
+            data=json.dumps(payload).encode(),
+            headers={**UA, "Content-Type": "application/json",
+                     "Referer": "https://mis.taifex.com.tw/futures/"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            j = json.loads(r.read().decode("utf-8", "ignore"))
+        rows = ((j.get("RtData") or {}).get("QuoteList") or [])
+        best = None
+        for row in rows:
+            sym = str(row.get("SymbolID") or row.get("symbol") or "")
+            if not sym.startswith("TXF") or len(sym) < 8:
+                continue
+            price = _num(row.get("CLastPrice") or row.get("lastPrice"))
+            vol = _num(row.get("CTotalVolume") or row.get("volume")) or 0
+            if price and price > 0 and (best is None or vol > best[1]):
+                best = (row, vol, price)
+        if best:
+            row, vol, price = best
+            now_t = datetime.now(TAIPEI)
+            # 夜盤（15:00 後）歸屬次一交易日；凌晨歸屬當日
+            d = now_t.date()
+            if now_t.hour >= 15:
+                d += timedelta(days=1)
+                while d.weekday() >= 5:
+                    d += timedelta(days=1)
+            out["TXF"] = {
+                "price": price,
+                "prev": _num(row.get("CRefPrice") or row.get("refPrice")),
+                "open": _num(row.get("COpenPrice") or row.get("openPrice")),
+                "high": _num(row.get("CHighPrice") or row.get("highPrice")),
+                "low": _num(row.get("CLowPrice") or row.get("lowPrice")),
+                "volume": vol or None,
+                "date": d.isoformat(),
+                "time": now_t.strftime("%H:%M:%S"),
+                "amount": None,
+                "source": "TAIFEX MIS",
+                "session": "night" if market_type == "1" or now_t.hour >= 15
+                           or now_t.hour < 5 else "day",
+            }
+            break
+    if not out:
+        raise RuntimeError("TAIFEX MIS 無台指期報價")
     return out
 
 
@@ -267,6 +349,7 @@ def build_snapshot(market, now_utc):
             ("cnbc", lambda: fetch_cnbc(market, universe))]
     if market == "tw":
         plan.append(("twse_mis", lambda: fetch_mis(universe)))
+        plan.append(("taifex_mis", fetch_taifex))
     for name, fn in plan:
         try:
             got = fn()
@@ -296,6 +379,16 @@ def write_snapshot(snap, out_dir):
     （避免來源全掛時把好快照洗成空的，頁面靠快照年齡誠實降級）。
     回傳 True=有寫新檔。"""
     path = os.path.join(out_dir, f"quotes_{snap['market']}.json")
+    # 單一來源暫時被擋（如 TradingView 403）時，舊快照有、新快照缺的
+    # 代號（尤其台指期）保留舊報價，日期欄位照實、頁面判新舊不誤套
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                old_q = (json.load(f) or {}).get("quotes") or {}
+            for code, q in old_q.items():
+                snap["quotes"].setdefault(code, q)
+        except Exception:
+            pass
     new_n = len(snap["quotes"])
     if new_n < snap["universe_count"] / 2 and os.path.exists(path):
         try:
