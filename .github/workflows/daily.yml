@@ -79,6 +79,21 @@ jobs:
           TDX_CLIENT_SECRET: ${{ secrets.TDX_CLIENT_SECRET }}
         run: python run_life.py
 
+      # 線上快照抓回來當保留底（覆蓋 cache 版）：盤中 intraday.yml 累積的
+      # 當日分時序列（series）在線上版裡，cache 版是上次 daily 的舊序列，
+      # 不先抓回來會被 daily 洗成單點、收盤後看不到最後交易日走勢。
+      # 抓不到就保留 cache 版，不擋發布。
+      - name: 下載線上報價快照（保留分時序列）
+        run: |
+          mkdir -p output
+          base="https://jerryliou123.github.io/StockWatchList"
+          for f in quotes_tw.json quotes_us.json; do
+            curl -fsSL --retry 2 "$base/$f" -o "output/$f.online" \
+              && mv "output/$f.online" "output/$f" \
+              || rm -f "output/$f.online"
+          done
+          ls -lh output/quotes_*.json || true
+
       # 盤中報價快照（同源備援）：頁面先讀 quotes_*.json，
       # 盤中另由 intraday.yml 約每 5 分鐘更新；來源失敗時保留舊快照
       - name: 抓報價快照
