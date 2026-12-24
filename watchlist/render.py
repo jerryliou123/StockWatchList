@@ -117,11 +117,16 @@ function descOf(s){const st=D.stocks[s.code]||{};return LANG==='zh-Hant'?(s.desc
 function fmt(x,d=2){return x==null||isNaN(x)?'—':Number(x).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})}
 function pct(x){return x==null||isNaN(x)?'—':(x>=0?'+':'')+x.toFixed(2)+'%'}
 function cls(x){return x>=0?'up':'down'}
-// ---- 迷你走勢線 sparkline（近30日收盤，紅漲綠跌） ----
-function sparkSVG(pts,w,h){
+// ---- 迷你走勢線 sparkline（近30日收盤） ----
+// 線色/填色依「當日漲跌」gainPct：正紅、負綠、0 或無資料中性灰，
+// 與卡片當日漲跌紅綠字一致（2026-12-24 使用者要求；舊版依30日首尾，
+// 當日漲但30日跌時綠線配紅字看起來矛盾）。下方「近30日 ±x%」標籤
+// 文字仍依30日漲跌本身上色，兩者不同色屬正常（一個看當日、一個看30日）。
+function sparkSVG(pts,w,h,gainPct){
   if(!pts||pts.length<2)return '';
   const mn=Math.min(...pts),mx=Math.max(...pts),rg=(mx-mn)||1;
-  const up=pts[pts.length-1]>=pts[0],col=up?'#d32f2f':'#1e8e3e';
+  const col=(gainPct==null||isNaN(gainPct)||gainPct===0)?'#8a94a0'
+    :(gainPct>0?'#d32f2f':'#1e8e3e');
   const xy=pts.map((p,i)=>[(i/(pts.length-1)*w).toFixed(1),(h-2-(p-mn)/rg*(h-4)).toFixed(1)]);
   const line=xy.map(p=>p.join(',')).join(' ');
   const area=`0,${h} ${line} ${w},${h}`;
@@ -132,7 +137,7 @@ function sparkSVG(pts,w,h){
     +`<circle cx="${xy[xy.length-1][0]}" cy="${xy[xy.length-1][1]}" r="2" fill="${col}"/></svg>`
     +`<span class="sparklab">${t('last30')} <span class="${cls(chg)}">${pct(chg)}</span></span>`;
 }
-function cardSpark(code){const s=D.stocks[code];return s&&s.spark?`<div class="spark">${sparkSVG(s.spark,96,28)}</div>`:''}
+function cardSpark(code){const s=D.stocks[code];return s&&s.spark?`<div class="spark">${sparkSVG(s.spark,96,28,s.gain_pct)}</div>`:''}
 // 台股外資買賣超小標（證交所/櫃買官方，張）；美股無此資料不顯示
 function foreignTag(code){
   const f=(D.stocks[code]||{}).foreign;if(!f||f.net_lots==null)return '';
@@ -617,7 +622,7 @@ function renderIndices(){
     <b>${LANG==='zh-Hant'?x.name:(x.name_en||x.name)}</b><br>
     <span class="idxclose">${fmt(x.close)}</span>
     <span class="${cls(x.gain_pct)}"><b>${pct(x.gain_pct)}</b></span>
-    <span class="idxspark spark">${sparkSVG(x.spark,180,36)}</span>
+    <span class="idxspark spark">${sparkSVG(x.spark,180,36,x.gain_pct)}</span>
     <span class="muted">${trDyn(x.note)}｜${t('click_index')}</span></div>`).join('');
 }
 function applyStatic(){
@@ -1202,13 +1207,18 @@ applyStatic();renderList();renderRotation();routeHash();liveSchedule();
 """
 
 
-def _spark_svg(pts, w=180, h=36):
-    """大盤小走勢圖（伺服器端先畫一份，JS 切語言時重畫）。"""
+def _spark_svg(pts, w=180, h=36, gain_pct=None):
+    """大盤小走勢圖（伺服器端先畫一份，JS 切語言時重畫）。
+
+    線色依當日漲跌 gain_pct（正紅、負綠、0/無資料中性灰），與 JS
+    sparkSVG 同規則，避免首屏與 JS 重繪前後顏色跳變。
+    """
     if not pts or len(pts) < 2:
         return ""
     mn, mx = min(pts), max(pts)
     rg = (mx - mn) or 1
-    col = "#d32f2f" if pts[-1] >= pts[0] else "#1e8e3e"
+    col = ("#8a94a0" if not gain_pct
+           else "#d32f2f" if gain_pct > 0 else "#1e8e3e")
     xy = [(i / (len(pts) - 1) * w, h - 2 - (p - mn) / rg * (h - 4))
           for i, p in enumerate(pts)]
     line = " ".join(f"{x:.1f},{y:.1f}" for x, y in xy)
@@ -1229,7 +1239,7 @@ def render_page(payload):
         f'<div class="idxcard" onclick="openStock(\'{x["code"]}\')">'
         f'<b>{x["name"]}</b><br><span class="idxclose">{x["close"]:,.2f}</span> '
         f'<span class="{"up" if x["gain_pct"] >= 0 else "down"}"><b>{x["gain_pct"]:+.2f}%</b></span>'
-        f'<span class="idxspark spark">{_spark_svg(x.get("spark"))}</span>'
+        f'<span class="idxspark spark">{_spark_svg(x.get("spark"), gain_pct=x.get("gain_pct"))}</span>'
         f'<span class="muted">{x["note"]}｜點看指數圖</span></div>'
         for x in payload["indices"])
     if payload.get("rotation"):
