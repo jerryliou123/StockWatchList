@@ -76,6 +76,7 @@ jobs:
       - name: 產生生活 dashboard
         env:
           TDX_CLIENT_ID: ${{ secrets.TDX_CLIENT_ID }}
+          TRAVELPAYOUTS_TOKEN: ${{ secrets.TRAVELPAYOUTS_TOKEN }}
           TDX_CLIENT_SECRET: ${{ secrets.TDX_CLIENT_SECRET }}
         run: python run_life.py
 
