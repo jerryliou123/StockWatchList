@@ -197,13 +197,13 @@ function storeSeries(series){
   for(const [code,sr] of Object.entries(series)){
     if(!sr||!sr.d||!Array.isArray(sr.p))continue;
     const cur=intraSeries[code];
-    if(!cur||sr.d>cur.d){intraSeries[code]={d:sr.d,p:sr.p.slice(-100)};continue}
+    if(!cur||sr.d>cur.d){intraSeries[code]={d:sr.d,s:sr.s,e:sr.e,p:sr.p.slice(-100)};continue}
     if(sr.d<cur.d)continue;
     const byTime={};
     for(const pt of sr.p)if(Array.isArray(pt))byTime[pt[0]]=pt;
     const inLast=sr.p.length?sr.p[sr.p.length-1][0]:'';
     for(const pt of cur.p)if(Array.isArray(pt)&&(!byTime[pt[0]]||pt[0]>inLast))byTime[pt[0]]=pt;
-    intraSeries[code]={d:sr.d,
+    intraSeries[code]={d:sr.d,s:sr.s||cur.s,e:sr.e||cur.e,
       p:Object.values(byTime).sort((a,b)=>a[0]<b[0]?-1:1).slice(-100)};
   }
 }
@@ -221,11 +221,40 @@ function appendIntra(code,q){
   else sr.p.push([hm,q.price,vol]);
   if(sr.p.length>100)sr.p=sr.p.slice(-100);
 }
+function hmMin(hm){return (+hm.slice(0,2))*60+(+hm.slice(3,5))}
+function minHM(m){return String(Math.floor(m/60)).padStart(2,'0')+':'
+  +String(m%60).padStart(2,'0')}
+// 交易時段窗（分鐘）：回補序列帶 s/e（含提早收盤）優先；台指期日夜盤
+// 時段不一，用點本身範圍；其餘用市場固定時段。橫軸固定整個時段，
+// 未走完留白，不把少數點拉滿整寬連成斜直線。
+function sessionWindow(code){
+  const sr=intraSeries[code];
+  if(sr&&sr.s&&sr.e)return [hmMin(sr.s),hmMin(sr.e)];
+  if(code==='TXF'){
+    const pts=seriesPts(code);
+    if(pts.length>1)return [hmMin(pts[0][0]),hmMin(pts[pts.length-1][0])];
+    return null;
+  }
+  return D.market==='tw'?[540,810]:[570,960];
+}
+function seriesClosed(code){
+  // 該序列的交易日是否已收盤：日期已過、或已過收盤時間（含提早收盤 e）
+  const sr=intraSeries[code];if(!sr)return false;
+  if(sr.d<marketToday())return true;
+  if(sr.d>marketToday())return false;
+  const win=sessionWindow(code);
+  return !!(win&&hmMin(marketNowHM())>=win[1]);
+}
 function sparkMode(code){
-  // auto：盤中或有今日序列顯示盤中；收盤後且無今日序列顯示近30日
+  // auto 定案（2026-12-25 使用者確認）：盤中看盤中走勢隨快照跳動；
+  // 收盤後先停在當天盤中走勢標「已收盤」，看到當天收盤結果；
+  // 每日重建完成（正式資料日期更新到該交易日）才切回近30日。
+  // 手動切換隨時可用。重建未到時停在收盤結果，不退回舊收盤。
   if(sparkView!=='auto')return sparkView;
   const sr=intraSeries[code];
-  return (marketOpenNow()||(sr&&sr.d===marketToday()))?'intra':'d30';
+  if(sr&&D.data_date&&sr.d>D.data_date)return 'intra';
+  if(marketOpenNow()&&!seriesClosed(code))return 'intra';
+  return 'd30';
 }
 function setSparkView(v){
   if(!['auto','intra','d30'].includes(v))return;
@@ -251,32 +280,67 @@ function intraPrev(code,pts){
   const pv=livePrevClose(code);
   return pv>0?pv:(pts&&pts.length?pts[0][1]:null);
 }
+function intraSegments(pts){
+  // 相鄰點缺口 >20 分鐘就斷線，不跨缺口拉斜直線假裝走勢
+  const segs=[];let cur=[];
+  for(const pt of pts){
+    if(cur.length&&hmMin(pt[0])-hmMin(cur[cur.length-1][0])>20){
+      segs.push(cur);cur=[];
+    }
+    cur.push(pt);
+  }
+  if(cur.length)segs.push(cur);
+  return segs;
+}
 function intraSVG(code,w,h,idxLabel){
-  const pts=seriesPts(code);if(pts.length<2)return null;
-  const sr=intraSeries[code],prev=intraPrev(code,pts);
+  const sr=intraSeries[code];
+  const win=sessionWindow(code);
+  let pts=seriesPts(code);
+  if(win)pts=pts.filter(pt=>hmMin(pt[0])>=win[0]&&hmMin(pt[0])<=win[1]);
+  // 點數不足 5 點不畫線（2 點連線就是斜直線，看起來像走勢其實不是），
+  // 呼叫端改顯示近30日＋「盤中資料累積中」
+  if(pts.length<5)return null;
+  const prev=intraPrev(code,pts);
   const prices=pts.map(pt=>pt[1]);
   let mn=Math.min(...prices),mx=Math.max(...prices);
   if(prev){mn=Math.min(mn,prev);mx=Math.max(mx,prev)}
   const pad=(mx-mn)*0.08||mx*0.001||1;mn-=pad;mx+=pad;
   const lastP=prices[prices.length-1];
   const col=!prev||lastP===prev?'#8a94a0':(lastP>prev?'#d32f2f':'#1e8e3e');
-  const X=i=>(i/(pts.length-1)*w).toFixed(1);
-  const Y=p=>(h-2-(p-mn)/(mx-mn)*(h-4)).toFixed(1);
-  const line=pts.map((pt,i)=>X(i)+','+Y(pt[1])).join(' ');
-  const lastT=pts[pts.length-1][0];
+  const axisH=w>=150?10:0,plotH=h-axisH;
+  const t0=win?win[0]:hmMin(pts[0][0]),t1=win?win[1]:hmMin(pts[pts.length-1][0]);
+  const X=pt=>((hmMin(pt[0])-t0)/Math.max(1,t1-t0)*w).toFixed(1);
+  const Y=p=>(plotH-2-(p-mn)/(mx-mn)*(plotH-4)).toFixed(1);
+  const segs=intraSegments(pts);
+  let shapes='';
+  for(const seg of segs){
+    if(seg.length<2){
+      shapes+=`<circle cx="${X(seg[0])}" cy="${Y(seg[0][1])}" r="1.8" fill="${col}"/>`;
+      continue;
+    }
+    const line=seg.map(pt=>X(pt)+','+Y(pt[1])).join(' ');
+    shapes+=`<polygon points="${X(seg[0])},${plotH} ${line} ${X(seg[seg.length-1])},${plotH}" fill="${col}" opacity="0.12"/>`
+      +`<polyline points="${line}" fill="none" stroke="${col}" stroke-width="1.6"/>`;
+  }
+  const lastPt=pts[pts.length-1],lastT=lastPt[0];
   const pctVs=prev?(lastP/prev-1)*100:null;
-  const dateLab=sr.d===marketToday()
-    ?(idxLabel?t('intra_today'):t('heat_today')):sr.d.slice(5);
-  const pulse=marketOpenNow()&&sr.d===marketToday()
-    ?`<circle cx="${X(pts.length-1)}" cy="${Y(lastP)}" r="3" fill="none" stroke="${col}">`
+  const closed=seriesClosed(code);
+  const dateLab=closed?t('intra_closed')+' '+sr.d.slice(5)
+    :(sr.d===marketToday()?(idxLabel?t('intra_today'):t('heat_today'))
+      :sr.d.slice(5));
+  const pulse=!closed&&marketOpenNow()&&sr.d===marketToday()
+    ?`<circle cx="${X(lastPt)}" cy="${Y(lastP)}" r="3" fill="none" stroke="${col}">`
       +`<animate attributeName="r" values="3;8;3" dur="1.6s" repeatCount="indefinite"/>`
       +`<animate attributeName="opacity" values="0.8;0;0.8" dur="1.6s" repeatCount="indefinite"/></circle>`:'';
+  const axis=axisH&&win
+    ?`<text x="0" y="${h-1}" font-size="8" fill="#8a94a0">${minHM(win[0])}</text>`
+      +`<text x="${w/2}" y="${h-1}" font-size="8" fill="#8a94a0" text-anchor="middle">${minHM(Math.round((win[0]+win[1])/2))}</text>`
+      +`<text x="${w}" y="${h-1}" font-size="8" fill="#8a94a0" text-anchor="end">${minHM(win[1])}</text>`:'';
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">`
-    +`<polygon points="0,${h} ${line} ${w},${h}" fill="${col}" opacity="0.12"/>`
     +(prev?`<line x1="0" y1="${Y(prev)}" x2="${w}" y2="${Y(prev)}" stroke="#8a94a0" stroke-width="1" stroke-dasharray="4,3"/>`:'')
-    +`<polyline points="${line}" fill="none" stroke="${col}" stroke-width="1.6"/>`
-    +pulse
-    +`<circle cx="${X(pts.length-1)}" cy="${Y(lastP)}" r="2.4" fill="${col}"/></svg>`
+    +shapes+pulse
+    +`<circle cx="${X(lastPt)}" cy="${Y(lastP)}" r="2.4" fill="${col}"/>`
+    +axis+'</svg>'
     +`<span class="sparklab">${dateLab} ${lastT}`
     +(pctVs!=null?` <span class="${cls(pctVs)}">${pct(pctVs)}</span>`:'')+'</span>';
 }
@@ -845,11 +909,16 @@ function draw(code){
 let intraGeom=null;
 function drawIntra(code,selIdx){
   const cv=document.getElementById('intraCv');if(!cv)return;
-  const sr=intraSeries[code],pts=seriesPts(code);
+  const sr=intraSeries[code];
+  const win=sessionWindow(code);
+  let pts=seriesPts(code);
+  if(win)pts=pts.filter(pt=>hmMin(pt[0])>=win[0]&&hmMin(pt[0])<=win[1]);
   const isToday=!!(sr&&sr.d===marketToday());
+  const closed=seriesClosed(code);
   const setT=(id,txt)=>{const e=document.getElementById(id);if(e)e.textContent=txt};
-  setT('intraTitle',t('intra_today'));
-  setT('intraDateLab',sr?(isToday?sr.d:t('intra_last_day')+' '+sr.d):'');
+  setT('intraTitle',closed?t('intra_closed')+' '+t('intra_today'):t('intra_today'));
+  setT('intraDateLab',sr?(closed?t('intra_closed')+'（'+sr.d+'）'
+    :isToday?sr.d:t('intra_last_day')+' '+sr.d):'');
   const dpr=window.devicePixelRatio||1,W=cv.clientWidth||600,H=180;
   cv.width=W*dpr;cv.height=H*dpr;
   const ctx=cv.getContext('2d');ctx.scale(dpr,dpr);
@@ -859,11 +928,13 @@ function drawIntra(code,selIdx){
   const lineCol=(cs.getPropertyValue('--line')||'').trim()||'#ccc';
   ctx.font='11px sans-serif';
   const info=document.getElementById('intraInfo'),nums=document.getElementById('intraNums');
-  if(pts.length<2){
+  if(pts.length<5){
+    // 點數不足不畫斜直線假裝走勢，明說累積中
     intraGeom=null;
     ctx.fillStyle=muted;ctx.textAlign='center';
-    ctx.fillText(t('intra_no_data'),W/2,H/2);ctx.textAlign='left';
-    if(info)info.textContent=t('intra_no_data');
+    ctx.fillText(pts.length?t('intra_sparse'):t('intra_no_data'),W/2,H/2);
+    ctx.textAlign='left';
+    if(info)info.textContent=pts.length?t('intra_sparse'):t('intra_no_data');
     if(nums)nums.innerHTML='';
     setT('intraNote',t('intra_note'));
     return;
@@ -877,20 +948,24 @@ function drawIntra(code,selIdx){
   if(prev){mn=Math.min(mn,prev);mx=Math.max(mx,prev)}
   const pad=(mx-mn)*0.08||mx*0.001||1;mn-=pad;mx+=pad;
   const padR=64,padB=18,volH=34,priceH=H-padB-volH;
-  const X=i=>i/(pts.length-1)*(W-padR);
+  // 橫軸固定整個交易時段，未走完留白；缺口斷線不拉斜線
+  const t0=win?win[0]:hmMin(pts[0][0]),t1=win?win[1]:hmMin(pts[pts.length-1][0]);
+  const X=i=>(hmMin(pts[i][0])-t0)/Math.max(1,t1-t0)*(W-padR);
   const Y=p=>4+(mx-p)/(mx-mn)*(priceH-8);
   // 累計量差分 -> 量柱；量加權均價（無量不畫，註明於說明列）
   const diffs=[],vwap=[];let lastCum=null,cumPV=0,cumV=0,hasVol=false;
   pts.forEach((pt,i)=>{
     let dv=null;
-    if(pt[2]!=null){dv=lastCum==null?Math.max(0,pt[2]):Math.max(0,pt[2]-lastCum);lastCum=pt[2]}
+    // 首個有量點不把累計量全算成單根量柱（回補點無量、快照點有累計量時
+    // 會爆出一根假巨量）；之後才用累計差分
+    if(pt[2]!=null){dv=lastCum==null?null:Math.max(0,pt[2]-lastCum);lastCum=pt[2]}
     diffs[i]=dv;
     if(dv>0){cumPV+=dv*pt[1];cumV+=dv;hasVol=true}
     vwap[i]=cumV>0?cumPV/cumV:null;
   });
   if(hasVol){
     const vmax=Math.max(...diffs.map(d=>d||0))||1;
-    const bw=Math.max(1,(W-padR)/pts.length*0.7);
+    const bw=Math.max(1,(W-padR)*5/Math.max(1,t1-t0)*0.7);
     pts.forEach((pt,i)=>{if(!diffs[i])return;
       ctx.globalAlpha=.5;
       ctx.fillStyle=!prev||pt[1]>=prev?'#d32f2f':'#1e8e3e';
@@ -904,17 +979,30 @@ function drawIntra(code,selIdx){
   }
   const lastP=prices[prices.length-1];
   const col=!prev||lastP===prev?'#8a94a0':(lastP>prev?'#d32f2f':'#1e8e3e');
-  ctx.beginPath();
-  pts.forEach((pt,i)=>{i?ctx.lineTo(X(i),Y(pt[1])):ctx.moveTo(X(i),Y(pt[1]))});
-  ctx.lineTo(X(pts.length-1),priceH);ctx.lineTo(0,priceH);ctx.closePath();
-  ctx.globalAlpha=.12;ctx.fillStyle=col;ctx.fill();ctx.globalAlpha=1;
-  ctx.strokeStyle=col;ctx.lineWidth=1.8;ctx.beginPath();
-  pts.forEach((pt,i)=>{i?ctx.lineTo(X(i),Y(pt[1])):ctx.moveTo(X(i),Y(pt[1]))});
-  ctx.stroke();ctx.lineWidth=1;
+  const segIdx=[];let curSeg=[];
+  pts.forEach((pt,i)=>{
+    if(curSeg.length&&hmMin(pt[0])-hmMin(pts[curSeg[curSeg.length-1]][0])>20){
+      segIdx.push(curSeg);curSeg=[];
+    }
+    curSeg.push(i);
+  });
+  if(curSeg.length)segIdx.push(curSeg);
+  for(const seg of segIdx){
+    if(seg.length<2)continue;
+    ctx.beginPath();
+    seg.forEach((i,k)=>{k?ctx.lineTo(X(i),Y(pts[i][1])):ctx.moveTo(X(i),Y(pts[i][1]))});
+    ctx.lineTo(X(seg[seg.length-1]),priceH);ctx.lineTo(X(seg[0]),priceH);
+    ctx.closePath();
+    ctx.globalAlpha=.12;ctx.fillStyle=col;ctx.fill();ctx.globalAlpha=1;
+    ctx.strokeStyle=col;ctx.lineWidth=1.8;ctx.beginPath();
+    seg.forEach((i,k)=>{k?ctx.lineTo(X(i),Y(pts[i][1])):ctx.moveTo(X(i),Y(pts[i][1]))});
+    ctx.stroke();ctx.lineWidth=1;
+  }
   if(hasVol){
     ctx.strokeStyle='#f59e0b';ctx.lineWidth=1.4;ctx.beginPath();let started=false;
     vwap.forEach((v,i)=>{if(v==null)return;
-      started?ctx.lineTo(X(i),Y(v)):ctx.moveTo(X(i),Y(v));started=true});
+      const gap=i>0&&hmMin(pts[i][0])-hmMin(pts[i-1][0])>20;
+      (started&&!gap)?ctx.lineTo(X(i),Y(v)):ctx.moveTo(X(i),Y(v));started=true});
     ctx.stroke();ctx.lineWidth=1;
   }
   ctx.fillStyle=col;ctx.beginPath();
@@ -924,8 +1012,10 @@ function drawIntra(code,selIdx){
   ctx.fillText(fmt(hi),W-padR+4,Y(hi)+4);
   if(prev)ctx.fillText(t('intra_prev_close')+' '+fmt(prev),W-padR+4,Y(prev)+4);
   ctx.fillText(fmt(lo),W-padR+4,Y(lo)+4);
-  ctx.fillText(pts[0][0],2,H-5);
-  ctx.fillText(pts[pts.length-1][0],W-padR-34,H-5);
+  ctx.fillText(minHM(t0),2,H-5);
+  const midT=minHM(Math.round((t0+t1)/2));
+  ctx.fillText(midT,(W-padR)/2-14,H-5);
+  ctx.fillText(minHM(t1),W-padR-34,H-5);
   ctx.strokeStyle=lineCol;ctx.strokeRect(0,0,W-padR,priceH);
   // 十字線（pointermove/tap 選點；未選時資訊列顯示最後一點）
   const sel=(selIdx!=null&&pts[selIdx])?selIdx:pts.length-1;
@@ -935,7 +1025,7 @@ function drawIntra(code,selIdx){
     ctx.fillStyle='#f59e0b';ctx.beginPath();
     ctx.arc(X(sel),Y(pts[sel][1]),3.5,0,7);ctx.fill();
   }
-  intraGeom={code,pts,plotW:W-padR};
+  intraGeom={code,pts,plotW:W-padR,t0,t1};
   const sp=pts[sel],spPct=prev?(sp[1]/prev-1)*100:null;
   if(info)info.innerHTML=`<b>${sp[0]}</b>｜${t('live_price')} <b>${fmt(sp[1])}</b>`
     +(spPct!=null?` <span class="${cls(spPct)}"><b>${pct(spPct)}</b></span>`:'')
@@ -951,7 +1041,7 @@ function drawIntra(code,selIdx){
     +(prev?`<span>${t('intra_prev_close')} <b>${fmt(prev)}</b></span>`:'')
     +(hasVol?`<span><span class="sw" style="background:#f59e0b"></span>${t('intra_vwap')} <b>${fmt(vwap[vwap.length-1])}</b></span>`:'')
     +(cumVol?`<span>${t('volume')} <b>${fmtVol(cumVol[2])}</b></span>`:'')
-    +`<span>${t('live_updated')} <b>${pts[pts.length-1][0]}</b></span>`;
+    +`<span>${closed?t('close_time'):t('live_updated')} <b>${pts[pts.length-1][0]}</b></span>`;
   setT('intraNote',t('intra_note')+(hasVol?'':' '+t('intra_no_volume')));
 }
 function bindIntra(code){
@@ -960,9 +1050,12 @@ function bindIntra(code){
     if(!intraGeom||intraGeom.code!==code)return;
     const rect=cv.getBoundingClientRect();
     const x=Math.max(0,Math.min(intraGeom.plotW,e.clientX-rect.left));
-    const n=intraGeom.pts.length;
-    const i=Math.round(x/Math.max(1,intraGeom.plotW)*(n-1));
-    drawIntra(code,Math.max(0,Math.min(n-1,i)));
+    const mins=intraGeom.t0+x/Math.max(1,intraGeom.plotW)
+      *(intraGeom.t1-intraGeom.t0);
+    let i=0,best=1e9;
+    intraGeom.pts.forEach((pt,k)=>{
+      const d=Math.abs(hmMin(pt[0])-mins);if(d<best){best=d;i=k}});
+    drawIntra(code,i);
   };
   cv.onpointermove=pick;cv.onpointerdown=pick;
   cv.onpointerleave=()=>drawIntra(code);
@@ -994,7 +1087,7 @@ function indexNumsHTML(x){
       :`<span>${t('gain')} <b class="${cls(chgPct)}">${pct(chgPct)}</b></span>`)
     +(isFinite(hi)&&hi>0?`<span>${t('high')} <b>${fmt(hi)}</b></span>`:'')
     +(isFinite(lo)?`<span>${t('low')} <b>${fmt(lo)}</b></span>`:'')
-    +(upd?`<span>${t('live_updated')} <b>${upd}</b></span>`:'')
+    +(upd?`<span>${seriesClosed(x.code)?t('close_time'):t('live_updated')} <b>${upd}</b></span>`:'')
     +'</span>';
 }
 function renderIndices(){
@@ -1015,7 +1108,7 @@ function applyStatic(){
   document.title=title;
   const h1=document.getElementById('pageTitle');if(h1)h1.textContent=title;
   const sub=document.getElementById('pageSub');
-  if(sub)sub.textContent=`${t('data_date')} ${D.data_date}｜${t('generated')} ${D.generated_at}`;
+  if(sub)sub.textContent=`${t('formal_data_date')} ${D.data_date}｜${t('generated')} ${D.generated_at}`;
   renderIndices();
   const mn=document.getElementById('marketNote');
   if(mn)mn.textContent=LANG==='zh-Hant'?D.market_note:(note(D.market_ok?'market_ok':'market_weak')||D.market_note);
@@ -1518,8 +1611,9 @@ function liveStatusRender(){
   // 避免只看「資料日期」以為還停在舊收盤（訊號仍以收盤資料為準）
   const sub=document.getElementById('pageSub');
   if(sub&&liveAppliedDate&&D.data_date&&liveAppliedDate>D.data_date)
-    sub.textContent=t('data_date')+' '+D.data_date+'｜'+t('generated')
-      +' '+D.generated_at+'｜'+t('live_src_snapshot')+' '+liveAppliedDate;
+    sub.textContent=t('formal_data_date')+' '+D.data_date+'｜'+t('generated')
+      +' '+D.generated_at+'｜'+(open?t('live_src_snapshot')
+        :t('snap_close_date'))+' '+liveAppliedDate;
   let txt;
   if(!liveOn)txt=t('live_closed');
   else if(liveState==='fail')txt=t('live_fail')
@@ -1527,7 +1621,7 @@ function liveStatusRender(){
   else if(liveState==='stale')txt=t('live_stale');
   else if(!open&&liveSource==='snapshot'&&liveAppliedDate
       &&D.data_date&&liveAppliedDate>D.data_date)
-    txt=t('live_closed_snap')+' '+liveSnapDate+' '+liveSnapAt;
+    txt=t('live_closed_snap').replace('{date}',liveAppliedDate);
   else if(!open)txt=t('live_closed');
   else if(liveAt)txt=t('live_open')+'｜'+t('live_updated')+' '+liveAt
     +(liveSource?'｜'+t('live_source')+'：'

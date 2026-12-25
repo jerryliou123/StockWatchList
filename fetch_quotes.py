@@ -11,10 +11,14 @@ GitHub Actions 伺服器端每約 5 分鐘抓一次寫成網站同源 JSON，瀏
 只讀自己網站的檔案。注意 MIS 是網頁背後介面、無服務保證，可能擋
 雲端出口 IP；抓不到時自動退回 CNBC/TradingView 備援，不交空快照。
 
-快照另含 series：每檔當日分時序列 {code: {"d": 日期, "p":
-[[市場當地時間 HH:MM, 價格, 累計成交量], ...]}}，靠舊快照（workflow
-下載回 output/ 當保留底）逐輪 append 累積，每檔最多 100 點，供頁面
-畫當日走勢；收盤後保留最後交易日序列、不被盤外舊報價洗掉。
+快照另含 series：每檔當日分時序列 {code: {"d": 日期, "s": 開盤,
+"e": 收盤, "p": [[市場當地時間 HH:MM, 價格, 累計成交量], ...]}}，
+靠舊快照（workflow 下載回 output/ 當保留底）逐輪 append 累積，每檔
+最多 100 點，供頁面畫當日走勢；收盤後保留最後交易日序列、不被盤外
+舊報價洗掉。序列太稀疏（功能上線/排程跳過時只有 2 點會連成斜直線）
+或有 >20 分鐘缺口時，用 Yahoo chart 5 分鐘分時回補當日已走完的
+歷史（spark 批次每請求 20 檔，兩市場各約 7 個請求；台灣50/櫃買
+指數與台指期 Yahoo 無代碼，維持累積、頁面點數不足不畫斜線）。
 
 用法：
     python fetch_quotes.py              # 台美都抓（每日 workflow 用）
@@ -418,7 +422,11 @@ def _clean_series_entry(entry):
         vol = _num(p[2]) if len(p) > 2 else None
         pts.append([t, round(price, 2),
                     int(vol) if vol is not None and vol >= 0 else None])
-    return {"d": d, "p": pts[-SERIES_MAX_POINTS:]}
+    out = {"d": d, "p": pts[-SERIES_MAX_POINTS:]}
+    for k in ("s", "e"):  # 交易時段開/收盤 HH:MM（回補來源給的，含提早收盤）
+        if _hhmm(entry.get(k)):
+            out[k] = _hhmm(entry[k])
+    return out
 
 
 def attach_series(snap, old, fresh_codes=None):
@@ -484,8 +492,207 @@ def attach_series(snap, old, fresh_codes=None):
         series[code] = {"d": prev["d"], "p": pts[-SERIES_MAX_POINTS:]}
     for code, prev in old_series.items():
         series.setdefault(code, prev)
+    for code, entry in series.items():
+        prev = old_series.get(code)
+        if prev and prev["d"] == entry["d"]:
+            for k in ("s", "e"):
+                if prev.get(k) and not entry.get(k):
+                    entry[k] = prev[k]
     snap["series"] = series
     return snap
+
+
+# ---- 當日分時歷史回補（Yahoo chart 5 分鐘）----
+# 只靠快照逐輪累積時，功能上線/排程跳過/每日重建洗掉序列後只剩
+# 開盤附近與最新 2 點，頁面連成一條斜直線（2026-12-25 使用者截圖）。
+# Yahoo spark range=1d&interval=5m 一次回當日已走完的 5 分鐘線
+# （實測：美股指數/個股、台股上市/上櫃/加權指數皆可；台灣50/櫃買
+# 指數與台指期無 Yahoo 代碼，維持累積）。批次上限 20 檔/請求
+# （21 檔以上回 400），120 檔+指數兩市場各約 7 個請求。
+SESSION = {"tw": ("09:00", "13:30"), "us": ("09:30", "16:00")}
+
+
+def _mins(hhmm):
+    return int(hhmm[:2]) * 60 + int(hhmm[3:5])
+
+
+def yahoo_symbol_map(market):
+    """{頁面代號: Yahoo 代號}（可回補者）。台股用 universe 的 yahoo 欄
+    （.TW/.TWO）＋加權 ^TWII；美股 yahoo_ticker＋三指數。"""
+    path = os.path.join(PKG, "data", f"{market}_universe.csv")
+    out = {}
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        for r in csv.DictReader(f):
+            if market == "tw":
+                if r.get("yahoo"):
+                    out[r["code"]] = r["yahoo"]
+            elif r.get("yahoo_ticker"):
+                out[r["ticker"]] = r["yahoo_ticker"]
+    if market == "tw":
+        out["^TWII"] = "^TWII"
+    else:
+        out.update({"^GSPC": "^GSPC", "^IXIC": "^IXIC", "^SOX": "^SOX"})
+    return out
+
+
+def fetch_yahoo_intraday(market, sym_map):
+    """抓當日 5 分鐘分時，回 {code: {"d","s","e","p":[[HH:MM,價,累計量]]}}。
+    量為每根 5 分鐘量，累加成累計量與快照契約一致；只留交易時段內、
+    最新日期的點；s/e 取 Yahoo meta 的 regular 時段（提早收盤日 e 較早）。
+    單批失敗跳過該批，不擋其他批與快照發布。"""
+    tz = TAIPEI if market == "tw" else None  # 美東偏移依日期算，逐點換
+    open_hm, close_hm = SESSION[market]
+    rev = {v: k for k, v in sym_map.items()}
+    syms = list(sym_map.values())
+    out = {}
+    for i in range(0, len(syms), 20):
+        chunk = syms[i:i + 20]
+        url = ("https://query1.finance.yahoo.com/v7/finance/spark?symbols="
+               + urllib.parse.quote(",".join(chunk), safe=",^")
+               + "&range=1d&interval=5m&includePrePost=false")
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": BROWSER_UA})
+            with urllib.request.urlopen(req, timeout=25) as r:
+                j = json.loads(r.read().decode("utf-8", "ignore"))
+        except Exception:
+            continue
+        for item in (j.get("spark") or {}).get("result") or []:
+            code = rev.get(item.get("symbol"))
+            resp = (item.get("response") or [None])[0]
+            if not code or not resp:
+                continue
+            meta = resp.get("meta") or {}
+            reg = ((meta.get("currentTradingPeriod") or {}).get("regular")
+                   or {})
+            q = ((resp.get("indicators") or {}).get("quote") or [{}])[0]
+            pts_by_date = {}
+            cum_vol = 0
+            # spark 的 quote 只有 close、沒有 volume 欄位，不能 zip 三欄
+            # （volume 空清單會讓整批點被吃掉，2026-12-25 實測）
+            closes = q.get("close") or []
+            vols = q.get("volume") or []
+            for i, ts in enumerate(resp.get("timestamp") or []):
+                close = closes[i] if i < len(closes) else None
+                vol = vols[i] if i < len(vols) else None
+                price = _num(close)
+                if price is None or price <= 0:
+                    continue
+                dt = datetime.fromtimestamp(
+                    ts, tz or et_offset(datetime.fromtimestamp(
+                        ts, timezone.utc)))
+                hm = dt.strftime("%H:%M")
+                if not (open_hm <= hm <= close_hm):
+                    continue
+                v = _num(vol)
+                cum_vol += int(v) if v and v > 0 else 0
+                pts_by_date.setdefault(dt.strftime("%Y-%m-%d"), []).append(
+                    [hm, round(price, 2), cum_vol or None])
+            if not pts_by_date:
+                continue
+            d = max(pts_by_date)
+            entry = {"d": d, "p": pts_by_date[d][-SERIES_MAX_POINTS:]}
+            for k, key in (("s", "start"), ("e", "end")):
+                if reg.get(key):
+                    dt = datetime.fromtimestamp(
+                        reg[key], tz or et_offset(datetime.fromtimestamp(
+                            reg[key], timezone.utc)))
+                    if dt.strftime("%Y-%m-%d") == d:
+                        entry[k] = dt.strftime("%H:%M")
+            out[code] = entry
+        if i + 20 < len(syms):
+            time.sleep(0.3)
+    return out
+
+
+def _series_sparse(entry, market):
+    """序列是否稀疏到會畫成斜直線：<10 點、首點晚於開盤 30 分鐘，
+    或任一相鄰點缺口 >20 分鐘。"""
+    if not entry or len(entry.get("p") or []) < 10:
+        return True
+    pts = entry["p"]
+    if _mins(pts[0][0]) > _mins(SESSION[market][0]) + 30:
+        return True
+    return any(_mins(b[0]) - _mins(a[0]) > 20
+               for a, b in zip(pts, pts[1:]))
+
+
+def merge_backfill(snap, backfill):
+    """回補點與累積點合併去重（純函數）：同分鐘累積點優先（快照價
+    較新），回補日期較舊不覆蓋、較新整批換；s/e 以回補為準。
+    回傳實際合併檔數。"""
+    series = snap.setdefault("series", {})
+    merged = 0
+    for code, bf in (backfill or {}).items():
+        bf = _clean_series_entry(bf)
+        if not bf or not bf["p"]:
+            continue
+        cur = series.get(code)
+        if cur and bf["d"] < cur["d"]:
+            continue
+        if not cur or bf["d"] > cur["d"]:
+            series[code] = bf
+            merged += 1
+            continue
+        by_time = {p[0]: p for p in bf["p"]}
+        for p in cur["p"]:  # 累積點覆寫同分鐘、保留回補後的新點
+            # 盤後雜點（如提早收盤後來源時間 14:15 的同價點）不留，
+            # 免得時間軸被拉出交易時段外
+            if bf.get("s") and bf.get("e") and not (bf["s"] <= p[0] <= bf["e"]):
+                continue
+            by_time[p[0]] = p
+        entry = {"d": bf["d"],
+                 "p": [by_time[t] for t in sorted(by_time)][-SERIES_MAX_POINTS:]}
+        for k in ("s", "e"):
+            if bf.get(k) or cur.get(k):
+                entry[k] = bf.get(k) or cur[k]
+        series[code] = entry
+        merged += 1
+    return merged
+
+
+def maybe_backfill(snap, backfill_fn=None):
+    """序列稀疏/有缺口時才回補（避免每 5 分鐘全市場打 Yahoo）：
+    可回補代號中 >20% 稀疏才抓；抓不到不擋快照，頁面點數不足
+    顯示累積中、不畫斜線。結果記在 sources.yahoo_intraday。"""
+    market = snap["market"]
+    sym_map = yahoo_symbol_map(market)
+    series = snap.get("series") or {}
+    # 只看報價日期為最新交易日者；盤外舊日期序列已完整就不必抓
+    quote_dates = [q.get("date") for q in snap["quotes"].values()
+                   if isinstance(q, dict) and q.get("date")]
+    latest = max(quote_dates) if quote_dates else None
+    mappable = [c for c in sym_map if c in snap["quotes"]]
+    sparse = [c for c in mappable
+              if not series.get(c) or series[c]["d"] != latest
+              or _series_sparse(series[c], market)]
+    if not mappable or len(sparse) <= len(mappable) * 0.2:
+        return 0
+    # 節流：流動性低的股票 Yahoo 本來就少點、永遠判稀疏；同一交易日
+    # 30 分鐘內回補過就不再抓，避免每輪快照都打 7 個請求
+    prev_bf = snap.get("backfill") or {}
+    if prev_bf.get("date") == latest and prev_bf.get("at_utc"):
+        try:
+            age = (datetime.now(timezone.utc) - datetime.strptime(
+                prev_bf["at_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(
+                    tzinfo=timezone.utc)).total_seconds()
+            if age < 1800:
+                return 0
+        except Exception:
+            pass
+    try:
+        backfill = (backfill_fn or fetch_yahoo_intraday)(market, sym_map)
+        n = merge_backfill(snap, backfill)
+        snap["backfill"] = {
+            "date": latest,
+            "at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "count": n}
+        snap.setdefault("sources", {})["yahoo_intraday"] = {
+            "ok": n > 0, "count": n, "error": None}
+        return n
+    except Exception as e:
+        snap.setdefault("sources", {})["yahoo_intraday"] = {
+            "ok": False, "count": 0, "error": repr(e)[:200]}
+        return 0
 
 
 def write_snapshot(snap, out_dir):
@@ -504,9 +711,13 @@ def write_snapshot(snap, out_dir):
                 old = json.load(f) or {}
             for code, q in (old.get("quotes") or {}).items():
                 snap["quotes"].setdefault(code, q)
+            if old.get("backfill"):
+                snap.setdefault("backfill", old["backfill"])
         except Exception:
             old = None
     attach_series(snap, old, fresh_codes=fresh_codes)
+    # 序列稀疏/缺口時回補當日分時歷史，避免頁面把 2 點連成斜直線
+    maybe_backfill(snap)
     new_n = len(snap["quotes"])
     if new_n < snap["universe_count"] / 2 and os.path.exists(path):
         try:
