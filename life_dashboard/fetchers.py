@@ -998,56 +998,173 @@ def fetch_commodities():
     return out
 
 
-def fetch_flight_prices(flights_cfg, usd_twd=None):
-    """每日機票查價（可選）：Travelpayouts/Aviasales 快取價 API。
+def _flight_query(token, code, depart=None, ret=None, limit=10):
+    """Aviasales prices_for_dates 一次查詢；depart/ret 可為 YYYY-MM-DD 或 YYYY-MM。
+    回傳 rows（list）。官方文件：日期接受 YYYY-MM 與 YYYY-MM-DD，
+    價格是使用者近48小時搜尋的快取最低價，不是即時可訂價。"""
+    q = {"origin": "TPE", "destination": code, "currency": "usd",
+         "sorting": "price", "limit": limit, "one_way": "false",
+         "unique": "false"}
+    if depart:
+        q["departure_at"] = depart
+    if ret:
+        q["return_at"] = ret
+    url = ("https://api.travelpayouts.com/aviasales/v3/prices_for_dates?"
+           + urllib.parse.urlencode(q))
+    req = urllib.request.Request(url, headers={**UA, "X-Access-Token": token})
+    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+        payload = json.loads(resp.read().decode("utf-8", "replace"))
+    return [r for r in (payload.get("data") or []) if isinstance(r, dict)]
 
-    沒有免費免金鑰的即時票價 API；這支需要免費申請的 token，
-    放在 GitHub Secrets 的 TRAVELPAYOUTS_TOKEN（絕不寫進 repo）。
-    沒設 token 就不抓，頁面用 data_life/flights.json 的查證種子價，
-    並在頁面標示。價格是 Aviasales 使用者近 48 小時搜尋的快取最低價，
-    不是即時可訂價，訂票前仍要點 Google Flights 確認。
-    只查追蹤清單（destinations，上限 25 個、每檔 1 請求/日），
-    目錄（catalog）不每日查，避免限流與無意義請求。
-    回傳實際更新檔數。"""
+
+def _row_dates(row):
+    dep = str(row.get("departure_at") or "")[:10]
+    ret = str(row.get("return_at") or "")[:10]
+    return dep, ret
+
+
+def fetch_flight_prices(flights_cfg, usd_twd=None, today=None):
+    """每日機票查價（可選）：Travelpayouts/Aviasales 快取價 API，依出發區間查。
+
+    沒有免費免金鑰的即時票價 API（Skyscanner/Google Flights 都沒有公開免費 API，
+    硬爬會被 captcha/擋）；這支需要免費申請的 token，放在 GitHub Secrets 的
+    TRAVELPAYOUTS_TOKEN（絕不寫進 repo）。沒設 token 就不抓，頁面用
+    data_life/flights.json 的查證種子價並標查價日期，不假裝每日更新。
+    價格是 Aviasales 使用者近48小時搜尋的快取最低價，不是即時可訂價。
+
+    查法（指定日期比價）：
+    - 彈性日期最低（淡季參考）：每檔 1 請求，不帶日期。
+    - 連假區間：最近 3 個未出發區間，每檔帶 departure_at/return_at 精確日期查；
+      精確日期無快取價時退回月份查（YYYY-MM），再篩出發/回程在區間 ±3 天內的最低價，
+      並記錄實際出發/回程日期。紐西蘭專區（nz-2027）對 AKL/CHC 額外查。
+    目錄（catalog）不每日查。請求上限 130/日，紐西蘭專區與最近區間優先。回傳實際更新筆數
+    （彈性價 + 各區間價）。"""
     import time as _time
+    from datetime import date as _date, timedelta as _td
     token = os.environ.get("TRAVELPAYOUTS_TOKEN", "").strip()
     dests = (flights_cfg or {}).get("destinations", [])
     if not token or not usd_twd:
         return 0
-    today = now_taipei().strftime("%Y-%m-%d")
-    updated = 0
-    for dest in dests[:25]:
-        code = (dest.get("code") or "").strip().upper()
-        if len(code) != 3:
-            continue
-        q = urllib.parse.urlencode({
-            "origin": "TPE", "destination": code, "currency": "usd",
-            "sorting": "price", "limit": 5, "one_way": "false",
-        })
-        url = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates?" + q
+    today = today or now_taipei().strftime("%Y-%m-%d")
+    try:
+        today_d = _date.fromisoformat(today)
+    except Exception:
+        today_d = _date.today()
+    windows = []
+    for w in (flights_cfg or {}).get("windows") or []:
         try:
-            req = urllib.request.Request(url, headers={
-                **UA, "X-Access-Token": token})
-            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
-                payload = json.loads(resp.read().decode("utf-8", "replace"))
-            rows = payload.get("data") or []
-            prices = [float(r["price"]) for r in rows
-                      if isinstance(r, dict) and r.get("price")]
-            if not prices:
-                continue
-            twd = int(round(min(prices) * float(usd_twd)))
-            if not (1000 <= twd <= 300000):
-                continue
-            dest["current_price_twd"] = twd
-            dest["price_date"] = today
-            dest["source_name"] = "Aviasales 快取價（近48小時搜尋最低）"
-            dest["source_url"] = ("https://www.aviasales.com/search/"
-                                  "TPE" + code + "1")
-            dest["travel_dates_note"] = (
-                "台北出發來回經濟艙 · 彈性日期快取最低價（美元換算），"
-                "訂票前點 Google Flights 確認即時可訂價與行李")
-            updated += 1
+            dep_d = _date.fromisoformat(str(w.get("depart"))[:10])
         except Exception:
             continue
-        _time.sleep(0.3)
+        if dep_d >= today_d:
+            windows.append(w)
+    windows.sort(key=lambda w: w["depart"])
+    near_windows = windows[:3]
+    nz_window = next((w for w in windows if w.get("id") == "nz-2027"), None)
+    updated = 0
+    requests = 0
+
+    def query(code, depart=None, ret=None, limit=10):
+        nonlocal requests
+        if requests >= 130:
+            return []
+        requests += 1
+        try:
+            rows = _flight_query(token, code, depart, ret, limit)
+        except Exception:
+            rows = []
+        _time.sleep(0.2)
+        return rows
+
+    def to_twd(row):
+        try:
+            twd = int(round(float(row["price"]) * float(usd_twd)))
+        except Exception:
+            return None
+        return twd if 1000 <= twd <= 300000 else None
+
+    dests = [d for d in dests[:25]
+             if len((d.get("code") or "").strip()) == 3]
+    # 第一輪：彈性最低（淡季參考）全清單
+    for dest in dests:
+        code = dest["code"].strip().upper()
+        rows = query(code, limit=5)
+        priced = [(to_twd(r), r) for r in rows]
+        priced = [(t, r) for t, r in priced if t]
+        if priced:
+            twd, row = min(priced, key=lambda x: x[0])
+            dep, ret = _row_dates(row)
+            dest["current_price_twd"] = twd
+            dest["price_date"] = today
+            dest["price_depart"] = dep or None
+            dest["price_return"] = ret or None
+            dest["tax_included"] = True
+            dest["source_name"] = "Aviasales 快取價（近48小時搜尋最低）"
+            dest["source_url"] = "https://www.aviasales.com/search/TPE" + code + "1"
+            dest["travel_dates_note"] = (
+                "台北出發來回經濟艙 · 彈性日期快取最低價（美元換算、含稅），"
+                "訂票前點 Google Flights 確認即時可訂價與行李")
+            updated += 1
+    # 第二輪：連假區間價，紐西蘭專區最優先，其次最近區間優先，
+    # 請求上限先到時犧牲較遠區間，不犧牲清單尾巴的目的地
+    tasks = []
+    for wi, w in enumerate(near_windows):
+        for dest in dests:
+            tasks.append((wi + 1, dest, w))
+    if nz_window:
+        for dest in dests:
+            if dest["code"].strip().upper() in (nz_window.get("focus_codes") or ["AKL", "CHC"]):
+                tasks.append((0, dest, nz_window))
+    seen = set()
+    uniq_tasks = []
+    for pri, dest, w in sorted(tasks, key=lambda x: x[0]):
+        k = (dest["code"], w["id"])
+        if k in seen:
+            continue
+        seen.add(k)
+        uniq_tasks.append((dest, w))
+    for dest, w in uniq_tasks:
+        code = dest["code"].strip().upper()
+        dep_s, ret_s = w["depart"], w["return"]
+        rows = query(code, dep_s, ret_s, limit=10)
+        cands = []
+        for r in rows:
+            t = to_twd(r)
+            if t:
+                cands.append((t, r))
+        if not cands:
+            # 精確日期無快取：退回月份查，篩區間 ±3 天
+            rows = query(code, dep_s[:7], ret_s[:7], limit=30)
+            dep_d = _date.fromisoformat(dep_s)
+            ret_d = _date.fromisoformat(ret_s)
+            for r in rows:
+                t = to_twd(r)
+                if not t:
+                    continue
+                rd, rr = _row_dates(r)
+                try:
+                    rd_d = _date.fromisoformat(rd)
+                    rr_d = _date.fromisoformat(rr) if rr else None
+                except Exception:
+                    continue
+                if abs((rd_d - dep_d).days) > 3:
+                    continue
+                if rr_d and abs((rr_d - ret_d).days) > 3:
+                    continue
+                cands.append((t, r))
+        if not cands:
+            continue
+        twd, row = min(cands, key=lambda x: x[0])
+        rd, rr = _row_dates(row)
+        dest.setdefault("window_prices", {})[w["id"]] = {
+            "price_twd": twd,
+            "source_name": "Aviasales 快取價（近48小時搜尋最低）",
+            "source_url": "https://www.aviasales.com/search/TPE" + code + "1",
+            "checked_date": today,
+            "depart": rd or dep_s,
+            "return": rr or ret_s,
+            "tax_included": True,
+            "note": "指定區間查價（美元換算、含稅），非即時可訂價",
+        }
+        updated += 1
     return updated

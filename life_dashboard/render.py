@@ -56,6 +56,15 @@ a{color:var(--accent);text-decoration:none}
 .value,.label,.note,.alert{overflow-wrap:break-word}
 .section{font-size:15px;font-weight:700;margin:18px 0 10px;scroll-margin-top:64px}
 .search{width:100%;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:12px;padding:12px;font-size:15px;margin-bottom:12px}
+.flight-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.flight-controls select,.flight-controls input[type=date]{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:12px;padding:10px 11px;font-size:14px;min-width:0}
+.flight-controls select{flex:1 1 230px}
+.flight-controls input[type=date]{flex:1 1 140px}
+.flight-controls button{border:1px solid var(--accent);background:var(--surface);color:var(--accent);border-radius:999px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer}
+.flight-controls label{font-size:12px;color:var(--muted)}
+.flight-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.flight-chips button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 11px;font-size:12px;cursor:pointer}
+.flight-chips button.on{border-color:var(--accent);color:var(--accent);font-weight:700}
 .down{color:#159467;font-weight:700}.up{color:#d64545;font-weight:700}.warn{color:#d97706;font-weight:700}
 table{width:100%;border-collapse:collapse;font-size:14px;background:var(--surface)}
 th,td{padding:11px;border-top:1px solid var(--border);text-align:right;vertical-align:top}
@@ -70,7 +79,9 @@ th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:12
 .tab .ic svg{width:16px;height:16px}.section .ic svg{width:20px;height:20px}
 .logo{width:26px;height:26px;object-fit:contain;vertical-align:-7px;margin-right:5px}
 .badge{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:26px;padding:0 5px;border-radius:8px;background:var(--accent);color:var(--on-accent);font-size:11px;font-weight:700;vertical-align:-7px;margin-right:6px}
-.rem{display:inline-block;cursor:pointer;text-decoration:underline;text-underline-offset:3px;margin-right:4px}
+.rem{cursor:pointer;color:var(--accent)}
+.rem-list{margin:6px 0 0;padding-left:20px}
+.rem-list li{margin:3px 0;line-height:1.6}
 .pos{color:#d64545;font-weight:700}.neg{color:#159467;font-weight:700}
 .headrow{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .langsel{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;padding:7px 12px;font-size:13px}
@@ -246,8 +257,167 @@ function filterRows(inputId,listId){
     r.style.display=(!q||r.dataset.search.toLowerCase().includes(q))?'flex':'none';
   });
 }
+/* 機票指定日期比價：區間下拉（連假/紐西蘭專區/彈性最低）+ 自訂日期。
+   價格資料由 Python 嵌入 window.FLIGHTS；靜態頁不能即時抓價，
+   自訂日期只產生 Google Flights/Skyscanner 查價連結。 */
+var FLIGHT_WIN={id:'flex',name:'彈性日期最低（淡季參考）',depart:null,ret:null};
+function flEsc(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function flMoney(n){return 'NT$ '+Number(n).toLocaleString('en-US');}
+function flGfUrl(en,dep,ret){
+  var q='Flights from Taipei to '+en+(dep?(' on '+dep):'')+(ret?(' returning '+ret):'');
+  return 'https://www.google.com/travel/flights?q='+encodeURIComponent(q);
+}
+function flSkyUrl(code,dep,ret){
+  var c=String(code||'').toLowerCase();
+  if(dep&&ret){
+    var f=function(d){return d.replace(/-/g,'').slice(2);};
+    return 'https://www.skyscanner.com.tw/transport/flights/tpet/'+c+'/'+f(dep)+'/'+f(ret)+'/?adultsv2=1&cabinclass=economy&rtn=1';
+  }
+  return 'https://www.skyscanner.com.tw/transport/flights/tpet/'+c+'/';
+}
+function flWinPrice(d,win){
+  if(win.id==='flex'){
+    if(!d.current_price_twd)return null;
+    return {price:d.current_price_twd,source:d.source_name,source_url:d.source_url,
+      checked:d.price_date,depart:d.price_depart,ret:d.price_return,note:d.travel_dates_note};
+  }
+  var wp=(d.window_prices||{})[win.id];
+  if(!wp||!wp.price_twd)return null;
+  return {price:wp.price_twd,source:wp.source_name,source_url:wp.source_url,
+    checked:wp.checked_date,depart:wp.depart||win.depart,ret:wp['return']||win.ret,note:wp.note};
+}
+function flRowHtml(d,win){
+  var wp=flWinPrice(d,win);
+  var st=(d._win_stats||{})[win.id]||{};
+  var priceHtml, noteParts=[];
+  if(win.id!=='flex'&&d.current_price_twd){
+    var vsFlex=wp?Math.round((wp.price-d.current_price_twd)/d.current_price_twd*100):null;
+    noteParts.push('淡季參考（彈性最低）'+flMoney(d.current_price_twd)+(vsFlex!=null?('，本區間 '+(vsFlex>=0?'+':'')+vsFlex+'%'):''));
+  }
+  if(st.last_year){
+    noteParts.push('去年同區間中位數 '+flMoney(st.last_year)+'（'+st.last_year_count+' 筆查價）');
+  }
+  if(wp){
+    priceHtml='<b>'+flMoney(wp.price)+'</b>';
+    if(st.baseline&&st.drop_pct!=null){
+      priceHtml+='<div class="muted">同區間歷史中位數 '+flMoney(st.baseline)+' · <span class="'+(st.drop_pct<0?'down':'up')+'">'+(st.drop_pct>0?'+':'')+st.drop_pct+'%</span></div>'
+        +'<div class="muted">歷次查價 '+(st.prior_count||0)+' 筆'+(st.range?(' · '+flEsc(st.range)):'')+'</div>';
+    }else{
+      priceHtml+='<div><span class="pill">同區間歷史累積中（'+(st.count||0)+' 筆，滿3筆比中位數）</span></div>';
+    }
+    var src=wp.source?flEsc(wp.source):'';
+    if(wp.source_url)src='<a href="'+flEsc(wp.source_url)+'" target="_blank" rel="noopener">'+src+'</a>';
+    var dates=(wp.depart&&wp.ret)?('出發 '+wp.depart+' ~ '+wp.ret):'彈性日期最低';
+    priceHtml+='<div class="muted">'+src+' · 查價 '+flEsc(wp.checked||'')+'<br>'+dates+' · 來回含稅</div>';
+    if(wp.note)noteParts.unshift(wp.note);
+  }else{
+    priceHtml='<b>尚未查證該區間價格</b><div class="muted">點右邊用該日期即時查價</div>';
+  }
+  var gf=flGfUrl(d.city_en||d.city,win.depart,win.ret);
+  var sky=flSkyUrl(d.code,win.depart,win.ret);
+  return '<div class="row" data-search="'+flEsc(d.country+' '+d.city+' '+(d.city_en||'')+' '+(d.code||'')+' '+(d.aliases||''))+'">'
+    +'<div><b>'+flEsc(d.country)+' · '+flEsc(d.city)+(d.code?('（'+flEsc(d.code)+'）'):'')+'</b> <span class="pill">追蹤中</span>'
+    +(noteParts.length?('<div class="muted">'+noteParts.map(flEsc).join('<br>')+'</div>'):'')
+    +'</div><div class="right">'+priceHtml
+    +'<div class="muted"><a href="'+flEsc(gf)+'" target="_blank" rel="noopener">Google Flights 查價</a> · <a href="'+flEsc(sky)+'" target="_blank" rel="noopener">Skyscanner 查價</a></div>'
+    +'</div></div>';
+}
+function renderFlights(){
+  var data=window.FLIGHTS||{destinations:[],windows:[]};
+  var win=FLIGHT_WIN;
+  var dests=(data.destinations||[]).slice();
+  dests.sort(function(a,b){
+    var pa=flWinPrice(a,win),pb=flWinPrice(b,win);
+    var da=((a._win_stats||{})[win.id]||{}).drop_pct,db=((b._win_stats||{})[win.id]||{}).drop_pct;
+    if(da!=null&&db!=null)return da-db;
+    if(da!=null)return -1; if(db!=null)return 1;
+    if(pa&&pb)return pa.price-pb.price;
+    if(pa)return -1; if(pb)return 1;
+    return 0;
+  });
+  var list=document.getElementById('flight-list');
+  if(list)list.innerHTML=dests.map(function(d){return flRowHtml(d,win);}).join('');
+  var note=document.getElementById('flight-win-note');
+  if(note){
+    note.textContent=win.id==='flex'
+      ?'目前看：彈性日期最低（淡季參考）。選上方連假區間，看指定日期的價格與同區間歷史比較。'
+      :('目前看：'+win.name+'，出發 '+(win.depart||'')+' ~ 回程 '+(win.ret||'')+(win.note?('（'+win.note+'）'):'')+'。排序：比同區間歷史跌最多在最上面，其餘依價格低到高，未查證放最後。');
+  }
+  document.querySelectorAll('#flight-catalog .row').forEach(function(r){
+    var gf=r.querySelector('a[data-fl-gf]'),sky=r.querySelector('a[data-fl-sky]');
+    if(gf)gf.href=flGfUrl(r.dataset.en||'',win.depart,win.ret);
+    if(sky)sky.href=flSkyUrl(r.dataset.code||'',win.depart,win.ret);
+  });
+  filterFlights();
+  var lang='zh'; try{lang=localStorage.getItem('life-lang')||'zh';}catch(e){}
+  if(lang!=='zh'&&window.I18N&&I18N[lang]&&!renderFlights._tr){
+    renderFlights._tr=true; try{applyLang(lang);}catch(e){} renderFlights._tr=false;
+  }
+}
+function setFlightWindow(id){
+  var data=window.FLIGHTS||{windows:[]};
+  if(id==='flex'){FLIGHT_WIN={id:'flex',name:'彈性日期最低（淡季參考）',depart:null,ret:null};}
+  else{
+    var w=(data.windows||[]).filter(function(x){return x.id===id;})[0];
+    if(!w)return;
+    FLIGHT_WIN={id:w.id,name:w.name,depart:w.depart,ret:w['return'],note:w.note};
+  }
+  var sel=document.getElementById('flight-window'); if(sel)sel.value=id;
+  document.querySelectorAll('#flight-custom-chips button').forEach(function(b){b.classList.remove('on');});
+  renderFlights();
+}
+function applyCustomFlight(save){
+  var dep=document.getElementById('flight-depart').value;
+  var ret=document.getElementById('flight-return').value;
+  if(!dep||!ret||ret<dep){alert('請選出發與回程日期（回程不能早於出發）');return;}
+  var data=window.FLIGHTS||{windows:[]};
+  var match=(data.windows||[]).filter(function(w){return w.depart===dep&&w['return']===ret;})[0];
+  if(match){setFlightWindow(match.id);return;}
+  FLIGHT_WIN={id:'custom',name:'自訂日期',depart:dep,ret:ret,note:'自訂區間沒有追蹤查價，點連結即時查'};
+  var sel=document.getElementById('flight-window'); if(sel)sel.value='custom';
+  if(save){
+    try{
+      var arr=[]; try{arr=JSON.parse(localStorage.getItem('flight-custom-windows')||'[]');}catch(e2){}
+      if(!Array.isArray(arr))arr=[];
+      arr=arr.filter(function(x){return !(x.depart===dep&&x.ret===ret);});
+      arr.unshift({depart:dep,ret:ret}); arr=arr.slice(0,6);
+      localStorage.setItem('flight-custom-windows',JSON.stringify(arr));
+    }catch(e){}
+    renderCustomChips();
+  }
+  renderFlights();
+}
+function renderCustomChips(){
+  var box=document.getElementById('flight-custom-chips'); if(!box)return;
+  var arr=[]; try{arr=JSON.parse(localStorage.getItem('flight-custom-windows')||'[]');}catch(e){}
+  if(!Array.isArray(arr))arr=[];
+  box.innerHTML=arr.map(function(x,i){
+    return '<button type="button" onclick="useCustomFlight('+i+')">常用 '+flEsc(x.depart)+' ~ '+flEsc(x.ret)+'</button>'
+      +'<button type="button" aria-label="刪除常用區間" onclick="delCustomFlight('+i+')">×</button>';
+  }).join('');
+}
+function useCustomFlight(i){
+  var arr=[]; try{arr=JSON.parse(localStorage.getItem('flight-custom-windows')||'[]');}catch(e){}
+  var x=arr[i]; if(!x)return;
+  document.getElementById('flight-depart').value=x.depart;
+  document.getElementById('flight-return').value=x.ret;
+  applyCustomFlight(false);
+}
+function delCustomFlight(i){
+  try{
+    var arr=JSON.parse(localStorage.getItem('flight-custom-windows')||'[]');
+    if(Array.isArray(arr)){arr.splice(i,1);localStorage.setItem('flight-custom-windows',JSON.stringify(arr));}
+  }catch(e){}
+  renderCustomChips();
+}
+function initFlights(){
+  if(!document.getElementById('flight-list'))return;
+  renderCustomChips();
+  renderFlights();
+}
 function filterFlights(){
-  var q=document.getElementById('flight-q').value.trim().toLowerCase();
+  var qEl=document.getElementById('flight-q'); if(!qEl)return;
+  var q=qEl.value.trim().toLowerCase();
   var shown=0;
   document.querySelectorAll('#flight-list .row').forEach(function(r){
     var ok=!q||r.dataset.search.toLowerCase().includes(q);
@@ -270,8 +440,7 @@ function filterFlights(){
     none.style.display=(q&&!shown)?'block':'none';
     if(q&&!shown){
       var a=document.getElementById('flight-none-link');
-      if(a)a.href='https://www.google.com/travel/flights?q='+
-        encodeURIComponent('Flights from Taipei to '+document.getElementById('flight-q').value.trim());
+      if(a)a.href=flGfUrl(qEl.value.trim(),FLIGHT_WIN.depart,FLIGHT_WIN.ret);
     }
   }
 }
@@ -1866,16 +2035,16 @@ function salOverview(){
   if(SAL.view==='occupation'){
     var occ=salOcc();
     if(occ){
-      v.textContent=occ[0]+' 平均年薪 '+(occ[3]?salFmtAnnual(occ[3]*10000):'—');
-      n.textContent=own?('你的年薪約高於本職類 '+salOccPercentile(occ,own)+'% 受僱員工（估算），點進去看年資階梯')
-        :'點進去搜尋職類、輸入你的薪資與年資，看你在職類的百分位';
+      v.textContent='目前看：'+occ[0]+' 平均年薪 '+(occ[3]?salFmtAnnual(occ[3]*10000):'—');
+      n.textContent=own?('你的年薪約高於本職類 '+salOccPercentile(occ,own)+'% 受僱員工（估算）；點進去可換產業／職類／公司')
+        :'點進去可換產業／職類／公司，輸入你的薪資與年資看百分位';
       return;
     }
   }
   var ind=d.industries[SAL.ind]||d.industries[0];
-  v.textContent=ind.name.replace(/（.*?）/g,'')+' 中位年薪 '+salFmtAnnual(ind.median_wan*10000);
-  n.textContent=own?('你的年薪約高於本行業 '+salPercentile(ind,own)+'% 受僱員工（估算），點進去看分佈與公司排名')
-    :'點進去選行業或職類、輸入你的薪資，看你在行業的百分位';
+  v.textContent='目前看：'+ind.name.replace(/（.*?）/g,'')+' 中位年薪 '+salFmtAnnual(ind.median_wan*10000);
+  n.textContent=own?('你的年薪約高於本行業 '+salPercentile(ind,own)+'% 受僱員工（估算）；點進去可換產業／職類／公司')
+    :'點進去可換產業／職類／公司，輸入你的薪資看百分位';
 }
 function salIndustry(i){SAL.ind=parseInt(i,10)||0;localStorage.setItem('life-salary-industry',String(SAL.ind));salRender();}
 function salMode(m){SAL.mode=m;localStorage.setItem('life-salary-mode',m);salRender();}
@@ -1954,11 +2123,11 @@ function initSalary(){
 
 var I18N = {"en": {"交通": "Transport", "收合細項": "Hide details", "今日高低溫": "Today hi/lo", "體感": "Feels like", "濕度": "Humidity", "風速": "Wind", "未來12小時（氣溫 · 降雨機率）": "Next 12 hours (temp · rain chance)", "未來7天（高低溫 · 降雨機率）": "Next 7 days (hi/lo · rain chance)", "降雨": "Rain", "先顯示台北資料；允許定位後自動改所在地區即時值。": "Taipei shown first; allow location for live local values.", "逐時預報暫缺，定位成功後即時載入。": "Hourly forecast unavailable; loads live after location.", "每日預報暫缺，定位成功後即時載入。": "Daily forecast unavailable; loads live after location.", "生活總覽": "Life Overview", "總覽": "Overview", "錢與房": "Money & Housing", "出行": "Travel", "娛樂": "Entertainment", "民生用品": "Daily Goods", "今日提醒": "Today's reminders", "今日無特別提醒": "No special reminders today", "點看細項": "Details", "點看趨勢": "Trend", "點看比分": "Scores", "點看比價": "Compare", "天氣": "Weather", "所在地區": "Your area", "未來12小時降雨機率最高": "Max rain chance next 12h", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "Allow location to show local temperature and rain chance; Taipei shown until then", "美元匯率": "USD exchange rate", "日圓": "JPY", "歐元": "EUR", "對台幣": "vs TWD", "國際油價（西德州原油）": "Crude oil (WTI)", "布蘭特": "Brent", "國際金價": "Gold price", "盎司": "oz", "桶": "barrel", "換算約": "≈", "錢（參考）": "per qian (ref.)", "便宜機票": "Cheap flights", "目前查到最低": "Lowest found now", "比平常跌最兇": "Biggest drops vs usual", "今日籃球": "Basketball today", "場": "games", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "Scores refresh every minute; Taiwan basketball and other sports in Entertainment", "娛樂精選": "Entertainment picks", "電影": "Movies", "部": "titles", "演唱會": "Concerts", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "Only big or top-rated movies; popular concerts first, singer list later.", "市場 / 超市 / 百貨分欄比": "Market / supermarket / department store", "同品項換算單位價，點進去看三欄比價表。": "Unit prices compared across three channels.", "匯率趨勢（近90日）": "FX trend (90 days)", "油價趨勢（近90日）": "Oil trend (90 days)", "金價趨勢（近90日）": "Gold trend (90 days)", "近90日高": "90-day high", "低": "low", "目前距高點": "From high", "距低點": "from low", "利率（房貸 / 定存 / 信貸）": "Rates (mortgage / deposit / credit)", "房價指數 / 水電價 / 台灣零售油價": "House prices / utilities / Taiwan fuel", "住宅價格指數": "House price index", "地區": "Area", "指數": "Index", "季增減（比上一季）": "QoQ", "年增減（比去年同季）": "YoY", "全國": "Nationwide", "臺北市": "Taipei", "新北市": "New Taipei", "桃園市": "Taoyuan", "臺中市": "Taichung", "臺南市": "Tainan", "高雄市": "Kaohsiung", "新竹地區": "Hsinchu area", "電價（住宅，非夏月）": "Electricity (residential, non-summer)", "水價（台水供水區）": "Water (Taiwan Water area)", "元/度": "NT$/kWh or m³", "台灣零售油價（95無鉛）": "Taiwan fuel (95 unleaded)", "元/公升": "NT$/L", "國道壅塞": "Freeway congestion", "即時路況暫時抓不到": "Live traffic temporarily unavailable", "官方即時路況": "Official live traffic", "搜尋想去的國家或城市": "Search destination country or city", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "Search country/city, e.g. Japan, Tokyo, Vietnam", "價格待更新": "Price pending", "待更新": "Pending", "資料暫缺": "Data unavailable", "來源": "Source", "設定檔資料": "Config data", "資料日期": "Data date", "日期待更新": "Date pending", "籃球（主要）": "Basketball (main)", "台灣職籃": "Taiwan basketball", "其他運動（搜尋隊伍或賽事）": "Other sports (search team/event)", "搜尋其他運動，例如：MLB、英超、隊伍名": "Search other sports, e.g. MLB, EPL, team", "電影精選（只挑大作 / 評價最好）": "Movie picks (big / best-rated)", "演唱會（先列熱門場次）": "Concerts (popular first)", "上映": "Release", "售票/來源": "Tickets/source", "民生用品比價（單位價）": "Daily goods unit-price comparison", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "Search item/channel, e.g. eggs, supermarket", "品項": "Item", "傳統市場": "Traditional market", "超市": "Supermarket", "百貨超市": "Department-store supermarket", "雞蛋": "Eggs", "鮮奶": "Milk", "青菜": "Vegetables", "衛生紙": "Toilet paper", "白米": "Rice", "豬肉": "Pork", "雞肉": "Chicken", "食用油": "Cooking oil", "牛肉": "Beef", "蘋果": "Apples", "香蕉": "Bananas", "馬鈴薯": "Potatoes", "洋蔥": "Onions", "豆腐": "Tofu", "醬油": "Soy sauce", "洗髮精": "Shampoo", "牙膏": "Toothpaste", "咖啡": "Coffee", "每顆": "each", "每公升": "per liter", "每公斤": "per kg", "每抽": "per sheet", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "Item not in catalog yet. Ask Muse to research and add it; try another keyword.", "頁面產生時間": "Generated", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；國際新聞快照約每 30 分鐘更新、頁面每 15 分鐘自動讀取；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "Refresh: rebuilt daily 07:10/08:23/20:54 Taipei; weather (after location) and NBA scores refresh live. Cards are clickable. Every number shows source and date.", "平常價累積中（": "Usual price building (", "/3日）": "/3 days)", "近30日 ": "Last 30 days · ", "日中位數": "-day median", "暫定基準": "Provisional baseline", "正式基準": "Formal baseline", "平常價基準怎麼算？": "How the usual-price baseline works", "台北出發來回含稅；平常價累積中，滿3日啟用暫定基準。": "Round-trip from Taipei, tax incl.; usual-price baseline building (provisional at 3 days)."}, "vi": {"交通": "Giao thông", "收合細項": "Thu gọn", "今日高低溫": "Cao/thấp hôm nay", "體感": "Cảm giác", "濕度": "Độ ẩm", "風速": "Gió", "未來12小時（氣溫 · 降雨機率）": "12 giờ tới (nhiệt độ · khả năng mưa)", "未來7天（高低溫 · 降雨機率）": "7 ngày tới (cao/thấp · khả năng mưa)", "降雨": "Mưa", "先顯示台北資料；允許定位後自動改所在地區即時值。": "Hiện Đài Bắc trước; cho phép vị trí để xem tại chỗ.", "逐時預報暫缺，定位成功後即時載入。": "Chưa có dự báo theo giờ; tải trực tiếp sau khi có vị trí.", "每日預報暫缺，定位成功後即時載入。": "Chưa có dự báo ngày; tải trực tiếp sau khi có vị trí.", "生活總覽": "Tổng quan cuộc sống", "總覽": "Tổng quan", "錢與房": "Tiền & Nhà", "出行": "Di chuyển", "娛樂": "Giải trí", "民生用品": "Hàng thiết yếu", "今日提醒": "Nhắc nhở hôm nay", "今日無特別提醒": "Hôm nay không có nhắc nhở đặc biệt", "點看細項": "Chi tiết", "點看趨勢": "Xu hướng", "點看比分": "Tỷ số", "點看比價": "So sánh giá", "天氣": "Thời tiết", "所在地區": "Khu vực của bạn", "未來12小時降雨機率最高": "Khả năng mưa cao nhất 12 giờ tới", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "Cho phép vị trí để xem nhiệt độ và khả năng mưa tại chỗ; chưa có vị trí thì hiện Đài Bắc", "美元匯率": "Tỷ giá USD", "日圓": "JPY", "歐元": "EUR", "對台幣": "so với TWD", "國際油價（西德州原油）": "Dầu thô (WTI)", "布蘭特": "Brent", "國際金價": "Giá vàng", "盎司": "oz", "桶": "thùng", "換算約": "≈", "錢（參考）": "mỗi chỉ (tham khảo)", "便宜機票": "Vé máy bay rẻ", "目前查到最低": "Thấp nhất hiện tìm thấy", "比平常跌最兇": "Giảm mạnh nhất so với thường", "今日籃球": "Bóng rổ hôm nay", "場": "trận", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "Tỷ số cập nhật mỗi phút; bóng rổ Đài Loan và môn khác ở Giải trí", "娛樂精選": "Giải trí chọn lọc", "電影": "Phim", "部": "phim", "演唱會": "Hòa nhạc", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "Chỉ phim lớn/đánh giá cao; hòa nhạc phổ biến trước, danh sách ca sĩ sau.", "市場 / 超市 / 百貨分欄比": "Chợ / siêu thị / trung tâm thương mại", "同品項換算單位價，點進去看三欄比價表。": "So sánh giá đơn vị ba kênh.", "匯率趨勢（近90日）": "Xu hướng tỷ giá (90 ngày)", "油價趨勢（近90日）": "Xu hướng dầu (90 ngày)", "金價趨勢（近90日）": "Xu hướng vàng (90 ngày)", "近90日高": "Cao nhất 90 ngày", "低": "thấp", "目前距高點": "So với đỉnh", "距低點": "so với đáy", "利率（房貸 / 定存 / 信貸）": "Lãi suất (vay nhà / tiền gửi / tín dụng)", "房價指數 / 水電價 / 台灣零售油價": "Giá nhà / điện nước / xăng Đài Loan", "住宅價格指數": "Chỉ số giá nhà", "地區": "Khu vực", "指數": "Chỉ số", "季增減（比上一季）": "So với quý trước", "年增減（比去年同季）": "So với cùng kỳ năm trước", "全國": "Toàn quốc", "臺北市": "Đài Bắc", "新北市": "Tân Đài Bắc", "桃園市": "Đào Viên", "臺中市": "Đài Trung", "臺南市": "Đài Nam", "高雄市": "Cao Hùng", "新竹地區": "Khu vực Tân Trúc", "電價（住宅，非夏月）": "Điện (hộ gia đình, ngoài hè)", "水價（台水供水區）": "Nước (khu vực Taiwan Water)", "元/度": "NT$/đơn vị", "台灣零售油價（95無鉛）": "Xăng Đài Loan (95)", "元/公升": "NT$/lít", "國道壅塞": "Ùn tắc cao tốc", "即時路況暫時抓不到": "Chưa lấy được giao thông trực tiếp", "官方即時路況": "Giao thông chính thức", "搜尋想去的國家或城市": "Tìm quốc gia hoặc thành phố", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "Tìm quốc gia/thành phố, vd Nhật Bản, Tokyo", "價格待更新": "Giá chờ cập nhật", "待更新": "Chờ cập nhật", "資料暫缺": "Thiếu dữ liệu", "來源": "Nguồn", "設定檔資料": "Dữ liệu cấu hình", "資料日期": "Ngày dữ liệu", "日期待更新": "Ngày chờ cập nhật", "籃球（主要）": "Bóng rổ (chính)", "台灣職籃": "Bóng rổ Đài Loan", "其他運動（搜尋隊伍或賽事）": "Môn khác (tìm đội/sự kiện)", "搜尋其他運動，例如：MLB、英超、隊伍名": "Tìm môn khác, vd MLB, Ngoại hạng Anh", "電影精選（只挑大作 / 評價最好）": "Phim chọn lọc (lớn/đánh giá cao)", "演唱會（先列熱門場次）": "Hòa nhạc (phổ biến trước)", "上映": "Khởi chiếu", "售票/來源": "Vé/nguồn", "民生用品比價（單位價）": "So sánh giá đơn vị hàng thiết yếu", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "Tìm mặt hàng/kênh, vd trứng, siêu thị", "品項": "Mặt hàng", "傳統市場": "Chợ truyền thống", "超市": "Siêu thị", "百貨超市": "Siêu thị trung tâm thương mại", "雞蛋": "Trứng", "鮮奶": "Sữa tươi", "青菜": "Rau", "衛生紙": "Giấy vệ sinh", "白米": "Gạo", "豬肉": "Thịt heo", "雞肉": "Thịt gà", "食用油": "Dầu ăn", "牛肉": "Thịt bò", "蘋果": "Táo", "香蕉": "Chuối", "馬鈴薯": "Khoai tây", "洋蔥": "Hành tây", "豆腐": "Đậu phụ", "醬油": "Nước tương", "洗髮精": "Dầu gội", "牙膏": "Kem đánh răng", "咖啡": "Cà phê", "每顆": "mỗi quả", "每公升": "mỗi lít", "每公斤": "mỗi kg", "每抽": "mỗi tờ", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "Chưa có mặt hàng này. Hãy nhờ Muse tra cứu và thêm; thử từ khóa khác.", "頁面產生時間": "Tạo lúc", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "Cập nhật: dựng lại 07:10/08:23/20:54 giờ Đài Bắc; thời tiết và NBA cập nhật trực tiếp. Thẻ bấm được. Mọi số đều có nguồn và ngày.", "平常價累積中（": "Đang tích lũy giá thường (", "/3日）": "/3 ngày)", "近30日 ": "30 ngày qua · ", "日中位數": " ngày (trung vị)", "暫定基準": "Mốc tạm thời", "正式基準": "Mốc chính thức", "平常價基準怎麼算？": "Cách tính giá thường", "台北出發來回含稅；平常價累積中，滿3日啟用暫定基準。": "Khứ hồi từ Đài Bắc, gồm thuế; đang tích lũy giá thường (3 ngày dùng mốc tạm)."}, "th": {"交通": "การเดินทาง", "收合細項": "ซ่อนรายละเอียด", "今日高低溫": "สูงสุด/ต่ำสุดวันนี้", "體感": "รู้สึกเหมือน", "濕度": "ความชื้น", "風速": "ลม", "未來12小時（氣溫 · 降雨機率）": "12 ชม. ข้างหน้า (อุณหภูมิ · โอกาสฝน)", "未來7天（高低溫 · 降雨機率）": "7 วันข้างหน้า (สูงสุด/ต่ำสุด · โอกาสฝน)", "降雨": "ฝน", "先顯示台北資料；允許定位後自動改所在地區即時值。": "แสดงไทเปก่อน; อนุญาตตำแหน่งเพื่อดูข้อมูลพื้นที่สด", "逐時預報暫缺，定位成功後即時載入。": "ไม่มีพยากรณ์รายชั่วโมง; โหลดสดหลังระบุตำแหน่ง", "每日預報暫缺，定位成功後即時載入。": "ไม่มีพยากรณ์รายวัน; โหลดสดหลังระบุตำแหน่ง", "生活總覽": "ภาพรวมชีวิต", "總覽": "ภาพรวม", "錢與房": "เงินและที่อยู่อาศัย", "出行": "การเดินทาง", "娛樂": "บันเทิง", "民生用品": "สินค้าจำเป็น", "今日提醒": "แจ้งเตือนวันนี้", "今日無特別提醒": "วันนี้ไม่มีแจ้งเตือนพิเศษ", "點看細項": "รายละเอียด", "點看趨勢": "แนวโน้ม", "點看比分": "คะแนน", "點看比價": "เปรียบเทียบราคา", "天氣": "สภาพอากาศ", "所在地區": "พื้นที่ของคุณ", "未來12小時降雨機率最高": "โอกาสฝนสูงสุด 12 ชม. ข้างหน้า", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "อนุญาตตำแหน่งเพื่อดูอุณหภูมิและโอกาสฝนในพื้นที่; หากยังไม่มีจะแสดงไทเป", "美元匯率": "อัตราแลกเปลี่ยน USD", "日圓": "JPY", "歐元": "EUR", "對台幣": "เทียบ TWD", "國際油價（西德州原油）": "น้ำมันดิบ (WTI)", "布蘭特": "Brent", "國際金價": "ราคาทอง", "盎司": "ออนซ์", "桶": "บาร์เรล", "換算約": "≈", "錢（參考）": "ต่อเฉียน (อ้างอิง)", "便宜機票": "ตั๋วเครื่องบินราคาถูก", "目前查到最低": "ถูกสุดที่พบตอนนี้", "比平常跌最兇": "ลดลงมากสุดเทียบราคาปกติ", "今日籃球": "บาสเกตบอลวันนี้", "場": "เกม", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "คะแนนอัปเดตทุกนาที; บาสไต้หวันและกีฬาอื่นในบันเทิง", "娛樂精選": "บันเทิงแนะนำ", "電影": "ภาพยนตร์", "部": "เรื่อง", "演唱會": "คอนเสิร์ต", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "เฉพาะหนังใหญ่/คะแนนสูง; คอนเสิร์ตยอดนิยมก่อน รายชื่อนักร้องทีหลัง", "市場 / 超市 / 百貨分欄比": "ตลาด / ซูเปอร์มาร์เก็ต / ห้างสรรพสินค้า", "同品項換算單位價，點進去看三欄比價表。": "เปรียบเทียบราคาต่อหน่วยสามช่องทาง", "匯率趨勢（近90日）": "แนวโน้มค่าเงิน (90 วัน)", "油價趨勢（近90日）": "แนวโน้มน้ำมัน (90 วัน)", "金價趨勢（近90日）": "แนวโน้มทอง (90 วัน)", "近90日高": "สูงสุด 90 วัน", "低": "ต่ำสุด", "目前距高點": "จากจุดสูงสุด", "距低點": "จากจุดต่ำสุด", "利率（房貸 / 定存 / 信貸）": "อัตราดอกเบี้ย (บ้าน/ฝาก/สินเชื่อ)", "房價指數 / 水電價 / 台灣零售油價": "ราคาบ้าน / ค่าสาธารณูปโภค / น้ำมันไต้หวัน", "住宅價格指數": "ดัชนีราคาบ้าน", "地區": "พื้นที่", "指數": "ดัชนี", "季增減（比上一季）": "เทียบไตรมาสก่อน", "年增減（比去年同季）": "เทียบปีก่อน", "全國": "ทั่วประเทศ", "臺北市": "ไทเป", "新北市": "นิวไทเป", "桃園市": "เถาหยวน", "臺中市": "ไถจง", "臺南市": "ไถหนาน", "高雄市": "เกาสง", "新竹地區": "พื้นที่ซินจู๋", "電價（住宅，非夏月）": "ค่าไฟ (บ้านพัก ไม่ใช่ฤดูร้อน)", "水價（台水供水區）": "ค่าน้ำ (เขต Taiwan Water)", "元/度": "NT$/หน่วย", "台灣零售油價（95無鉛）": "น้ำมันไต้หวัน (95)", "元/公升": "NT$/ลิตร", "國道壅塞": "รถติดทางด่วน", "即時路況暫時抓不到": "ดึงข้อมูลจราจรสดไม่ได้ชั่วคราว", "官方即時路況": "จราจรทางการ", "搜尋想去的國家或城市": "ค้นหาประเทศหรือเมือง", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "ค้นหาประเทศ/เมือง เช่น ญี่ปุ่น โตเกียว", "價格待更新": "ราคารออัปเดต", "待更新": "รออัปเดต", "資料暫缺": "ไม่มีข้อมูล", "來源": "แหล่งที่มา", "設定檔資料": "ข้อมูลตั้งค่า", "資料日期": "วันที่ข้อมูล", "日期待更新": "วันที่รออัปเดต", "籃球（主要）": "บาสเกตบอล (หลัก)", "台灣職籃": "บาสเกตบอลไต้หวัน", "其他運動（搜尋隊伍或賽事）": "กีฬาอื่น (ค้นหาทีม/รายการ)", "搜尋其他運動，例如：MLB、英超、隊伍名": "ค้นหากีฬาอื่น เช่น MLB พรีเมียร์ลีก", "電影精選（只挑大作 / 評價最好）": "หนังแนะนำ (ใหญ่/คะแนนสูง)", "演唱會（先列熱門場次）": "คอนเสิร์ต (ยอดนิยมก่อน)", "上映": "เข้าฉาย", "售票/來源": "ตั๋ว/แหล่งที่มา", "民生用品比價（單位價）": "เปรียบเทียบราคาต่อหน่วยสินค้าจำเป็น", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "ค้นหาสินค้า/ช่องทาง เช่น ไข่ ซูเปอร์มาร์เก็ต", "品項": "สินค้า", "傳統市場": "ตลาดสด", "超市": "ซูเปอร์มาร์เก็ต", "百貨超市": "ซูเปอร์มาร์เก็ตในห้าง", "雞蛋": "ไข่", "鮮奶": "นมสด", "青菜": "ผัก", "衛生紙": "กระดาษชำระ", "白米": "ข้าวสาร", "豬肉": "หมู", "雞肉": "ไก่", "食用油": "น้ำมันพืช", "牛肉": "เนื้อวัว", "蘋果": "แอปเปิล", "香蕉": "กล้วย", "馬鈴薯": "มันฝรั่ง", "洋蔥": "หัวหอม", "豆腐": "เต้าหู้", "醬油": "ซีอิ๊ว", "洗髮精": "แชมพู", "牙膏": "ยาสีฟัน", "咖啡": "กาแฟ", "每顆": "ต่อฟอง/ลูก", "每公升": "ต่อลิตร", "每公斤": "ต่อกก.", "每抽": "ต่อแผ่น", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "ยังไม่มีสินค้านี้ ให้ Muse ค้นและเพิ่ม หรือลองคำอื่น", "頁面產生時間": "สร้างเมื่อ", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "อัปเดต: สร้างใหม่ 07:10/08:23/20:54 เวลาไทเป; สภาพอากาศและ NBA อัปเดตสด การ์ดกดได้ ทุกตัวเลขมีแหล่งและวันที่", "平常價累積中（": "กำลังสะสมราคาปกติ (", "/3日）": "/3 วัน)", "近30日 ": "30 วันล่าสุด · ", "日中位數": " วัน (ค่ามัธยฐาน)", "暫定基準": "เกณฑ์ชั่วคราว", "正式基準": "เกณฑ์ทางการ", "平常價基準怎麼算？": "วิธีคำนวณราคาปกติ", "台北出發來回含稅；平常價累積中，滿3日啟用暫定基準。": "ไป-กลับจากไทเป รวมภาษี; กำลังสะสมราคาปกติ (ครบ 3 วันใช้เกณฑ์ชั่วคราว)"}, "es": {"交通": "Transporte", "收合細項": "Ocultar detalles", "今日高低溫": "Máx/mín hoy", "體感": "Sensación", "濕度": "Humedad", "風速": "Viento", "未來12小時（氣溫 · 降雨機率）": "Próximas 12 h (temp. · prob. lluvia)", "未來7天（高低溫 · 降雨機率）": "Próximos 7 días (máx/mín · prob. lluvia)", "降雨": "Lluvia", "先顯示台北資料；允許定位後自動改所在地區即時值。": "Primero Taipéi; permite ubicación para datos locales en vivo.", "逐時預報暫缺，定位成功後即時載入。": "Sin pronóstico por hora; carga en vivo tras ubicar.", "每日預報暫缺，定位成功後即時載入。": "Sin pronóstico diario; carga en vivo tras ubicar.", "生活總覽": "Resumen de vida", "總覽": "Resumen", "錢與房": "Dinero y vivienda", "出行": "Viajes", "娛樂": "Entretenimiento", "民生用品": "Productos diarios", "今日提醒": "Recordatorios de hoy", "今日無特別提醒": "Sin recordatorios especiales hoy", "點看細項": "Detalles", "點看趨勢": "Tendencia", "點看比分": "Marcadores", "點看比價": "Comparar precios", "天氣": "Clima", "所在地區": "Tu zona", "未來12小時降雨機率最高": "Prob. máx. de lluvia 12 h", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "Permite la ubicación para ver temperatura y lluvia local; mientras tanto, Taipéi", "美元匯率": "Tipo de cambio USD", "日圓": "JPY", "歐元": "EUR", "對台幣": "frente a TWD", "國際油價（西德州原油）": "Petróleo (WTI)", "布蘭特": "Brent", "國際金價": "Precio del oro", "盎司": "onza", "桶": "barril", "換算約": "≈", "錢（參考）": "por qian (ref.)", "便宜機票": "Vuelos baratos", "目前查到最低": "Más barato encontrado", "比平常跌最兇": "Mayores caídas vs habitual", "今日籃球": "Baloncesto hoy", "場": "partidos", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "Marcadores cada minuto; baloncesto de Taiwán y otros deportes en Entretenimiento", "娛樂精選": "Entretenimiento destacado", "電影": "Películas", "部": "títulos", "演唱會": "Conciertos", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "Solo películas grandes o mejor valoradas; conciertos populares primero.", "市場 / 超市 / 百貨分欄比": "Mercado / supermercado / grandes almacenes", "同品項換算單位價，點進去看三欄比價表。": "Precios por unidad en tres canales.", "匯率趨勢（近90日）": "Tendencia FX (90 días)", "油價趨勢（近90日）": "Tendencia petróleo (90 días)", "金價趨勢（近90日）": "Tendencia oro (90 días)", "近90日高": "Máx. 90 días", "低": "mín.", "目前距高點": "Desde el máximo", "距低點": "desde el mínimo", "利率（房貸 / 定存 / 信貸）": "Tasas (hipoteca / depósito / crédito)", "房價指數 / 水電價 / 台灣零售油價": "Vivienda / servicios / combustible Taiwán", "住宅價格指數": "Índice de precios de vivienda", "地區": "Zona", "指數": "Índice", "季增減（比上一季）": "Trimestral", "年增減（比去年同季）": "Interanual", "全國": "Nacional", "臺北市": "Taipéi", "新北市": "Nuevo Taipéi", "桃園市": "Taoyuan", "臺中市": "Taichung", "臺南市": "Tainan", "高雄市": "Kaohsiung", "新竹地區": "Zona de Hsinchu", "電價（住宅，非夏月）": "Electricidad (residencial)", "水價（台水供水區）": "Agua (Taiwan Water)", "元/度": "NT$/unidad", "台灣零售油價（95無鉛）": "Combustible Taiwán (95)", "元/公升": "NT$/L", "國道壅塞": "Congestión en autopista", "即時路況暫時抓不到": "Tráfico en vivo no disponible", "官方即時路況": "Tráfico oficial", "搜尋想去的國家或城市": "Buscar país o ciudad", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "Buscar país/ciudad, ej. Japón, Tokio", "價格待更新": "Precio pendiente", "待更新": "Pendiente", "資料暫缺": "Datos no disponibles", "來源": "Fuente", "設定檔資料": "Datos de configuración", "資料日期": "Fecha de datos", "日期待更新": "Fecha pendiente", "籃球（主要）": "Baloncesto (principal)", "台灣職籃": "Baloncesto de Taiwán", "其他運動（搜尋隊伍或賽事）": "Otros deportes (buscar)", "搜尋其他運動，例如：MLB、英超、隊伍名": "Buscar otros deportes, ej. MLB", "電影精選（只挑大作 / 評價最好）": "Películas (grandes/mejor valoradas)", "演唱會（先列熱門場次）": "Conciertos (populares primero)", "上映": "Estreno", "售票/來源": "Entradas/fuente", "民生用品比價（單位價）": "Comparación de precios por unidad", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "Buscar producto/canal, ej. huevos", "品項": "Producto", "傳統市場": "Mercado tradicional", "超市": "Supermercado", "百貨超市": "Supermercado de grandes almacenes", "雞蛋": "Huevos", "鮮奶": "Leche", "青菜": "Verduras", "衛生紙": "Papel higiénico", "白米": "Arroz", "豬肉": "Cerdo", "雞肉": "Pollo", "食用油": "Aceite de cocina", "牛肉": "Carne de res", "蘋果": "Manzanas", "香蕉": "Plátanos", "馬鈴薯": "Papas", "洋蔥": "Cebollas", "豆腐": "Tofu", "醬油": "Salsa de soja", "洗髮精": "Champú", "牙膏": "Pasta dental", "咖啡": "Café", "每顆": "cada uno", "每公升": "por litro", "每公斤": "por kg", "每抽": "por hoja", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "Producto aún no catalogado. Pide a Muse que lo investigue y añada.", "頁面產生時間": "Generado", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "Actualización: reconstruido 07:10/08:23/20:54 Taipéi; clima y NBA en vivo. Tarjetas clicables.", "平常價累積中（": "Precio habitual en acumulación (", "/3日）": "/3 días)", "近30日 ": "Últimos 30 días · ", "日中位數": " días (mediana)", "暫定基準": "Base provisional", "正式基準": "Base formal", "平常價基準怎麼算？": "Cómo se calcula el precio habitual", "台北出發來回含稅；平常價累積中，滿3日啟用暫定基準。": "Ida y vuelta desde Taipéi, impuestos incl.; precio habitual en acumulación (provisional a los 3 días)."}, "de": {"交通": "Verkehr", "收合細項": "Details ausblenden", "今日高低溫": "Heute Hoch/Tief", "體感": "Gefühlt", "濕度": "Feuchte", "風速": "Wind", "未來12小時（氣溫 · 降雨機率）": "Nächste 12 Std. (Temp. · Regenwahrsch.)", "未來7天（高低溫 · 降雨機率）": "Nächste 7 Tage (Hoch/Tief · Regenwahrsch.)", "降雨": "Regen", "先顯示台北資料；允許定位後自動改所在地區即時值。": "Zuerst Taipeh; Standort erlauben für Live-Werte vor Ort.", "逐時預報暫缺，定位成功後即時載入。": "Stundenprognose fehlt; lädt live nach Standort.", "每日預報暫缺，定位成功後即時載入。": "Tagesprognose fehlt; lädt live nach Standort.", "生活總覽": "Lebensübersicht", "總覽": "Übersicht", "錢與房": "Geld & Wohnen", "出行": "Unterwegs", "娛樂": "Unterhaltung", "民生用品": "Alltagsgüter", "今日提醒": "Heutige Hinweise", "今日無特別提醒": "Heute keine besonderen Hinweise", "點看細項": "Details", "點看趨勢": "Trend", "點看比分": "Ergebnisse", "點看比價": "Preise vergleichen", "天氣": "Wetter", "所在地區": "Ihre Region", "未來12小時降雨機率最高": "Max. Regenwahrscheinlichkeit 12 Std.", "允許定位後自動改顯示所在地區氣溫與降雨機率；未定位先顯示台北": "Standort erlauben für lokale Temperatur und Regen; sonst Taipeh", "美元匯率": "USD-Wechselkurs", "日圓": "JPY", "歐元": "EUR", "對台幣": "gegen TWD", "國際油價（西德州原油）": "Rohöl (WTI)", "布蘭特": "Brent", "國際金價": "Goldpreis", "盎司": "Unze", "桶": "Barrel", "換算約": "≈", "錢（參考）": "pro Qian (Ref.)", "便宜機票": "Günstige Flüge", "目前查到最低": "Günstigster gefunden", "比平常跌最兇": "Größte Rückgänge", "今日籃球": "Basketball heute", "場": "Spiele", "開頁後每分鐘即時刷新比分；台灣職籃與其他運動也在娛樂分頁": "Ergebnisse minütlich; Taiwan-Basketball und andere Sportarten unter Unterhaltung", "娛樂精選": "Unterhaltungs-Highlights", "電影": "Filme", "部": "Titel", "演唱會": "Konzerte", "電影只挑大作／高評價；演唱會先列熱門場次，歌手名單之後再給。": "Nur große oder topbewertete Filme; beliebte Konzerte zuerst.", "市場 / 超市 / 百貨分欄比": "Markt / Supermarkt / Kaufhaus", "同品項換算單位價，點進去看三欄比價表。": "Stückpreise in drei Kanälen.", "匯率趨勢（近90日）": "Wechselkurstrend (90 Tage)", "油價趨勢（近90日）": "Öltrend (90 Tage)", "金價趨勢（近90日）": "Goldtrend (90 Tage)", "近90日高": "90-Tage-Hoch", "低": "Tief", "目前距高點": "Vom Hoch", "距低點": "vom Tief", "利率（房貸 / 定存 / 信貸）": "Zinsen (Hypothek / Einlage / Kredit)", "房價指數 / 水電價 / 台灣零售油價": "Hauspreise / Nebenkosten / Kraftstoff Taiwan", "住宅價格指數": "Hauspreisindex", "地區": "Region", "指數": "Index", "季增減（比上一季）": "Quartal", "年增減（比去年同季）": "Jahr", "全國": "Landesweit", "臺北市": "Taipeh", "新北市": "Neu-Taipeh", "桃園市": "Taoyuan", "臺中市": "Taichung", "臺南市": "Tainan", "高雄市": "Kaohsiung", "新竹地區": "Region Hsinchu", "電價（住宅，非夏月）": "Strom (Haushalt)", "水價（台水供水區）": "Wasser (Taiwan Water)", "元/度": "NT$/Einheit", "台灣零售油價（95無鉛）": "Kraftstoff Taiwan (95)", "元/公升": "NT$/L", "國道壅塞": "Autobahnstau", "即時路況暫時抓不到": "Live-Verkehr vorübergehend nicht verfügbar", "官方即時路況": "Offizieller Live-Verkehr", "搜尋想去的國家或城市": "Land oder Stadt suchen", "搜尋國家或城市，例如：日本、東京、越南、澳洲": "Land/Stadt suchen, z. B. Japan, Tokio", "價格待更新": "Preis ausstehend", "待更新": "Ausstehend", "資料暫缺": "Daten nicht verfügbar", "來源": "Quelle", "設定檔資料": "Konfigurationsdaten", "資料日期": "Datendatum", "日期待更新": "Datum ausstehend", "籃球（主要）": "Basketball (Haupt)", "台灣職籃": "Taiwan-Basketball", "其他運動（搜尋隊伍或賽事）": "Andere Sportarten (Suche)", "搜尋其他運動，例如：MLB、英超、隊伍名": "Andere Sportarten suchen, z. B. MLB", "電影精選（只挑大作 / 評價最好）": "Filmauswahl (groß/topbewertet)", "演唱會（先列熱門場次）": "Konzerte (beliebte zuerst)", "上映": "Start", "售票/來源": "Tickets/Quelle", "民生用品比價（單位價）": "Stückpreisvergleich", "搜尋品項或通路，例如：雞蛋、全聯、市場、百貨": "Artikel/Kanal suchen, z. B. Eier", "品項": "Artikel", "傳統市場": "Traditioneller Markt", "超市": "Supermarkt", "百貨超市": "Kaufhaus-Supermarkt", "雞蛋": "Eier", "鮮奶": "Milch", "青菜": "Gemüse", "衛生紙": "Toilettenpapier", "白米": "Reis", "豬肉": "Schweinefleisch", "雞肉": "Hähnchen", "食用油": "Speiseöl", "牛肉": "Rindfleisch", "蘋果": "Äpfel", "香蕉": "Bananen", "馬鈴薯": "Kartoffeln", "洋蔥": "Zwiebeln", "豆腐": "Tofu", "醬油": "Sojasauce", "洗髮精": "Shampoo", "牙膏": "Zahnpasta", "咖啡": "Kaffee", "每顆": "Stück", "每公升": "pro Liter", "每公斤": "pro kg", "每抽": "pro Blatt", "查無此品項。目前清單還沒有這個品項，可以請 Muse 新增查證後加入；先換個關鍵字試試。": "Artikel noch nicht im Katalog. Muse kann ihn recherchieren und hinzufügen.", "頁面產生時間": "Erstellt", "刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。": "Aktualisierung: täglich 07:10/08:23/20:54 Taipeh neu erstellt; Wetter und NBA live. Karten anklickbar.", "平常價累積中（": "Üblicher Preis wird gesammelt (", "/3日）": "/3 Tage)", "近30日 ": "Letzte 30 Tage · ", "日中位數": " Tage (Median)", "暫定基準": "Vorläufige Basis", "正式基準": "Formale Basis", "平常價基準怎麼算？": "So wird der übliche Preis berechnet", "台北出發來回含稅；平常價累積中，滿3日啟用暫定基準。": "Hin und zurück ab Taipeh, inkl. Steuern; üblicher Preis wird gesammelt (vorläufig ab 3 Tagen)."}};
 /* 時尚標籤六語（穿搭單品/理由句為繁中，英文介面另有配色名英文） */
-Object.assign(I18N.en,{"時尚":"Fashion","今日推薦配色":"Today's palette","點看穿搭":"Outfits","今日穿搭建議":"Today's outfit ideas","日常休閒":"Casual","上班通勤":"Work commute","約會／外出":"Date / outing","男裝":"Men","女裝":"Women","配色靈感":"Color inspiration","主色":"Main","輔色":"Sub","點綴色":"Accent","自由搭配器":"Free outfit mixer","上衣":"Top","外套":"Outer","下身":"Bottom","鞋子":"Shoes","配件":"Accessory","收藏這套":"Save this outfit","我的收藏":"My saved outfits","配色評分":"Color score","依天氣給三套，男女可切換；點進去自己搭配。":"Three weather-based outfits, men/women switchable; tap to mix your own.","今日配色靈感":"Today's color inspiration","模特兒預覽":"Model preview","與你的搭配接近度":"Match with your outfit","你選的單品":"Your picks","示意圖預覽（你選的五件穿起來）":"Illustration preview (your 5 picks)","最接近的真人穿搭照":"Closest real outfit photo","搭配預覽":"Outfit preview"});
-Object.assign(I18N.vi,{"時尚":"Thời trang","今日推薦配色":"Phối màu hôm nay","點看穿搭":"Xem trang phục","今日穿搭建議":"Gợi ý trang phục hôm nay","日常休閒":"Thường ngày","上班通勤":"Đi làm","約會／外出":"Hẹn hò / ra ngoài","男裝":"Nam","女裝":"Nữ","配色靈感":"Cảm hứng phối màu","主色":"Màu chính","輔色":"Màu phụ","點綴色":"Màu nhấn","自由搭配器":"Tự phối tự do","上衣":"Áo","外套":"Áo khoác","下身":"Quần/váy","鞋子":"Giày","配件":"Phụ kiện","收藏這套":"Lưu bộ này","我的收藏":"Bộ đã lưu","配色評分":"Điểm phối màu","依天氣給三套，男女可切換；點進去自己搭配。":"Ba bộ theo thời tiết, chuyển nam/nữ; chạm để tự phối.","今日配色靈感":"Phối màu hôm nay","模特兒預覽":"Xem người mẫu","與你的搭配接近度":"Độ giống bộ của bạn","你選的單品":"Món bạn chọn","示意圖預覽（你選的五件穿起來）":"Xem minh họa (5 món bạn chọn)","最接近的真人穿搭照":"Ảnh thật gần nhất","搭配預覽":"Xem bộ phối"});
-Object.assign(I18N.th,{"時尚":"แฟชั่น","今日推薦配色":"โทนสีวันนี้","點看穿搭":"ดูชุด","今日穿搭建議":"ไอเดียแต่งตัววันนี้","日常休閒":"ลำลอง","上班通勤":"ไปทำงาน","約會／外出":"เดท / ออกไปข้างนอก","男裝":"ผู้ชาย","女裝":"ผู้หญิง","配色靈感":"ไอเดียโทนสี","主色":"สีหลัก","輔色":"สีรอง","點綴色":"สีเน้น","自由搭配器":"จัดชุดอิสระ","上衣":"เสื้อ","外套":"เสื้อคลุม","下身":"ท่อนล่าง","鞋子":"รองเท้า","配件":"เครื่องประดับ","收藏這套":"บันทึกชุดนี้","我的收藏":"ชุดที่บันทึก","配色評分":"คะแนนโทนสี","依天氣給三套，男女可切換；點進去自己搭配。":"สามชุดตามอากาศ สลับชาย/หญิง แตะเพื่อจัดเอง","今日配色靈感":"โทนสีวันนี้","模特兒預覽":"ดูนางแบบ","與你的搭配接近度":"ความใกล้เคียงกับชุดของคุณ","你選的單品":"ชิ้นที่คุณเลือก","示意圖預覽（你選的五件穿起來）":"ภาพตัวอย่าง (5 ชิ้นที่คุณเลือก)","最接近的真人穿搭照":"ภาพจริงที่ใกล้เคียงที่สุด","搭配預覽":"ดูตัวอย่างชุด"});
-Object.assign(I18N.es,{"時尚":"Moda","今日推薦配色":"Paleta de hoy","點看穿搭":"Ver conjuntos","今日穿搭建議":"Ideas de hoy","日常休閒":"Casual","上班通勤":"Trabajo","約會／外出":"Cita / salida","男裝":"Hombre","女裝":"Mujer","配色靈感":"Inspiración de color","主色":"Principal","輔色":"Secundario","點綴色":"Acento","自由搭配器":"Mezclador libre","上衣":"Parte superior","外套":"Abrigo","下身":"Parte inferior","鞋子":"Zapatos","配件":"Accesorio","收藏這套":"Guardar conjunto","我的收藏":"Mis conjuntos","配色評分":"Puntuación de color","依天氣給三套，男女可切換；點進去自己搭配。":"Tres conjuntos según el clima, hombre/mujer; toca para crear el tuyo.","今日配色靈感":"Inspiración de color de hoy","模特兒預覽":"Vista del modelo","與你的搭配接近度":"Parecido con tu conjunto","你選的單品":"Tus elecciones","示意圖預覽（你選的五件穿起來）":"Vista ilustrada (tus 5 prendas)","最接近的真人穿搭照":"Foto real más parecida","搭配預覽":"Vista del conjunto"});
-Object.assign(I18N.de,{"時尚":"Mode","今日推薦配色":"Farbpalette heute","點看穿搭":"Outfits ansehen","今日穿搭建議":"Outfit-Ideen heute","日常休閒":"Lässig","上班通勤":"Arbeit","約會／外出":"Date / Ausgehen","男裝":"Herren","女裝":"Damen","配色靈感":"Farbinspiration","主色":"Hauptfarbe","輔色":"Nebenfarbe","點綴色":"Akzent","自由搭配器":"Freier Outfit-Mixer","上衣":"Oberteil","外套":"Jacke","下身":"Unterteil","鞋子":"Schuhe","配件":"Accessoire","收藏這套":"Outfit speichern","我的收藏":"Gespeicherte Outfits","配色評分":"Farbwertung","依天氣給三套，男女可切換；點進去自己搭配。":"Drei Outfits nach Wetter, Herren/Damen umschaltbar; tippen zum Selbermischen.","今日配色靈感":"Farbidee heute","模特兒預覽":"Modelvorschau","與你的搭配接近度":"Ähnlichkeit mit deinem Outfit","你選的單品":"Deine Auswahl","示意圖預覽（你選的五件穿起來）":"Illustrationsvorschau (deine 5 Teile)","最接近的真人穿搭照":"Ähnlichstes echtes Outfitfoto","搭配預覽":"Outfitvorschau"});
+Object.assign(I18N.en,{"穿搭":"Outfits","今日推薦配色":"Today's palette","點看穿搭":"Outfits","今日穿搭建議":"Today's outfit ideas","日常休閒":"Casual","上班通勤":"Work commute","約會／外出":"Date / outing","男裝":"Men","女裝":"Women","配色靈感":"Color inspiration","主色":"Main","輔色":"Sub","點綴色":"Accent","自由搭配器":"Free outfit mixer","上衣":"Top","外套":"Outer","下身":"Bottom","鞋子":"Shoes","配件":"Accessory","收藏這套":"Save this outfit","我的收藏":"My saved outfits","配色評分":"Color score","依天氣給三套，男女可切換；點進去自己搭配。":"Three weather-based outfits, men/women switchable; tap to mix your own.","今日配色靈感":"Today's color inspiration","模特兒預覽":"Model preview","與你的搭配接近度":"Match with your outfit","你選的單品":"Your picks","示意圖預覽（你選的五件穿起來）":"Illustration preview (your 5 picks)","最接近的真人穿搭照":"Closest real outfit photo","搭配預覽":"Outfit preview"});
+Object.assign(I18N.vi,{"穿搭":"Phối đồ","今日推薦配色":"Phối màu hôm nay","點看穿搭":"Xem trang phục","今日穿搭建議":"Gợi ý trang phục hôm nay","日常休閒":"Thường ngày","上班通勤":"Đi làm","約會／外出":"Hẹn hò / ra ngoài","男裝":"Nam","女裝":"Nữ","配色靈感":"Cảm hứng phối màu","主色":"Màu chính","輔色":"Màu phụ","點綴色":"Màu nhấn","自由搭配器":"Tự phối tự do","上衣":"Áo","外套":"Áo khoác","下身":"Quần/váy","鞋子":"Giày","配件":"Phụ kiện","收藏這套":"Lưu bộ này","我的收藏":"Bộ đã lưu","配色評分":"Điểm phối màu","依天氣給三套，男女可切換；點進去自己搭配。":"Ba bộ theo thời tiết, chuyển nam/nữ; chạm để tự phối.","今日配色靈感":"Phối màu hôm nay","模特兒預覽":"Xem người mẫu","與你的搭配接近度":"Độ giống bộ của bạn","你選的單品":"Món bạn chọn","示意圖預覽（你選的五件穿起來）":"Xem minh họa (5 món bạn chọn)","最接近的真人穿搭照":"Ảnh thật gần nhất","搭配預覽":"Xem bộ phối"});
+Object.assign(I18N.th,{"穿搭":"การแต่งตัว","今日推薦配色":"โทนสีวันนี้","點看穿搭":"ดูชุด","今日穿搭建議":"ไอเดียแต่งตัววันนี้","日常休閒":"ลำลอง","上班通勤":"ไปทำงาน","約會／外出":"เดท / ออกไปข้างนอก","男裝":"ผู้ชาย","女裝":"ผู้หญิง","配色靈感":"ไอเดียโทนสี","主色":"สีหลัก","輔色":"สีรอง","點綴色":"สีเน้น","自由搭配器":"จัดชุดอิสระ","上衣":"เสื้อ","外套":"เสื้อคลุม","下身":"ท่อนล่าง","鞋子":"รองเท้า","配件":"เครื่องประดับ","收藏這套":"บันทึกชุดนี้","我的收藏":"ชุดที่บันทึก","配色評分":"คะแนนโทนสี","依天氣給三套，男女可切換；點進去自己搭配。":"สามชุดตามอากาศ สลับชาย/หญิง แตะเพื่อจัดเอง","今日配色靈感":"โทนสีวันนี้","模特兒預覽":"ดูนางแบบ","與你的搭配接近度":"ความใกล้เคียงกับชุดของคุณ","你選的單品":"ชิ้นที่คุณเลือก","示意圖預覽（你選的五件穿起來）":"ภาพตัวอย่าง (5 ชิ้นที่คุณเลือก)","最接近的真人穿搭照":"ภาพจริงที่ใกล้เคียงที่สุด","搭配預覽":"ดูตัวอย่างชุด"});
+Object.assign(I18N.es,{"穿搭":"Atuendos","今日推薦配色":"Paleta de hoy","點看穿搭":"Ver conjuntos","今日穿搭建議":"Ideas de hoy","日常休閒":"Casual","上班通勤":"Trabajo","約會／外出":"Cita / salida","男裝":"Hombre","女裝":"Mujer","配色靈感":"Inspiración de color","主色":"Principal","輔色":"Secundario","點綴色":"Acento","自由搭配器":"Mezclador libre","上衣":"Parte superior","外套":"Abrigo","下身":"Parte inferior","鞋子":"Zapatos","配件":"Accesorio","收藏這套":"Guardar conjunto","我的收藏":"Mis conjuntos","配色評分":"Puntuación de color","依天氣給三套，男女可切換；點進去自己搭配。":"Tres conjuntos según el clima, hombre/mujer; toca para crear el tuyo.","今日配色靈感":"Inspiración de color de hoy","模特兒預覽":"Vista del modelo","與你的搭配接近度":"Parecido con tu conjunto","你選的單品":"Tus elecciones","示意圖預覽（你選的五件穿起來）":"Vista ilustrada (tus 5 prendas)","最接近的真人穿搭照":"Foto real más parecida","搭配預覽":"Vista del conjunto"});
+Object.assign(I18N.de,{"穿搭":"Outfits","今日推薦配色":"Farbpalette heute","點看穿搭":"Outfits ansehen","今日穿搭建議":"Outfit-Ideen heute","日常休閒":"Lässig","上班通勤":"Arbeit","約會／外出":"Date / Ausgehen","男裝":"Herren","女裝":"Damen","配色靈感":"Farbinspiration","主色":"Hauptfarbe","輔色":"Nebenfarbe","點綴色":"Akzent","自由搭配器":"Freier Outfit-Mixer","上衣":"Oberteil","外套":"Jacke","下身":"Unterteil","鞋子":"Schuhe","配件":"Accessoire","收藏這套":"Outfit speichern","我的收藏":"Gespeicherte Outfits","配色評分":"Farbwertung","依天氣給三套，男女可切換；點進去自己搭配。":"Drei Outfits nach Wetter, Herren/Damen umschaltbar; tippen zum Selbermischen.","今日配色靈感":"Farbidee heute","模特兒預覽":"Modelvorschau","與你的搭配接近度":"Ähnlichkeit mit deinem Outfit","你選的單品":"Deine Auswahl","示意圖預覽（你選的五件穿起來）":"Illustrationsvorschau (deine 5 Teile)","最接近的真人穿搭照":"Ähnlichstes echtes Outfitfoto","搭配預覽":"Outfitvorschau"});
 
 /* 時尚季節選項六語 */
 Object.assign(I18N.en,{"春季":"Spring","夏季":"Summer","秋季":"Autumn","冬季":"Winter","選項":"options","當季流行色":"Season trend colors","流行色":"Trend","換顏色":"Recolor","收藏款（非當季）":"Saved (off-season)","選項是預先準備的季節庫，依日期自動切換，不是即時抓時尚新聞。":"Options come from a prepared seasonal library that switches by date, not live fashion news.","先選款式，再點色票換顏色；標「流行色」的是當季流行色款式。":"Pick a style, then tap a swatch to recolor; Trend marks this season's colors."});
@@ -1971,6 +2140,18 @@ Object.assign(I18N.vi,{"追蹤中":"Đang theo dõi","目錄 · 未每日追蹤"
 Object.assign(I18N.th,{"追蹤中":"ติดตามอยู่","目錄 · 未每日追蹤":"แคตตาล็อก · ไม่ติดตามรายวัน","搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL":"ค้นหาประเทศ เมือง หรือรหัสสนามบิน เช่น นิวซีแลนด์ โอ๊คแลนด์ AKL"});
 Object.assign(I18N.es,{"追蹤中":"En seguimiento","目錄 · 未每日追蹤":"Catálogo · sin seguimiento diario","搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL":"Buscar país, ciudad o código, ej. Nueva Zelanda, Auckland, AKL"});
 Object.assign(I18N.de,{"追蹤中":"Verfolgt","目錄 · 未每日追蹤":"Katalog · nicht täglich verfolgt","搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL":"Land, Stadt oder Flughafencode suchen, z. B. Neuseeland, Auckland, AKL"});
+/* 機票指定日期比價標籤六語（目的地/區間名原文，動態說明句為繁中） */
+Object.assign(I18N.en,{"指定出發區間":"Departure window","彈性日期最低（淡季參考）":"Flexible lowest (off-season ref.)","尚未查證該區間價格":"No verified fare for this window yet","自訂日期":"Custom dates","套用自訂日期":"Apply custom dates","存成常用區間":"Save window","紐西蘭專區":"New Zealand focus","同區間歷史中位數":"Same-window history median","去年同區間中位數":"Same window last year (median)","淡季參考（彈性最低）":"Off-season ref. (flexible lowest)","來回含稅":"Round-trip, tax incl.","Google Flights 查價":"Check on Google Flights","Skyscanner 查價":"Check on Skyscanner","便宜機票 · 指定區間比同區間歷史跌最多":"Flights · biggest drop vs same-window history","便宜機票 · 彈性日期最低（淡季參考）":"Flights · flexible lowest (off-season ref.)"});
+Object.assign(I18N.vi,{"指定出發區間":"Khoảng ngày đi","彈性日期最低（淡季參考）":"Thấp nhất linh hoạt (tham khảo thấp điểm)","尚未查證該區間價格":"Chưa có giá đã kiểm chứng cho khoảng này","自訂日期":"Ngày tự chọn","套用自訂日期":"Áp dụng ngày tự chọn","存成常用區間":"Lưu khoảng","紐西蘭專區":"Chuyên mục New Zealand","同區間歷史中位數":"Trung vị lịch sử cùng khoảng","去年同區間中位數":"Cùng khoảng năm ngoái (trung vị)","淡季參考（彈性最低）":"Tham khảo thấp điểm","來回含稅":"Khứ hồi gồm thuế","Google Flights 查價":"Xem Google Flights","Skyscanner 查價":"Xem Skyscanner"});
+Object.assign(I18N.th,{"指定出發區間":"ช่วงวันเดินทาง","彈性日期最低（淡季參考）":"ถูกสุดแบบยืดหยุ่น (อ้างอิงนอกฤดู)","尚未查證該區間價格":"ยังไม่มีราคาที่ตรวจสอบสำหรับช่วงนี้","自訂日期":"วันที่กำหนดเอง","套用自訂日期":"ใช้วันที่กำหนดเอง","存成常用區間":"บันทึกช่วง","紐西蘭專區":"นิวซีแลนด์","同區間歷史中位數":"ค่ามัธยฐานประวัติช่วงเดียวกัน","去年同區間中位數":"ช่วงเดียวกันปีก่อน (มัธยฐาน)","淡季參考（彈性最低）":"อ้างอิงนอกฤดู","來回含稅":"ไป-กลับรวมภาษี","Google Flights 查價":"เช็ก Google Flights","Skyscanner 查價":"เช็ก Skyscanner"});
+Object.assign(I18N.es,{"指定出發區間":"Ventana de salida","彈性日期最低（淡季參考）":"Mínimo flexible (ref. temporada baja)","尚未查證該區間價格":"Sin precio verificado para esta ventana","自訂日期":"Fechas personalizadas","套用自訂日期":"Aplicar fechas","存成常用區間":"Guardar ventana","紐西蘭專區":"Nueva Zelanda","同區間歷史中位數":"Mediana histórica de la ventana","去年同區間中位數":"Misma ventana año pasado (mediana)","淡季參考（彈性最低）":"Ref. temporada baja","來回含稅":"Ida y vuelta, impuestos incl.","Google Flights 查價":"Ver en Google Flights","Skyscanner 查價":"Ver en Skyscanner"});
+Object.assign(I18N.de,{"指定出發區間":"Abreisefenster","彈性日期最低（淡季參考）":"Flexibles Minimum (Nebensaison-Ref.)","尚未查證該區間價格":"Noch kein geprüfter Preis für dieses Fenster","自訂日期":"Eigene Daten","套用自訂日期":"Daten übernehmen","存成常用區間":"Fenster speichern","紐西蘭專區":"Neuseeland","同區間歷史中位數":"Median der Fensterhistorie","去年同區間中位數":"Gleiches Fenster Vorjahr (Median)","淡季參考（彈性最低）":"Nebensaison-Ref.","來回含稅":"Hin und zurück inkl. Steuern","Google Flights 查價":"Bei Google Flights prüfen","Skyscanner 查價":"Bei Skyscanner prüfen"});
+/* 今日重點/薪資查詢/穿搭標籤六語 */
+Object.assign(I18N.en,{"今日重點（變動較大的排前面）":"Today's highlights (biggest movers first)","薪資查詢":"Salary lookup","選行業":"Industry","穿搭":"Outfits"});
+Object.assign(I18N.vi,{"今日重點（變動較大的排前面）":"Điểm nổi bật hôm nay (biến động lớn trước)","薪資查詢":"Tra cứu lương","選行業":"Ngành","穿搭":"Phối đồ"});
+Object.assign(I18N.th,{"今日重點（變動較大的排前面）":"ไฮไลต์วันนี้ (เปลี่ยนแปลงมากก่อน)","薪資查詢":"ค้นหาเงินเดือน","選行業":"อุตสาหกรรม","穿搭":"การแต่งตัว"});
+Object.assign(I18N.es,{"今日重點（變動較大的排前面）":"Destacados de hoy (mayores cambios primero)","薪資查詢":"Consulta salarial","選行業":"Sector","穿搭":"Atuendos"});
+Object.assign(I18N.de,{"今日重點（變動較大的排前面）":"Highlights heute (größte Bewegungen zuerst)","薪資查詢":"Gehaltsabfrage","選行業":"Branche","穿搭":"Outfits"});
 /* 國際新聞標籤六語（新聞標題/摘要原文不翻譯） */
 Object.assign(I18N.en,{"國際新聞":"World News","點看新聞":"News","全部":"All","國際政治":"World politics","經濟":"Economy","科技":"Technology","氣候災害":"Climate & disasters","其他國際":"Other world","只收通訊社與公共媒體，點標題看原文。":"Wire services and public media only; tap a headline for the original.","來源與篩選原則":"Sources & selection principles"});
 Object.assign(I18N.vi,{"國際新聞":"Tin quốc tế","點看新聞":"Xem tin","全部":"Tất cả","國際政治":"Chính trị quốc tế","經濟":"Kinh tế","科技":"Công nghệ","氣候災害":"Khí hậu & thiên tai","其他國際":"Quốc tế khác","只收通訊社與公共媒體，點標題看原文。":"Chỉ hãng thông tấn và truyền thông công cộng; chạm tiêu đề để xem gốc.","來源與篩選原則":"Nguồn & nguyên tắc chọn tin"});
@@ -1988,11 +2169,11 @@ Object.assign(I18N.vi,{"淺色":"Sáng","深色":"Tối","跟隨系統":"Theo h�
 Object.assign(I18N.th,{"淺色":"สว่าง","深色":"มืด","跟隨系統":"ตามระบบ"});
 Object.assign(I18N.es,{"淺色":"Claro","深色":"Oscuro","跟隨系統":"Automático"});
 Object.assign(I18N.de,{"淺色":"Hell","深色":"Dunkel","跟隨系統":"Automatisch"});
-Object.assign(I18N.en,{"經濟":"Economy","房市":"Housing","今日重點（異常的排前面）":"Today's highlights (unusual first)","排序規則怎麼定？":"How sorting works","經濟指標":"Economic indicators","比特幣 / 天然氣 / 銅":"Bitcoin / Natural gas / Copper","水電價":"Utilities","房價指數（六都 + 新竹）":"House prices (6 metros + Hsinchu)","房貸利率":"Mortgage rate","租金 / 交易量 / 供給 / 預售屋":"Rent / volume / supply / presale","油價（國際原油趨勢 + 台灣零售油價）":"Oil (crude trend + Taiwan fuel)"});
-Object.assign(I18N.vi,{"經濟":"Kinh tế","房市":"Bất động sản","今日重點（異常的排前面）":"Điểm nổi bật hôm nay","排序規則怎麼定？":"Cách sắp xếp","經濟指標":"Chỉ số kinh tế","比特幣 / 天然氣 / 銅":"Bitcoin / Khí đốt / Đồng","水電價":"Điện nước","房價指數（六都 + 新竹）":"Chỉ số giá nhà","房貸利率":"Lãi vay mua nhà","租金 / 交易量 / 供給 / 預售屋":"Thuê / giao dịch / nguồn cung","油價（國際原油趨勢 + 台灣零售油價）":"Dầu (thô + bán lẻ Đài Loan)"});
-Object.assign(I18N.th,{"經濟":"เศรษฐกิจ","房市":"อสังหาริมทรัพย์","今日重點（異常的排前面）":"ไฮไลต์วันนี้","排序規則怎麼定？":"วิธีเรียงลำดับ","經濟指標":"ตัวชี้วัดเศรษฐกิจ","比特幣 / 天然氣 / 銅":"บิตคอยน์ / ก๊าซ / ทองแดง","水電價":"ค่าน้ำค่าไฟ","房價指數（六都 + 新竹）":"ดัชนีราคาบ้าน","房貸利率":"ดอกเบี้ยบ้าน","租金 / 交易量 / 供給 / 預售屋":"ค่าเช่า / ปริมาณ / อุปทาน","油價（國際原油趨勢 + 台灣零售油價）":"น้ำมัน (ดิบ + ขายปลีกไต้หวัน)"});
-Object.assign(I18N.es,{"經濟":"Economía","房市":"Vivienda","今日重點（異常的排前面）":"Destacados de hoy","排序規則怎麼定？":"Cómo se ordena","經濟指標":"Indicadores económicos","比特幣 / 天然氣 / 銅":"Bitcoin / Gas natural / Cobre","水電價":"Servicios","房價指數（六都 + 新竹）":"Precios de vivienda","房貸利率":"Tasa hipotecaria","租金 / 交易量 / 供給 / 預售屋":"Alquiler / volumen / oferta","油價（國際原油趨勢 + 台灣零售油價）":"Petróleo (crudo + Taiwán)"});
-Object.assign(I18N.de,{"經濟":"Wirtschaft","房市":"Immobilien","今日重點（異常的排前面）":"Highlights heute","排序規則怎麼定？":"Sortierregeln","經濟指標":"Wirtschaftsindikatoren","比特幣 / 天然氣 / 銅":"Bitcoin / Erdgas / Kupfer","水電價":"Nebenkosten","房價指數（六都 + 新竹）":"Hauspreise","房貸利率":"Hypothekenzins","租金 / 交易量 / 供給 / 預售屋":"Miete / Volumen / Angebot","油價（國際原油趨勢 + 台灣零售油價）":"Öl (Rohöl + Taiwan)"});
+Object.assign(I18N.en,{"經濟":"Economy","房市":"Housing","今日重點（變動較大的排前面）":"Today's highlights (unusual first)","排序規則怎麼定？":"How sorting works","經濟指標":"Economic indicators","比特幣 / 天然氣 / 銅":"Bitcoin / Natural gas / Copper","水電價":"Utilities","房價指數（六都 + 新竹）":"House prices (6 metros + Hsinchu)","房貸利率":"Mortgage rate","租金 / 交易量 / 供給 / 預售屋":"Rent / volume / supply / presale","油價（國際原油趨勢 + 台灣零售油價）":"Oil (crude trend + Taiwan fuel)"});
+Object.assign(I18N.vi,{"經濟":"Kinh tế","房市":"Bất động sản","今日重點（變動較大的排前面）":"Điểm nổi bật hôm nay","排序規則怎麼定？":"Cách sắp xếp","經濟指標":"Chỉ số kinh tế","比特幣 / 天然氣 / 銅":"Bitcoin / Khí đốt / Đồng","水電價":"Điện nước","房價指數（六都 + 新竹）":"Chỉ số giá nhà","房貸利率":"Lãi vay mua nhà","租金 / 交易量 / 供給 / 預售屋":"Thuê / giao dịch / nguồn cung","油價（國際原油趨勢 + 台灣零售油價）":"Dầu (thô + bán lẻ Đài Loan)"});
+Object.assign(I18N.th,{"經濟":"เศรษฐกิจ","房市":"อสังหาริมทรัพย์","今日重點（變動較大的排前面）":"ไฮไลต์วันนี้","排序規則怎麼定？":"วิธีเรียงลำดับ","經濟指標":"ตัวชี้วัดเศรษฐกิจ","比特幣 / 天然氣 / 銅":"บิตคอยน์ / ก๊าซ / ทองแดง","水電價":"ค่าน้ำค่าไฟ","房價指數（六都 + 新竹）":"ดัชนีราคาบ้าน","房貸利率":"ดอกเบี้ยบ้าน","租金 / 交易量 / 供給 / 預售屋":"ค่าเช่า / ปริมาณ / อุปทาน","油價（國際原油趨勢 + 台灣零售油價）":"น้ำมัน (ดิบ + ขายปลีกไต้หวัน)"});
+Object.assign(I18N.es,{"經濟":"Economía","房市":"Vivienda","今日重點（變動較大的排前面）":"Destacados de hoy","排序規則怎麼定？":"Cómo se ordena","經濟指標":"Indicadores económicos","比特幣 / 天然氣 / 銅":"Bitcoin / Gas natural / Cobre","水電價":"Servicios","房價指數（六都 + 新竹）":"Precios de vivienda","房貸利率":"Tasa hipotecaria","租金 / 交易量 / 供給 / 預售屋":"Alquiler / volumen / oferta","油價（國際原油趨勢 + 台灣零售油價）":"Petróleo (crudo + Taiwán)"});
+Object.assign(I18N.de,{"經濟":"Wirtschaft","房市":"Immobilien","今日重點（變動較大的排前面）":"Highlights heute","排序規則怎麼定？":"Sortierregeln","經濟指標":"Wirtschaftsindikatoren","比特幣 / 天然氣 / 銅":"Bitcoin / Erdgas / Kupfer","水電價":"Nebenkosten","房價指數（六都 + 新竹）":"Hauspreise","房貸利率":"Hypothekenzins","租金 / 交易量 / 供給 / 預售屋":"Miete / Volumen / Angebot","油價（國際原油趨勢 + 台灣零售油價）":"Öl (Rohöl + Taiwan)"});
 /* 經濟/房市趨勢圖標籤六語 */
 Object.assign(I18N.en,{"與前期":"vs prev","去年同期":"vs year ago","期間高":"Period high","期間低":"low","虛線＝核心CPI（不含蔬果能源）":"Dashed = core CPI","每季理監事會後利率（階梯線，升半碼自次日生效）· 近16次會議":"Policy rate after each quarterly board meeting (last 16)","住宅價格指數（全國）":"House price index (nationwide)"});
 Object.assign(I18N.vi,{"與前期":"so với kỳ trước","去年同期":"so với năm trước","期間高":"Cao nhất kỳ","期間低":"thấp nhất","虛線＝核心CPI（不含蔬果能源）":"Nét đứt = CPI lõi","住宅價格指數（全國）":"Chỉ số giá nhà (toàn quốc)"});
@@ -2072,6 +2253,7 @@ document.addEventListener('DOMContentLoaded',function(){
   safeInit('fashion',initFashion);
   safeInit('news',function(){renderNews(); refreshNews(); setInterval(refreshNews,900000);});
   safeInit('salary',initSalary);
+  safeInit('flights',initFlights);
 });
 """
 
@@ -2450,6 +2632,52 @@ def flight_drop(d):
     return None
 
 
+def gf_url(city_en, depart=None, ret=None):
+    q = f"Flights from Taipei to {city_en}"
+    if depart:
+        q += f" on {depart}"
+    if ret:
+        q += f" returning {ret}"
+    import urllib.parse as _up
+    return "https://www.google.com/travel/flights?q=" + _up.quote_plus(q)
+
+
+def sky_url(code, depart=None, ret=None):
+    c = str(code or "").lower()
+    if depart and ret:
+        f = lambda d: d.replace("-", "")[2:]
+        return (f"https://www.skyscanner.com.tw/transport/flights/tpet/{c}/"
+                f"{f(depart)}/{f(ret)}/?adultsv2=1&cabinclass=economy&rtn=1")
+    return f"https://www.skyscanner.com.tw/transport/flights/tpet/{c}/"
+
+
+def upcoming_windows(flights, today):
+    out = []
+    for w in flights.get("windows") or []:
+        try:
+            dep = date.fromisoformat(str(w.get("depart"))[:10])
+        except Exception:
+            continue
+        if dep >= today:
+            out.append(w)
+    return sorted(out, key=lambda w: w["depart"])
+
+
+def window_ranked(flights, dests, today):
+    """指定區間比同區間歷史跌幅排名：[(drop_pct, dest, window), ...] 跌最多在前。
+    只看未出發區間（含紐西蘭專區）且已查證價格、基準已啟用者。"""
+    wins = {w["id"]: w for w in upcoming_windows(flights, today)}
+    out = []
+    for d in dests:
+        for wid, wp in (d.get("window_prices") or {}).items():
+            if wid not in wins or not isinstance(wp, dict):
+                continue
+            st = (d.get("_win_stats") or {}).get(wid) or {}
+            if st.get("drop_pct") is not None and wp.get("price_twd"):
+                out.append((st["drop_pct"], d, wins[wid]))
+    return sorted(out, key=lambda x: x[0])
+
+
 def house_index_html(cfg):
     hi = cfg.get("house_index") or {}
     rows_data = hi.get("rows") or []
@@ -2644,6 +2872,11 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         return base
     flights = configs["flights"]
     dests = flights.get("destinations", [])
+    try:
+        _gen_d = date.fromisoformat(generated_at[:10])
+    except Exception:
+        _gen_d = date.today()
+    ranked_win = window_ranked(flights, dests, _gen_d)
     ranked = sorted([d for d in dests if flight_drop(d) is not None],
                     key=flight_drop)
     priced = sorted([d for d in dests if d.get("current_price_twd")],
@@ -2667,12 +2900,12 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
                 reminders.append((f"{label}單日{'大漲' if chg > 0 else '大跌'} {chg:+.1f}%", "econ", "sec-fx" if key == "usd" else ("sec-gold" if key == "gold" else "sec-oil")))
     if gen_date.weekday() in (5, 6):
         reminders.append(("中油油價每週一凌晨調整，週末留意下週漲跌公告", "econ", "sec-oil"))
-    if ranked and flight_drop(ranked[0]) <= -10:
-        d0 = ranked[0]
-        reminders.append((f"機票優惠：{d0['country']} {d0['city']} 比平常價低 {abs(flight_drop(d0)):.0f}%", "transport", "sec-flights"))
+    if ranked_win and ranked_win[0][0] <= -10:
+        _drop0, d0, w0 = ranked_win[0]
+        reminders.append((f"機票優惠：{w0['name']} {d0['country']} {d0['city']} 比同區間歷史低 {abs(_drop0):.0f}%", "transport", "sec-flights"))
     elif priced:
         d0 = priced[0]
-        reminders.append((f"目前查到最低機票：{d0['country']} {d0['city']} NT$ {d0['current_price_twd']:,}", "transport", "sec-flights"))
+        reminders.append((f"彈性日期最低機票（淡季參考）：{d0['country']} {d0['city']} NT$ {d0['current_price_twd']:,}", "transport", "sec-flights"))
     if freeway and freeway.get("slowest") and freeway["slowest"][0]["speed"] < 40:
         s0 = freeway["slowest"][0]
         reminders.append((f"國道壅塞：{s0['name']} 僅 {s0['speed']:.0f} km/h", "transport", "sec-freeway"))
@@ -2705,11 +2938,11 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         reminders.append((f"今日 NBA {len(nba['events'])} 場", "fun", "sec-nba"))
     reminders = reminders[:5]
     if reminders:
-        alert_html = "今日提醒　" + " · ".join(
-            f'<span class="rem" onclick="goTab(\'{t}\',\'{a}\')">{esc(txt)}</span>'
-            for txt, t, a in reminders)
+        alert_html = ('<b>今日提醒</b><ul class="rem-list">' + "".join(
+            f'<li><span class="rem" onclick="goTab(\'{t}\',\'{a}\')">{esc(txt)}</span></li>'
+            for txt, t, a in reminders) + '</ul>')
     else:
-        alert_html = "今日提醒　今日無特別提醒"
+        alert_html = "<b>今日提醒</b><ul class=\"rem-list\"><li>今日無特別提醒</li></ul>"
 
     # ---- 天氣卡（總覽摘要 + 天氣分頁細項共用，class 供即時刷新；點卡原地展開細項）----
     # 細項先放每日重建的台北值，定位成功後 JS 用所在地區即時值覆寫同一批欄位。
@@ -2774,9 +3007,9 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     cards = [wx_card, news_card]
     cards.append(
         '<div class="card click" onclick="goTab(\'salary\',\'sec-salary\')">'
-        f'<div class="label">{icon("salary")}薪資<span class="more">點看薪資 ›</span></div>'
-        '<div class="value" style="font-size:18px" id="sal-ov-value">行業薪資中位數</div>'
-        '<div class="note" id="sal-ov-note">點進去選行業、輸入你的薪資，看你在行業的百分位</div></div>')
+        f'<div class="label">{icon("salary")}薪資查詢<span class="more">點看薪資 ›</span></div>'
+        '<div class="value" style="font-size:18px" id="sal-ov-value">目前看：行業薪資中位數</div>'
+        '<div class="note" id="sal-ov-note">點進去可換產業／職類／公司，輸入你的薪資看百分位</div></div>')
     if fx:
         cards.append(
             '<div class="card click" onclick="goTab(\'econ\',\'sec-fx\')">'
@@ -2817,30 +3050,30 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     else:
         cards.append(missing_card("國際金價", "Yahoo Finance",
                                   "https://finance.yahoo.com", "econ", "sec-gold"))
-    if ranked:
-        top = " · ".join(f'{esc(d["country"])} {esc(d["city"])} '
-                         f'<span class="down">{flight_drop(d):.0f}%</span>'
-                         for d in ranked[:3])
+    if ranked_win:
+        top = " · ".join(
+            f'{esc(w["name"])} {esc(d["country"])} {esc(d["city"])} '
+            f'<span class="down">{drop:.0f}%</span>'
+            for drop, d, w in ranked_win[:3])
         cards.append(
             '<div class="card click" onclick="goTab(\'transport\',\'sec-flights\')">'
-            f'<div class="label">{icon("plane")}便宜機票 · 比平常跌最兇<span class="more">點看細項 ›</span></div>'
-            f'<div class="value" style="font-size:18px">{top}</div>'
-            '<div class="note">跟平常價比。點進交通搜尋想去的國家。</div>'
+            f'<div class="label">{icon("plane")}便宜機票 · 指定區間比同區間歷史跌最多<span class="more">點看細項 ›</span></div>'
+            f'<div class="value" style="font-size:17px">{top}</div>'
+            '<div class="note">連假區間價格跟同區間歷次查價中位數比，不是跟平常價比。點進交通選區間。</div>'
             f'{src_line("data_life/flights.json 設定檔", None, flights.get("updated"), manual=True)}</div>')
     elif priced:
-        top = " · ".join(f'{esc(d["country"])} {esc(d["city"])} NT$ {d["current_price_twd"]:,}'
-                         for d in priced[:3])
+        top = " · ".join(f'{esc(d["country"])} {esc(d["city"])} NT$ {d["current_price_twd"]:,}' for d in priced[:3])
         cards.append(
             '<div class="card click" onclick="goTab(\'transport\',\'sec-flights\')">'
-            f'<div class="label">{icon("plane")}便宜機票 · 目前查到最低<span class="more">點看細項 ›</span></div>'
+            f'<div class="label">{icon("plane")}便宜機票 · 彈性日期最低（淡季參考）<span class="more">點看細項 ›</span></div>'
             f'<div class="value" style="font-size:17px">{top}</div>'
-            '<div class="note">台北出發來回含稅；平常價累積中，滿3日啟用暫定基準。</div>'
+            '<div class="note">台北出發來回含稅的彈性最低價；連假指定日期價格點進交通選區間看，同區間歷史累積滿3筆後改列跌幅排名。</div>'
             f'{src_line("data_life/flights.json 設定檔", None, flights.get("updated"), manual=True)}</div>')
     else:
         cards.append(
             '<div class="card click" onclick="goTab(\'transport\',\'sec-flights\')">'
             f'<div class="label">{icon("plane")}便宜機票<span class="more">點看細項 ›</span></div>'
-            '<div class="value" style="font-size:18px">價格資料待更新</div>'
+            '<div class="value" style="font-size:18px">尚未查證價格</div>'
             f'<div class="note">追蹤 {len(dests)} 個目的地，點進交通搜尋國家並連到 Google Flights 查即時價。</div>'
             f'{src_line("data_life/flights.json 設定檔", None, flights.get("updated"), manual=True)}</div>')
     if nba:
@@ -2863,7 +3096,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         f'{src_line("data_life/entertainment.json 設定檔", None, ent.get("updated"), manual=True)}</div>')
     cards.append(
         '<div class="card click" onclick="goTab(\'fashion\',\'sec-fashion\')">'
-        f'<div class="label">{icon("shirt")}時尚 · 今日推薦配色<span class="more">點看穿搭 ›</span></div>'
+        f'<div class="label">{icon("shirt")}穿搭 · 今日推薦配色<span class="more">點看穿搭 ›</span></div>'
         '<div id="fs-ov-photo"></div>'
         '<div class="ov-sw" id="fs-ov-sw"></div>'
         '<div class="value" style="font-size:18px" id="fs-ov-name">今日配色</div>'
@@ -2895,7 +3128,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         f'<div class="note">買賣移轉 {_tr.get("value","—"):,} 棟（{_tr.get("period","")}）'
         f' · 房租指數年增 {_rent.get("yoy_pct","—")}%<br>六都+新竹、房貸利率、建照使照、預售屋在房市分頁。</div></div>')
 
-    # ---- 今日重點排序：異常卡排前面並標原因（門檻見總覽摺疊說明）----
+    # ---- 今日重點排序：變動較大的卡排前面並標原因（門檻見總覽摺疊說明）----
     def _day_chg(key):
         ser = hist.get(key) or []
         if len(ser) >= 2 and ser[-2][1]:
@@ -2926,10 +3159,10 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     _gc = _day_chg("gold")
     if _gc is not None and abs(_gc) >= 1.5:
         _anom[5] = (65, f"今日重點：金價單日 {_gc:+.1f}%")
-    if ranked and flight_drop(ranked[0]) <= -10:
-        _anom[6] = (80, f"今日重點：機票比平常跌 {abs(flight_drop(ranked[0])):.0f}%")
-    elif ranked and flight_drop(ranked[0]) <= -5:
-        _anom[6] = (50, f"今日重點：機票比平常跌 {abs(flight_drop(ranked[0])):.0f}%")
+    if ranked_win and ranked_win[0][0] <= -10:
+        _anom[6] = (80, f"今日重點：機票指定區間比同區間歷史跌 {abs(ranked_win[0][0]):.0f}%")
+    elif ranked_win and ranked_win[0][0] <= -5:
+        _anom[6] = (50, f"今日重點：機票指定區間比同區間歷史跌 {abs(ranked_win[0][0]):.0f}%")
     if nba and any(str(e.get("state") or e.get("status") or "").lower() in ("in", "live", "inprogress")
                    for e in nba.get("events", [])):
         _anom[7] = (60, "今日重點：NBA 賽事進行中")
@@ -3111,57 +3344,83 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
                       'src="https://embed.waze.com/iframe?zoom=9&lat=24.8&lon=121.0&ct=livemap"></iframe>'
                       '<div class="foot">上圖為 Waze 即時路況地圖（壅塞顏色與事件，僅供參考）；'
                       '國道官方路段速率需 TDX 金鑰，設定 GitHub Secrets 後會自動列最慢路段。</div>')
-    transport.append(f'<div class="section" id="sec-flights">{icon("plane")}便宜機票 · 搜尋想去的國家或城市</div>')
+    transport.append(f'<div class="section" id="sec-flights">{icon("plane")}便宜機票 · 指定日期比價</div>')
     _cat = flights.get("catalog") or []
     _cat_countries = len({c[0] for c in _cat if c})
+    _wins = upcoming_windows(flights, _gen_d)
+    # 紐西蘭專區（2027/4/2-4/11，AKL/CHC）
+    _nz_win = next((w for w in _wins if w.get("id") == "nz-2027"), None)
+    if _nz_win:
+        _nz_rows = []
+        for _code in (_nz_win.get("focus_codes") or ["AKL", "CHC"]):
+            _d = next((x for x in dests if x.get("code") == _code), None)
+            if not _d:
+                continue
+            _wp = (_d.get("window_prices") or {}).get("nz-2027") or {}
+            if _wp.get("price_twd"):
+                _nz_price = (f'<b>NT$ {_wp["price_twd"]:,}</b>'
+                             f'<div class="muted">{esc(_wp.get("source_name") or "")} · 查價 {esc(_wp.get("checked_date") or "")} · 來回含稅</div>')
+            else:
+                _nz_price = ('<b>尚未查證該區間價格</b>'
+                             f'<div class="muted">彈性最低（淡季參考）NT$ {_d["current_price_twd"]:,}</div>'
+                             if _d.get("current_price_twd") else '<b>尚未查證該區間價格</b>')
+            _nz_rows.append(
+                f'<div class="row"><div><b>{esc(_d["country"])} · {esc(_d["city"])}（{_code}）</b>'
+                f'<div class="muted">出發 {_nz_win["depart"]} ~ 回程 {_nz_win["return"]} · {esc(_nz_win.get("note") or "")}</div></div>'
+                f'<div class="right">{_nz_price}'
+                f'<div class="muted"><a href="{esc(gf_url(_d.get("city_en") or _d["city"], _nz_win["depart"], _nz_win["return"]))}" target="_blank" rel="noopener">Google Flights 查價</a> · '
+                f'<a href="{esc(sky_url(_code, _nz_win["depart"], _nz_win["return"]))}" target="_blank" rel="noopener">Skyscanner 查價</a></div></div></div>')
+        if _nz_rows:
+            transport.append('<div class="foot" style="margin:0 0 6px"><b>紐西蘭專區</b> · 2027/4/2-4/11（清明連假＋請假3天）</div>')
+            transport.append(f'<div class="rows">{"".join(_nz_rows)}</div>')
+    _win_opts = ['<option value="flex" selected>彈性日期最低（淡季參考）</option>']
+    for _w in _wins:
+        _win_opts.append(
+            f'<option value="{esc(_w["id"])}">{esc(_w["name"])} · {_w["depart"]} ~ {_w["return"]}</option>')
+    _win_opts.append('<option value="custom">自訂日期（下方選）</option>')
+    transport.append(
+        '<div class="flight-controls"><label for="flight-window">指定出發區間</label>'
+        f'<select id="flight-window" onchange="setFlightWindow(this.value)" aria-label="指定出發區間">{"".join(_win_opts)}</select></div>'
+        '<div class="flight-controls"><label for="flight-depart">自訂日期</label>'
+        '<input type="date" id="flight-depart" aria-label="出發日期">'
+        '<span class="muted">出發</span>'
+        '<input type="date" id="flight-return" aria-label="回程日期">'
+        '<span class="muted">回程</span>'
+        '<button type="button" onclick="applyCustomFlight(false)">套用自訂日期</button>'
+        '<button type="button" onclick="applyCustomFlight(true)">存成常用區間</button></div>'
+        '<div class="flight-chips" id="flight-custom-chips"></div>'
+        '<div class="foot" style="margin:0 0 10px" id="flight-win-note">目前看：彈性日期最低（淡季參考）。選上方連假區間，看指定日期的價格與同區間歷史比較。</div>')
     transport.append('<input class="search" id="flight-q" placeholder="搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL" oninput="filterFlights()">')
     transport.append(
-        f'<div class="foot" style="margin:0 0 10px">兩層分清：<b>追蹤中 {len(dests)} 個</b>有查證價格、'
-        '累積平常價基準（設了每日查價金鑰就每天自動更新，沒設就用查證種子價並標日期）；'
+        f'<div class="foot" style="margin:0 0 10px">兩層分清：<b>追蹤中 {len(dests)} 個</b>有查證價格，'
+        '依出發區間（連假/紐西蘭專區/彈性最低）記錄查價歷史，跟同區間歷次中位數、去年同區間、淡季參考比；'
+        '設了每日查價金鑰就每天依區間日期自動更新，沒設就用查證種子價並標查價日期。'
         f'<b>目錄可搜 {len(_cat)} 個城市／{_cat_countries} 國</b>未每日追蹤、不編價格，'
-        '搜尋後點 Google Flights 即時查價。靜態頁沒辦法即時查全世界票價，'
-        '所以目錄負責「找得到」，追蹤負責「有價格可比」。'
+        '搜尋後點 Google Flights 或 Skyscanner 用所選區間日期即時查價。'
+        'Google Flights 只作即時查價連結，不是價格來源；價格來源逐筆標在每列。'
         '<span id="flight-count"></span></div>')
-    def _sort_key(d):
-        drop = flight_drop(d)
-        if drop is not None:
-            return (0, drop)                      # 有基準：跌幅最大（最優惠）排最前
-        if d.get("current_price_twd"):
-            return (1, d["current_price_twd"])    # 無基準：目前價最低排最前
-        return (2, 0)                             # 未查價放最後
-    dests_sorted = sorted(dests, key=_sort_key)
-    if ranked:
-        sort_note = "排序：有平常價基準（含暫定）的目的地依跌幅由大到小（最優惠在最上面），其餘依目前查價由低到高，未查價放最後。"
-    else:
-        sort_note = "排序：平常價基準尚未啟用，先依目前查價由低到高（最便宜在最上面），未查價放最後；基準啟用後改依跌幅排序。"
-    transport.append(f'<div class="foot" style="margin:0 0 10px">{sort_note}</div>')
+    # 初始列（彈性最低）：JS 啟動後會依所選區間重繪同一份資料
     rows = []
-    for d in dests_sorted:
-        drop = flight_drop(d)
+    for d in sorted(dests, key=lambda x: x.get("current_price_twd") or 10**9):
         if d.get("current_price_twd"):
+            _st = (d.get("_win_stats") or {}).get("flex") or {}
             price = f'<b>NT$ {d["current_price_twd"]:,}</b>'
-            if drop is not None:
-                kind = d.get("_baseline_kind") or "平常價"
-                cnt = d.get("_hist_count") or 0
-                rng = d.get("_hist_range") or ""
-                price += (f'<div class="muted">{kind} NT$ {d["usual_price_twd"]:,} · '
-                          f'<span class="{"down" if drop < 0 else "up"}">{drop:.0f}%</span></div>'
-                          f'<div class="muted">近30日 {cnt} 日中位數'
-                          + (f'<br>{esc(rng)}' if rng else '') + '</div>')
+            if _st.get("baseline") and _st.get("drop_pct") is not None:
+                price += (f'<div class="muted">同區間歷史中位數 NT$ {_st["baseline"]:,} · '
+                          f'<span class="{"down" if _st["drop_pct"] < 0 else "up"}">{_st["drop_pct"]:+.0f}%</span></div>')
             else:
-                cnt = d.get("_hist_count") or 0
-                rng = d.get("_hist_range") or ""
-                # 手機短標籤：完整方法說明在下方摺疊區，不在每列重複長句
-                rng_short = rng.split(' 至 ')[0] if rng and rng.split(' 至 ')[0] == rng.split(' 至 ')[-1] else rng
-                price += (f'<div><span class="pill">平常價累積中（{cnt}/3日）</span></div>'
-                          + (f'<div class="muted">{esc(rng_short)}</div>' if rng_short else ''))
+                price += f'<div><span class="pill">同區間歷史累積中（{_st.get("count") or 0} 筆，滿3筆比中位數）</span></div>'
             if d.get("source_name"):
                 src = esc(d["source_name"])
                 if d.get("source_url"):
                     src = f'<a href="{esc(d["source_url"])}" target="_blank" rel="noopener">{src}</a>'
-                price += f'<div class="muted">{src} · 查價 {esc(d.get("price_date") or "")}</div>'
+                _dates = (f'出發 {d["price_depart"]} ~ {d["price_return"]}'
+                          if d.get("price_depart") and d.get("price_return")
+                          else '彈性日期最低')
+                price += (f'<div class="muted">{src} · 查價 {esc(d.get("price_date") or "")}'
+                          f'<br>{_dates} · 來回含稅</div>')
         else:
-            price = '<b>價格待更新</b><div class="muted">點右邊查即時價</div>'
+            price = '<b>尚未查證價格</b><div class="muted">點右邊查即時價</div>'
         note = esc(d.get("travel_dates_note") or "台北出發來回 · 彈性日期")
         rows.append(f'<div class="row" data-search="{esc(d["country"])} {esc(d["city"])} {esc(d.get("city_en",""))} {esc(d.get("code",""))} {esc(d.get("aliases",""))}">'
                     f'<div><b>{esc(d["country"])} · {esc(d["city"])}'
@@ -3169,7 +3428,8 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
                     + '</b> <span class="pill">追蹤中</span>'
                     + f'<div class="muted">{note}</div></div>'
                     f'<div class="right">{price}'
-                    f'<div class="muted"><a href="{esc(d.get("google_flights_url"))}" target="_blank" rel="noopener">Google Flights 查價</a></div></div></div>')
+                    f'<div class="muted"><a href="{esc(gf_url(d.get("city_en") or d["city"]))}" target="_blank" rel="noopener">Google Flights 查價</a> · '
+                    f'<a href="{esc(sky_url(d.get("code")))}" target="_blank" rel="noopener">Skyscanner 查價</a></div></div></div>')
     transport.append(f'<div class="rows" id="flight-list">{"".join(rows)}</div>')
     _tracked_keys = {(d.get("country"), d.get("city")) for d in dests}
     _cat_rows = []
@@ -3177,13 +3437,12 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         if not c or len(c) < 4 or (c[0], c[1]) in _tracked_keys:
             continue
         _alias = c[4] if len(c) > 4 else ""
-        _gf = ("https://www.google.com/travel/flights?q=Flights+from+Taipei+to+"
-               + str(c[2]).replace(" ", "+"))
         _cat_rows.append(
-            f'<div class="row" style="display:none" data-search="{esc(c[0])} {esc(c[1])} {esc(c[2])} {esc(c[3])} {esc(_alias)}">'
+            f'<div class="row" style="display:none" data-en="{esc(c[2])}" data-code="{esc(c[3])}" data-search="{esc(c[0])} {esc(c[1])} {esc(c[2])} {esc(c[3])} {esc(_alias)}">'
             f'<div><b>{esc(c[0])} · {esc(c[1])}（{esc(c[3])}）</b> <span class="pill">目錄 · 未每日追蹤</span>'
-            f'<div class="muted">{esc(c[2])} · 台北出發來回，點右邊即時查價</div></div>'
-            f'<div class="right"><div class="muted"><a href="{esc(_gf)}" target="_blank" rel="noopener">Google Flights 查價</a></div></div></div>')
+            f'<div class="muted">{esc(c[2])} · 台北出發來回，點右邊用所選區間日期即時查價</div></div>'
+            f'<div class="right"><div class="muted"><a data-fl-gf href="{esc(gf_url(c[2]))}" target="_blank" rel="noopener">Google Flights 查價</a> · '
+            f'<a data-fl-sky href="{esc(sky_url(c[3]))}" target="_blank" rel="noopener">Skyscanner 查價</a></div></div></div>')
     transport.append(f'<div class="rows" id="flight-catalog" style="display:none">{"".join(_cat_rows)}</div>')
     transport.append(
         '<div class="row" id="flight-none" style="display:none"><div>'
@@ -3192,14 +3451,24 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         '<div class="right"><div class="muted"><a id="flight-none-link" href="https://www.google.com/travel/flights?q=Flights+from+Taipei" '
         'target="_blank" rel="noopener">Google Flights 查價</a></div></div></div>')
     transport.append(src_line("data_life/flights.json 設定檔", None, flights.get("updated"), manual=True))
-    transport.append('<details class="fold"><summary>平常價基準怎麼算？</summary>「平常價基準」怎麼來的：目前沒有免費的歷史票價資料庫，'
-                  '所以不能跟去年同期或整年度比。做法是每個目的地每天記一筆查價'
-                  '（同一天頁面重建多次，只留當天最後一筆），平常價 = 最近 30 天查價的中位數。'
-                  '累積 3-13 個查價日叫「暫定基準」（先啟用跌幅排序，但樣本少、參考就好），'
-                  '滿 14 個查價日叫「正式基準」；每列都標樣本天數與日期範圍。'
-                  '排序依跌幅由大到小，最優惠排最上面；還沒有基準的目的地依目前查價由低到高排在後面。'
-                  '機票也不是即時價：沒有免費免金鑰的即時票價 API。追蹤清單若設了 Travelpayouts/Aviasales 免費金鑰（GitHub Secret），每天自動抓近48小時搜尋快取最低價；沒設就用查證來源後填入的種子價（標來源與查價日期）。目錄目的地未每日追蹤、不顯示價格，避免編數字。'
-                  '訂票前請點 Google Flights 確認即時可訂價格與行李條件，廉航可能未含托運行李。<br>紀錄存在哪：查價歷史存在 GitHub Actions 的快取檔 cache/flight_history.json，不在 repo 裡、也不在你的電腦；快取若被 GitHub 清除，基準會重新累積（設定檔裡的種子紀錄會保留至少第一筆）。</details>')
+    transport.append(
+        '<details class="fold"><summary>指定日期比價怎麼算？來源與限制</summary>'
+        '買機票是指定日期，所以改以「出發區間」為單位：預設連假區間（春節/清明/端午/中秋/國慶/跨年）'
+        '依行政院人事行政總處行事曆推算出發與回程日（2027 已公告；2028 未公告，依農曆/節氣推算並標未公告，'
+        '公告後可能差一天），另有紐西蘭 2027/4/2-4/11 專區。每個目的地每個區間記錄歷次查價，'
+        '比較基準三個：同區間歷次查價中位數（滿3筆啟用跌幅，越接近出發通常越貴，中位數看得出現在算便宜還是貴）、'
+        '去年同區間中位數（要累積滿一年才有）、淡季參考（彈性日期最低價，看連假比淡季貴多少）。'
+        '舊的「平常價累積」已降為彈性最低的輔助（近90日中位數），總覽排名改指定區間比同區間歷史跌最多。<br>'
+        '來源為什麼有 Skyscanner 也有 KAYAK：種子價是人工查證填入，哪個站查得到可靠價格就用哪個，逐筆標來源、'
+        '查價日期、出發日期區間、來回含稅；Google Flights 只作即時查價連結，不是價格來源。'
+        'Skyscanner 網頁上都查得到，但它和 Google Flights 都沒有公開免費 API，程式硬爬會被 captcha 擋下，'
+        '所以不能每天自動抓全清單；每日自動查價用 Travelpayouts/Aviasales 免費金鑰（GitHub Secret），'
+        '依區間日期抓近48小時搜尋快取最低價（非即時可訂價），沒設金鑰就用查證種子價並標日期，不假裝每日更新。'
+        '「尚未查證該區間價格」就是該區間還沒有查證價，點連結用該日期即時查，不編數字。'
+        '自訂日期只產生查價連結並可存常用區間（存瀏覽器 localStorage），靜態頁不能即時抓價。'
+        '訂票前請點 Google Flights 確認即時可訂價格與行李條件，廉航可能未含托運行李。<br>'
+        '紀錄存在哪：查價歷史存在 GitHub Actions 的快取檔 cache/flight_history.json，'
+        '不在 repo 裡、也不在你的電腦；快取若被 GitHub 清除，基準會重新累積（設定檔種子紀錄保留第一筆）。</details>')
     transport.extend(freeway_html)
 
     # ---- 娛樂 ----
@@ -3360,11 +3629,14 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     # ---- 薪資（行業：主計總處；公司：公開資訊觀測站；個人輸入只存瀏覽器）----
     sal_cfg = configs.get("salary") or {}
     salary_panel = [
-        f'<div class="section" id="sec-salary">{icon("salary")}薪資</div>',
+        f'<div class="section" id="sec-salary">{icon("salary")}薪資查詢</div>',
+        '<div class="foot" style="margin:0 0 10px">可依<b>行業</b>（下方下拉選單）、<b>職類</b>（搜尋護理師、工程師等）查詢，'
+        '也能在下方比較兩家公司；畫面數字是目前選的行業／職類，換選單就換數字。</div>',
         '<div class="sal-controls">'
         '<span class="fs-seg" id="sal-view" role="group" aria-label="依行業或依職類">'
         '<button type="button" data-v="industry" onclick="salView(\'industry\')">依行業</button>'
         '<button type="button" data-v="occupation" onclick="salView(\'occupation\')">依職類</button></span>'
+        '<label for="sal-industry" style="font-size:12px;color:var(--muted)">選行業</label>'
         '<select id="sal-industry" onchange="salIndustry(this.value)" aria-label="選擇行業"></select>'
         '<span id="sal-occ-box" style="display:none;flex:1 1 220px;min-width:0">'
         '<input class="search" style="margin:0;width:100%" id="sal-occ-q" '
@@ -3409,7 +3681,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
 
     # ---- 時尚（真人模特兒照片版：今日穿搭/每日配色/自由搭配器，照片來源 Pexels）----
     fashion = [
-        f'<div class="section" id="sec-fashion">{icon("shirt")}時尚</div>',
+        f'<div class="section" id="sec-fashion">{icon("shirt")}穿搭</div>',
         '<div class="fs-seg" role="group" aria-label="男裝女裝切換">'
         '<button type="button" data-g="m" onclick="fsGender(\'m\')">男裝</button>'
         '<button type="button" data-g="f" onclick="fsGender(\'f\')">女裝</button></div>',
@@ -3443,19 +3715,19 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
             ("econ", "經濟", "fx"), ("housing", "房市", "house"),
             ("salary", "薪資", "salary"),
             ("weather", "天氣", "cloud"), ("transport", "交通", "road"),
-            ("fun", "娛樂", "ball"), ("fashion", "時尚", "shirt"),
+            ("fun", "娛樂", "ball"), ("fashion", "穿搭", "shirt"),
             ("goods", "民生用品", "cart")]
     tab_html = "".join(
         f'<button class="tab{" on" if i == 0 else ""}" data-tab="{tid}" '
         f'onclick="showTab(\'{tid}\')">{icon(ic)}{name}</button>'
         for i, (tid, name, ic) in enumerate(tabs))
     panels = {
-        "overview": ('<div class="section">' + icon("chart") + '今日重點（異常的排前面）</div>'
+        "overview": ('<div class="section">' + icon("chart") + '今日重點（變動較大的排前面）</div>'
                      '<details class="fold"><summary>排序規則怎麼定？</summary>'
-                     '<div class="note">卡片依「今天有多不尋常」自動排序，平常的沉下去，全部都還能點進分頁。'
+                     '<div class="note">卡片依「今天變動有多大」自動排序，變動較大的排前面、平常的沉下去，全部都還能點進分頁。'
                      '門檻：天氣警示或降雨機率≥70%（AQI&gt;100 次之）、國際大事多家媒體報導同一事件≥3家、'
                      '台灣油價本週漲跌≥1元或國際油價單日≥2%、美元匯率單日≥0.5%、金價單日≥1.5%、'
-                     '比特幣單日≥5%、CPI年增≥3%、機票比平常跌≥10%、NBA賽事進行中。'
+                     '比特幣單日≥5%、CPI年增≥3%、機票指定區間比同區間歷史跌≥10%、NBA賽事進行中。'
                      '沒有異常時維持原本順序。</div></details>'
                      f'<div class="grid">{"".join(cards)}</div>'),
         "news": "".join(news_panel),
@@ -3468,6 +3740,13 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     }
     news_json = json.dumps(news, ensure_ascii=False).replace("</", "<\\/")
     salary_json = json.dumps(sal_cfg, ensure_ascii=False).replace("</", "<\\/")
+    _flights_embed = {
+        "destinations": [{k: v for k, v in d.items()
+                          if k not in ("google_flights_url",)} for d in dests],
+        "windows": _wins,
+        "updated": flights.get("updated"),
+    }
+    flights_json = json.dumps(_flights_embed, ensure_ascii=False).replace("</", "<\\/")
     panel_html = "".join(
         f'<section class="panel{" on" if i == 0 else ""}" id="panel-{tid}">{panels[tid]}</section>'
         for i, (tid, _, _ic) in enumerate(tabs))
@@ -3487,13 +3766,13 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
 <option value="zh">繁體中文</option><option value="en">English</option>
 <option value="vi">Tiếng Việt</option><option value="th">ไทย</option>
 <option value="es">Español</option><option value="de">Deutsch</option></select></div></div>
-<div class="sub">國際新聞、經濟、房市、薪資、天氣、交通、娛樂、時尚穿搭、民生用品 · 頁面產生時間 {esc(generated_at)}（台北）<br>
+<div class="sub">國際新聞、經濟、房市、薪資、天氣、交通、娛樂、穿搭、民生用品 · 頁面產生時間 {esc(generated_at)}（台北）<br>
 刷新方式：GitHub 每天 07:10、08:23、20:54（台北）重建整頁；天氣（定位後）與 NBA 比分開頁後即時刷新。總覽卡片都可以點，跳到對應分頁細項。每個數字都標來源與日期，抓不到就顯示資料暫缺，不編數字。</div>
 <div class="alert">{alert_html}</div>
 <nav class="tabs">{tab_html}</nav>
 {panel_html}
 <div class="foot">自動抓取：匯率（ExchangeRate-API）、匯率/油價/金價近90日走勢（Yahoo Finance）、天氣/AQI（Open-Meteo，定位後改所在地區）、NBA 與其他運動比分（ESPN，開頁即時刷新）、國際新聞（通訊社/公共媒體 RSS 白名單）、薪資公司層（公開資訊觀測站，年度）、國道最慢路段（高公局 TISVCloud，抓不到改連 1968）。自動抓取另含：中油零售油價四油品與近13週歷史（中油 open data）、CPI/失業率（主計總處）、央行重貼現率、比特幣/天然氣/銅（Yahoo）。查證後填入設定檔：機票查價、利率、房價指數、租金指數、移轉棟數、建照/使照、預售屋中位單價、水電價、電影、演唱會、台灣職籃、民生用品價格、薪資行業層（data_life/*.json，標來源與日期）。</div>
-</div><script>window.NEWS0={news_json};window.SALARY={salary_json};</script><script>{JS}</script></body></html>
+</div><script>window.NEWS0={news_json};window.SALARY={salary_json};window.FLIGHTS={flights_json};</script><script>{JS}</script></body></html>
 """
 
 

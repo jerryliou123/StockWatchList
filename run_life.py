@@ -5,13 +5,13 @@
 純 Python 3.10+ 標準函式庫。網路抓不到時仍會產生頁面，
 抓不到的區塊顯示「資料暫缺」，不會編數字。
 
-機票歷史：每次執行把設定檔裡的查價存進 cache/flight_history.json。
-這份紀錄存在 GitHub Actions 的快取裡，不在 repo、也不在使用者電腦；
+機票歷史（指定日期比價）：每次執行把查價依「目的地 × 出發區間」存進
+cache/flight_history.json（flex=彈性日期最低/淡季參考，其餘為連假區間 id）。
+紀錄存在 GitHub Actions 的快取裡，不在 repo、也不在使用者電腦；
 快取若被 GitHub 清除，基準會重新累積（設定檔種子紀錄保留第一筆）。
-每個目的地每天只記一筆
-（同一天多次重建以最後一次查價為準）；平常價基準 = 最近 30 天
-查價的中位數，3-13 個查價日為暫定基準、>=14 個為正式基準，
-跌幅排名與最優惠排序依基準啟用。
+每個目的地每個區間每天只記一筆（同一天多次重建以最後一次查價為準）。
+比較基準：同區間歷次查價中位數（彈性價用近90日）、去年同區間中位數、
+淡季參考價；不用平常累積價當主基準。
 """
 import json
 import os
@@ -24,9 +24,23 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from life_dashboard import fetchers, render
 
 
+def _median_int(vals):
+    return int(statistics.median(vals)) if vals else None
+
+
 def apply_flight_history(base, configs):
+    """依目的地×出發區間累積查價歷史，算同區間/去年同區間基準。
+
+    history 格式：{目的地key: {區間id: [{date, price}, ...]}}
+    舊格式 {key: [entries]} 自動遷移為 flex 區間。
+    每個 dest 寫入 _win_stats[區間id] = {count, range, baseline, drop_pct,
+    last_year, last_year_count}；flex 另寫 usual_price_twd/_hist_count 相容舊欄位。
+    基準 = 該區間「本次查價之前」的歷次查價中位數（彈性價只取近90日），
+    至少 3 筆才啟用跌幅；去年同區間 = 同名連假前一年區間的歷次中位數。"""
+    import re as _re
     flights = configs.get("flights", {})
     dests = flights.get("destinations", [])
+    windows = flights.get("windows") or []
     cache_dir = os.path.join(base, "cache")
     hist_path = os.path.join(cache_dir, "flight_history.json")
     history = {}
@@ -35,42 +49,85 @@ def apply_flight_history(base, configs):
             history = json.load(f)
     except Exception:
         history = {}
-    for key, entries in (flights.get("history_seed") or {}).items():
-        if key not in history:
-            history[key] = list(entries)
+    # 舊格式遷移 + 種子（種子可為舊 {key:[...]} 或新 {key:{wid:[...]}}）
+    def _norm(raw):
+        out = {}
+        for key, val in (raw or {}).items():
+            if isinstance(val, list):
+                out[key] = {"flex": list(val)}
+            elif isinstance(val, dict):
+                out[key] = {wid: list(es) for wid, es in val.items()}
+        return out
+    history = _norm(history)
+    for key, wins in _norm(flights.get("history_seed")).items():
+        for wid, entries in wins.items():
+            history.setdefault(key, {}).setdefault(wid, list(entries))
     today = fetchers.now_taipei().strftime("%Y-%m-%d")
     today_d = date.fromisoformat(today)
+
+    def record(key, wid, obs_date, price):
+        if not price or not obs_date:
+            return
+        entries = history.setdefault(key, {}).setdefault(wid, [])
+        entries[:] = [e for e in entries if e.get("date") != obs_date]
+        entries.append({"date": obs_date, "price": price})
+        entries.sort(key=lambda e: e["date"])
+        del entries[:-500]  # 保留夠久，去年同區間才比得到
+
     for d in dests:
         key = f'{d.get("country")}-{d.get("city")}'
-        price = d.get("current_price_twd")
-        obs_date = d.get("price_date") or today
-        if price:
-            entries = history.setdefault(key, [])
-            # 同一天多次重建只留一筆：以當天最後一次查價為準（覆蓋同日舊筆）
-            entries[:] = [e for e in entries if e.get("date") != obs_date]
-            entries.append({"date": obs_date, "price": price})
-            entries.sort(key=lambda e: e["date"])
-            del entries[:-90]
-        # 平常價基準：最近 30 天內查價的中位數（每天一筆）
-        # 3-13 個查價日 = 暫定基準；>=14 個查價日 = 正式基準
-        window = []
-        for e in history.get(key, []):
-            if not e.get("price"):
-                continue
-            try:
-                ed = date.fromisoformat(str(e.get("date"))[:10])
-            except Exception:
-                continue
-            if today_d - timedelta(days=29) <= ed <= today_d:
-                window.append((ed, e["price"]))
-        d["_hist_count"] = len(window)
-        d["_hist_range"] = (f'{window[0][0].isoformat()} 至 {window[-1][0].isoformat()}'
-                            if window else "")
-        d["_baseline_kind"] = ("正式基準" if len(window) >= 14 else
-                               "暫定基準" if len(window) >= 3 else "")
-        if not d.get("usual_price_twd") and len(window) >= 3:
-            d["usual_price_twd"] = int(statistics.median(
-                [pr for _, pr in window]))
+        record(key, "flex", d.get("price_date") or today,
+               d.get("current_price_twd"))
+        for wid, wp in (d.get("window_prices") or {}).items():
+            if isinstance(wp, dict):
+                record(key, wid, wp.get("checked_date") or today,
+                       wp.get("price_twd"))
+
+    def stats_for(key, wid, cur_price, cur_date):
+        entries = [e for e in history.get(key, {}).get(wid, [])
+                   if e.get("price") and e.get("date")]
+        prior = [e for e in entries if e["date"] < (cur_date or today)]
+        if wid == "flex":
+            prior = [e for e in prior
+                     if date.fromisoformat(e["date"]) >= today_d - timedelta(days=89)]
+        baseline = (_median_int([e["price"] for e in prior])
+                    if len(prior) >= 3 else None)
+        drop = ((cur_price - baseline) / baseline * 100
+                if cur_price and baseline else None)
+        last_year = last_year_count = None
+        m = _re.match(r"^(.+)-(\d{4})$", wid)
+        if m:
+            prev_entries = [e for e in history.get(key, {}).get(
+                f"{m.group(1)}-{int(m.group(2)) - 1}", []) if e.get("price")]
+            if prev_entries:
+                last_year = _median_int([e["price"] for e in prev_entries])
+                last_year_count = len(prev_entries)
+        return {
+            "count": len(entries),
+            "prior_count": len(prior),
+            "range": (f'{entries[0]["date"]} 至 {entries[-1]["date"]}'
+                      if entries else ""),
+            "baseline": baseline,
+            "drop_pct": round(drop, 1) if drop is not None else None,
+            "last_year": last_year,
+            "last_year_count": last_year_count,
+        }
+
+    for d in dests:
+        key = f'{d.get("country")}-{d.get("city")}'
+        stats = {"flex": stats_for(key, "flex", d.get("current_price_twd"),
+                                   d.get("price_date") or today)}
+        for w in windows:
+            wp = (d.get("window_prices") or {}).get(w["id"]) or {}
+            stats[w["id"]] = stats_for(
+                key, w["id"], wp.get("price_twd"),
+                wp.get("checked_date") or today)
+        d["_win_stats"] = stats
+        flex = stats["flex"]
+        d["_hist_count"] = flex["count"]
+        d["_hist_range"] = flex["range"]
+        d["_baseline_kind"] = ("同區間歷史" if flex["baseline"] else "")
+        d["usual_price_twd"] = flex["baseline"]
     try:
         os.makedirs(cache_dir, exist_ok=True)
         with open(hist_path, "w", encoding="utf-8") as f:
@@ -113,7 +170,7 @@ def main():
     # 機票每日查價（可選）：有 TRAVELPAYOUTS_TOKEN 才抓追蹤清單，沒設用種子價
     _nf = fetchers.fetch_flight_prices(
         configs.get("flights") or {}, fx["usd_twd"] if fx else None)
-    print(f"flights: 每日查價更新 {_nf} 檔"
+    print(f"flights: 每日查價更新 {_nf} 筆（彈性價+連假區間價）"
           + ("" if _nf else "（未設 TRAVELPAYOUTS_TOKEN 或無快取價，用查證種子價）"))
     apply_flight_history(base, configs)
     # 薪資公司層：種子年度落後時自動抓 MOPS 新年度，抓不到用種子
