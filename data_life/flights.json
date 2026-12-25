@@ -1,5 +1,5 @@
 {
- "_說明": "便宜機票指定日期比價：windows=出發區間（台灣連假，2027依行政院人事行政總處116年辦公日曆表2026-05-21核定公告；2028行事曆未公告，依農曆/節氣推算並標未公告）；destinations=追蹤清單21個，current_price_twd=彈性日期最低來回含稅價（淡季參考，標來源/查價日/出發日期區間）；window_prices[區間id]=該連假區間查證價（設GitHub Secret TRAVELPAYOUTS_TOKEN時每日依區間日期自動查Aviasales近48小時搜尋快取價，沒設就只顯示已查證種子價並標日期，不假裝每日更新）；catalog=可搜尋目錄198城/71國，未每日追蹤、不編價格，點Google Flights/Skyscanner即時查。Google Flights只作即時查價連結，不是價格來源。比較基準=同區間歷次查價中位數+去年同區間+淡季參考，不用平常累積價當主基準。",
+ "_說明": "便宜機票指定日期比價：windows=出發區間（台灣連假，2027依行政院人事行政總處116年辦公日曆表2026-05-21核定公告；2028行事曆未公告，依農曆/節氣推算並標未公告）；destinations=追蹤清單21個，current_price_twd=彈性日期最低來回含稅價（淡季參考，Skyscanner/KAYAK種子）；window_prices[區間id]=該連假區間查證價（2027春節/清明為Google Flights指定日期查證價2026-12-25，1位成人來回含稅，最低含轉機並標直飛最低；設GitHub Secret TRAVELPAYOUTS_TOKEN時每日依區間日期自動查Aviasales近48小時搜尋快取價覆蓋，沒設就顯示查證種子價並標日期）；monthly_trend=2027逐月抽樣趨勢（每月15日出發、22日回7晚最低來回，Google Flights查證2026-12-25，同一組日期比旺淡季、非該月最低價；每日查價輪替更新）；catalog=可搜尋目錄198城/71國，未每日追蹤、不編價格，點Google Flights/Skyscanner即時查。比較基準=同區間歷次查價中位數+去年同區間+淡季參考（旺季溢價%），不用平常累積價當主基準。",
  "updated": "2026-12-25",
  "origin": "台北 (TPE)",
  "windows": [
@@ -22,16 +22,12 @@
    "return": "2027-04-06"
   },
   {
-   "id": "nz-2027",
-   "name": "紐西蘭專區 2027/4/2-4/11",
+   "id": "qingming9-2027",
+   "name": "2027 清明請假9天",
    "holiday": "清明連假4/3-4/6＋請假4/7-4/9＋週末4/10-4/11，共9天",
    "depart": "2027-04-02",
-   "note": "4/2晚或4/3出發、4/11回；奧克蘭/基督城專區",
+   "note": "4/2晚或4/3出發、4/11回（清明連假＋請假3天）",
    "announced": true,
-   "focus_codes": [
-    "AKL",
-    "CHC"
-   ],
    "return": "2027-04-11"
   },
   {
@@ -133,7 +129,80 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 17150,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA09TQRoeEgoyMDI3LTA0LTA2agcIARIDT1NBcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 菲律賓航空 轉機1次（去程9 小時 55 分鐘）；直飛最低 NT$ 24,854（捷星日本航空）"
+    },
+    "cny-2027": {
+     "price_twd": 16325,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA09TQRoeEgoyMDI3LTAyLTEwagcIARIDT1NBcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 菲律賓航空 轉機1次（去程8 小時 55 分鐘）；直飛最低 NT$ 19,879（捷星日本航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      9140,
+      0
+     ],
+     [
+      "2027-02",
+      8177,
+      0
+     ],
+     [
+      "2027-03",
+      10988,
+      0
+     ],
+     [
+      "2027-04",
+      7628,
+      0
+     ],
+     [
+      "2027-05",
+      8041,
+      0
+     ],
+     [
+      "2027-06",
+      7628,
+      0
+     ],
+     [
+      "2027-08",
+      10001,
+      0
+     ],
+     [
+      "2027-09",
+      9806,
+      0
+     ],
+     [
+      "2027-10",
+      14969,
+      0
+     ]
+    ]
+   }
   },
   {
    "country": "日本",
@@ -151,7 +220,85 @@
    "price_depart": "2027-04-30",
    "price_return": "2027-05-04",
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 21435,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA1RZTxoeEgoyMDI3LTA0LTA2agcIARIDVFlPcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 大韓航空 轉機1次（去程6 小時 40 分鐘）；直飛最低 NT$ 24,663（國泰航空）"
+    },
+    "cny-2027": {
+     "price_twd": 18667,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA1RZTxoeEgoyMDI3LTAyLTEwagcIARIDVFlPcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 樂桃航空 直飛（去程2 小時 55 分鐘）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      11259,
+      0
+     ],
+     [
+      "2027-02",
+      8411,
+      0
+     ],
+     [
+      "2027-03",
+      8515,
+      0
+     ],
+     [
+      "2027-04",
+      9067,
+      0
+     ],
+     [
+      "2027-05",
+      9413,
+      0
+     ],
+     [
+      "2027-06",
+      8513,
+      0
+     ],
+     [
+      "2027-07",
+      9609,
+      0
+     ],
+     [
+      "2027-08",
+      11430,
+      0
+     ],
+     [
+      "2027-09",
+      9013,
+      0
+     ],
+     [
+      "2027-10",
+      8909,
+      0
+     ]
+    ]
+   }
   },
   {
    "country": "日本",
@@ -169,7 +316,85 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 15093,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA0ZVSxoeEgoyMDI3LTA0LTA2agcIARIDRlVLcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程14 小時 45 分鐘）；直飛最低 NT$ 27,709（日本航空）"
+    },
+    "cny-2027": {
+     "price_twd": 20378,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA0ZVSxoeEgoyMDI3LTAyLTEwagcIARIDRlVLcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 全日空航空 直飛（去程2 小時 30 分鐘）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      11236,
+      0
+     ],
+     [
+      "2027-02",
+      9980,
+      0
+     ],
+     [
+      "2027-03",
+      9280,
+      0
+     ],
+     [
+      "2027-04",
+      11450,
+      0
+     ],
+     [
+      "2027-05",
+      11880,
+      0
+     ],
+     [
+      "2027-06",
+      9180,
+      0
+     ],
+     [
+      "2027-07",
+      10380,
+      0
+     ],
+     [
+      "2027-08",
+      11851,
+      0
+     ],
+     [
+      "2027-09",
+      12580,
+      0
+     ],
+     [
+      "2027-10",
+      10973,
+      0
+     ]
+    ]
+   }
   },
   {
    "country": "韓國",
@@ -187,7 +412,80 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 11334,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA0lDThoeEgoyMDI3LTA0LTA2agcIARIDSUNOcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 山東航空 轉機1次（去程17 小時 30 分鐘）；直飛最低 NT$ 20,531（大韓航空）"
+    },
+    "cny-2027": {
+     "price_twd": 15336,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA0lDThoeEgoyMDI3LTAyLTEwagcIARIDSUNOcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 長榮航空 直飛（去程2 小時 25 分鐘）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      10032,
+      1
+     ],
+     [
+      "2027-02",
+      7440,
+      0
+     ],
+     [
+      "2027-04",
+      6228,
+      0
+     ],
+     [
+      "2027-05",
+      6334,
+      0
+     ],
+     [
+      "2027-06",
+      5934,
+      0
+     ],
+     [
+      "2027-07",
+      5739,
+      0
+     ],
+     [
+      "2027-08",
+      6834,
+      0
+     ],
+     [
+      "2027-09",
+      7134,
+      0
+     ],
+     [
+      "2027-10",
+      6812,
+      0
+     ]
+    ]
+   }
   },
   {
    "country": "韓國",
@@ -204,7 +502,80 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 16954,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA1BVUxoeEgoyMDI3LTA0LTA2agcIARIDUFVTcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 香港快運航空 轉機1次（去程12 小時 5 分鐘）；直飛最低 NT$ 20,258（星宇航空）"
+    },
+    "cny-2027": {
+     "price_twd": 14440,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA1BVUxoeEgoyMDI3LTAyLTEwagcIARIDUFVTcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 濟州航空 直飛（去程2 小時 30 分鐘）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      7938,
+      0
+     ],
+     [
+      "2027-02",
+      5369,
+      0
+     ],
+     [
+      "2027-03",
+      7218,
+      0
+     ],
+     [
+      "2027-04",
+      7812,
+      0
+     ],
+     [
+      "2027-05",
+      7412,
+      0
+     ],
+     [
+      "2027-06",
+      6512,
+      0
+     ],
+     [
+      "2027-07",
+      8574,
+      0
+     ],
+     [
+      "2027-08",
+      8574,
+      0
+     ],
+     [
+      "2027-09",
+      7112,
+      0
+     ]
+    ]
+   }
   },
   {
    "country": "越南",
@@ -222,7 +593,80 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 9981,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA1NHThoeEgoyMDI3LTA0LTA2agcIARIDU0dOcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 國泰航空 轉機1次（去程5 小時 30 分鐘）；直飛最低 NT$ 12,884（星宇航空）"
+    },
+    "cny-2027": {
+     "price_twd": 17193,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA1NHThoeEgoyMDI3LTAyLTEwagcIARIDU0dOcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程11 小時 45 分鐘）；直飛最低 NT$ 18,741（長榮航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-02",
+      7770,
+      1
+     ],
+     [
+      "2027-03",
+      8386,
+      1
+     ],
+     [
+      "2027-04",
+      8988,
+      0
+     ],
+     [
+      "2027-05",
+      8551,
+      0
+     ],
+     [
+      "2027-06",
+      7928,
+      1
+     ],
+     [
+      "2027-07",
+      8544,
+      1
+     ],
+     [
+      "2027-08",
+      8184,
+      1
+     ],
+     [
+      "2027-09",
+      9459,
+      1
+     ],
+     [
+      "2027-10",
+      8544,
+      1
+     ]
+    ]
+   }
   },
   {
    "country": "越南",
@@ -239,7 +683,85 @@
    "price_depart": "2027-09-30",
    "price_return": "2027-10-16",
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 11172,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA0RBRBoeEgoyMDI3LTA0LTA2agcIARIDREFEcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程22 小時 10 分鐘）；直飛最低 NT$ 22,483（中華航空）"
+    },
+    "cny-2027": {
+     "price_twd": 14071,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA0RBRBoeEgoyMDI3LTAyLTEwagcIARIDREFEcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 菲律賓航空 轉機1次（去程16 小時 30 分鐘）；直飛最低 NT$ 28,974（長榮航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      8847,
+      1
+     ],
+     [
+      "2027-02",
+      9104,
+      1
+     ],
+     [
+      "2027-03",
+      9912,
+      1
+     ],
+     [
+      "2027-04",
+      9867,
+      0
+     ],
+     [
+      "2027-05",
+      8867,
+      0
+     ],
+     [
+      "2027-06",
+      8267,
+      0
+     ],
+     [
+      "2027-07",
+      9567,
+      0
+     ],
+     [
+      "2027-08",
+      10070,
+      1
+     ],
+     [
+      "2027-09",
+      11667,
+      1
+     ],
+     [
+      "2027-10",
+      7928,
+      1
+     ]
+    ]
+   }
   },
   {
    "country": "泰國",
@@ -256,7 +778,85 @@
    "price_depart": "2027-01-11",
    "price_return": "2027-01-14",
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 10459,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA0JLSxoeEgoyMDI3LTA0LTA2agcIARIDQktLcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 國泰航空 轉機1次（去程15 小時 30 分鐘）；直飛最低 NT$ 14,362（長榮航空）"
+    },
+    "cny-2027": {
+     "price_twd": 15597,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA0JLSxoeEgoyMDI3LTAyLTEwagcIARIDQktLcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 國泰航空 轉機1次（去程8 小時 35 分鐘）；直飛最低 NT$ 25,492（長榮航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      10459,
+      1
+     ],
+     [
+      "2027-02",
+      9154,
+      1
+     ],
+     [
+      "2027-03",
+      9712,
+      0
+     ],
+     [
+      "2027-04",
+      9882,
+      0
+     ],
+     [
+      "2027-05",
+      9252,
+      0
+     ],
+     [
+      "2027-06",
+      9712,
+      0
+     ],
+     [
+      "2027-07",
+      9725,
+      0
+     ],
+     [
+      "2027-08",
+      8731,
+      1
+     ],
+     [
+      "2027-09",
+      9961,
+      1
+     ],
+     [
+      "2027-10",
+      13274,
+      1
+     ]
+    ]
+   }
   },
   {
    "country": "泰國",
@@ -273,7 +873,85 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 24085,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA0NOWBoeEgoyMDI3LTA0LTA2agcIARIDQ05YcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 中華航空 直飛（去程3 小時 50 分鐘）"
+    },
+    "cny-2027": {
+     "price_twd": 27008,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA0NOWBoeEgoyMDI3LTAyLTEwagcIARIDQ05YcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 中華航空 直飛（去程4 小時 5 分鐘）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      10833,
+      1
+     ],
+     [
+      "2027-02",
+      10206,
+      1
+     ],
+     [
+      "2027-03",
+      9737,
+      1
+     ],
+     [
+      "2027-04",
+      13046,
+      1
+     ],
+     [
+      "2027-05",
+      10450,
+      1
+     ],
+     [
+      "2027-06",
+      10158,
+      1
+     ],
+     [
+      "2027-07",
+      10708,
+      1
+     ],
+     [
+      "2027-08",
+      11904,
+      1
+     ],
+     [
+      "2027-09",
+      14672,
+      1
+     ],
+     [
+      "2027-10",
+      14790,
+      1
+     ]
+    ]
+   }
   },
   {
    "country": "菲律賓",
@@ -290,7 +968,85 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 6865,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA0NFQhoeEgoyMDI3LTA0LTA2agcIARIDQ0VCcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程7 小時 35 分鐘）；直飛最低 NT$ 19,983（星宇航空）"
+    },
+    "cny-2027": {
+     "price_twd": 12705,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA0NFQhoeEgoyMDI3LTAyLTEwagcIARIDQ0VCcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程6 小時 25 分鐘）；直飛最低 NT$ 22,701（長榮航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      9477,
+      1
+     ],
+     [
+      "2027-02",
+      7429,
+      1
+     ],
+     [
+      "2027-03",
+      7848,
+      0
+     ],
+     [
+      "2027-04",
+      7203,
+      1
+     ],
+     [
+      "2027-05",
+      6637,
+      1
+     ],
+     [
+      "2027-06",
+      6179,
+      1
+     ],
+     [
+      "2027-07",
+      6935,
+      1
+     ],
+     [
+      "2027-08",
+      7306,
+      1
+     ],
+     [
+      "2027-09",
+      6390,
+      1
+     ],
+     [
+      "2027-10",
+      7306,
+      1
+     ]
+    ]
+   }
   },
   {
    "country": "馬來西亞",
@@ -307,7 +1063,85 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 10278,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA0tVTBoeEgoyMDI3LTA0LTA2agcIARIDS1VMcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程13 小時 50 分鐘）；直飛最低 NT$ 14,593（亞洲航空）"
+    },
+    "cny-2027": {
+     "price_twd": 18663,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA0tVTBoeEgoyMDI3LTAyLTEwagcIARIDS1VMcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程21 小時 5 分鐘）；直飛最低 NT$ 21,629（亞洲航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      7609,
+      1
+     ],
+     [
+      "2027-02",
+      7198,
+      1
+     ],
+     [
+      "2027-03",
+      7198,
+      1
+     ],
+     [
+      "2027-04",
+      8382,
+      1
+     ],
+     [
+      "2027-05",
+      8640,
+      1
+     ],
+     [
+      "2027-06",
+      7357,
+      1
+     ],
+     [
+      "2027-07",
+      8178,
+      1
+     ],
+     [
+      "2027-08",
+      7357,
+      1
+     ],
+     [
+      "2027-09",
+      9526,
+      0
+     ],
+     [
+      "2027-10",
+      8588,
+      1
+     ]
+    ]
+   }
   },
   {
    "country": "新加坡",
@@ -324,7 +1158,75 @@
    "price_depart": "2027-03-24",
    "price_return": "2027-04-03",
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 11279,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA1NJThoeEgoyMDI3LTA0LTA2agcIARIDU0lOcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程13 小時 50 分鐘）；直飛最低 NT$ 14,478（新加坡航空）"
+    },
+    "cny-2027": {
+     "price_twd": 15046,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA1NJThoeEgoyMDI3LTAyLTEwagcIARIDU0lOcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程13 小時 55 分鐘）；直飛最低 NT$ 18,351（中華航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      7123,
+      0
+     ],
+     [
+      "2027-02",
+      7302,
+      0
+     ],
+     [
+      "2027-04",
+      7504,
+      0
+     ],
+     [
+      "2027-05",
+      7758,
+      0
+     ],
+     [
+      "2027-06",
+      7924,
+      0
+     ],
+     [
+      "2027-08",
+      7429,
+      0
+     ],
+     [
+      "2027-09",
+      7454,
+      1
+     ],
+     [
+      "2027-10",
+      8049,
+      0
+     ]
+    ]
+   }
   },
   {
    "country": "印尼",
@@ -342,7 +1244,70 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 10536,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA0RQUxoeEgoyMDI3LTA0LTA2agcIARIDRFBTcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程13 小時 40 分鐘）；直飛最低 NT$ 22,479（星宇航空）"
+    },
+    "cny-2027": {
+     "price_twd": 17566,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA0RQUxoeEgoyMDI3LTAyLTEwagcIARIDRFBTcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程21 小時 30 分鐘）；直飛最低 NT$ 29,413（中華航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      9317,
+      1
+     ],
+     [
+      "2027-04",
+      9033,
+      1
+     ],
+     [
+      "2027-05",
+      8814,
+      1
+     ],
+     [
+      "2027-07",
+      9475,
+      1
+     ],
+     [
+      "2027-08",
+      7868,
+      1
+     ],
+     [
+      "2027-09",
+      11672,
+      1
+     ],
+     [
+      "2027-10",
+      8096,
+      1
+     ]
+    ]
+   }
   },
   {
    "country": "澳洲",
@@ -360,7 +1325,75 @@
    "price_depart": "2027-02-24",
    "price_return": "2027-03-03",
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 16529,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA1NZRBoeEgoyMDI3LTA0LTA2agcIARIDU1lEcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程21 小時 25 分鐘）；直飛最低 NT$ 39,838（澳洲航空）"
+    },
+    "cny-2027": {
+     "price_twd": 30235,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA1NZRBoeEgoyMDI3LTAyLTEwagcIARIDU1lEcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程21 小時 25 分鐘）；直飛最低 NT$ 57,699（澳洲航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      30341,
+      1
+     ],
+     [
+      "2027-02",
+      15935,
+      1
+     ],
+     [
+      "2027-03",
+      15522,
+      1
+     ],
+     [
+      "2027-04",
+      16105,
+      1
+     ],
+     [
+      "2027-06",
+      15714,
+      1
+     ],
+     [
+      "2027-07",
+      17167,
+      1
+     ],
+     [
+      "2027-08",
+      14241,
+      1
+     ],
+     [
+      "2027-09",
+      17953,
+      1
+     ]
+    ]
+   }
   },
   {
    "country": "澳洲",
@@ -377,7 +1410,80 @@
    "price_depart": "2027-02-23",
    "price_return": "2027-03-03",
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 18304,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA01FTBoeEgoyMDI3LTA0LTA2agcIARIDTUVMcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 宿霧太平洋航空 轉機1次（去程17 小時 55 分鐘）；無直飛"
+    },
+    "cny-2027": {
+     "price_twd": 39756,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA01FTBoeEgoyMDI3LTAyLTEwagcIARIDTUVMcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 菲律賓航空 轉機1次（去程18 小時 20 分鐘）；直飛最低 NT$ 59,560（澳洲航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      26997,
+      1
+     ],
+     [
+      "2027-03",
+      16760,
+      1
+     ],
+     [
+      "2027-04",
+      14624,
+      1
+     ],
+     [
+      "2027-05",
+      16945,
+      1
+     ],
+     [
+      "2027-06",
+      16918,
+      1
+     ],
+     [
+      "2027-07",
+      16797,
+      1
+     ],
+     [
+      "2027-08",
+      14416,
+      1
+     ],
+     [
+      "2027-09",
+      17879,
+      1
+     ],
+     [
+      "2027-10",
+      17504,
+      1
+     ]
+    ]
+   }
   },
   {
    "country": "美國",
@@ -394,7 +1500,70 @@
    "price_depart": "2027-03-09",
    "price_return": "2027-03-21",
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 26906,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA0xBWBoeEgoyMDI3LTA0LTA2agcIARIDTEFYcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 聯合航空 轉機1次（去程29 小時 44 分鐘）；直飛最低 NT$ 33,424（中華航空）"
+    },
+    "cny-2027": {
+     "price_twd": 25468,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA0xBWBoeEgoyMDI3LTAyLTEwagcIARIDTEFYcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 達美航空 轉機1次（去程14 小時 35 分鐘）；直飛最低 NT$ 29,740（中華航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      28142,
+      1
+     ],
+     [
+      "2027-02",
+      25468,
+      1
+     ],
+     [
+      "2027-04",
+      21165,
+      2
+     ],
+     [
+      "2027-05",
+      28572,
+      1
+     ],
+     [
+      "2027-06",
+      25468,
+      1
+     ],
+     [
+      "2027-07",
+      35563,
+      1
+     ],
+     [
+      "2027-09",
+      25468,
+      1
+     ]
+    ]
+   }
   },
   {
    "country": "美國",
@@ -411,7 +1580,65 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 27580,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA1NGTxoeEgoyMDI3LTA0LTA2agcIARIDU0ZPcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 長榮航空 直飛（去程11 小時 20 分鐘）"
+    },
+    "cny-2027": {
+     "price_twd": 26740,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA1NGTxoeEgoyMDI3LTAyLTEwagcIARIDU0ZPcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 長榮航空 直飛（去程11 小時 10 分鐘）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      25349,
+      1
+     ],
+     [
+      "2027-03",
+      23349,
+      1
+     ],
+     [
+      "2027-04",
+      23349,
+      1
+     ],
+     [
+      "2027-05",
+      25540,
+      0
+     ],
+     [
+      "2027-06",
+      23349,
+      2
+     ],
+     [
+      "2027-07",
+      35563,
+      1
+     ]
+    ]
+   }
   },
   {
    "country": "英國",
@@ -428,7 +1655,75 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 35725,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA0xPThoeEgoyMDI3LTA0LTA2agcIARIDTE9OcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 國泰航空 轉機1次（去程29 小時 40 分鐘）；直飛最低 NT$ 40,256（中華航空）"
+    },
+    "cny-2027": {
+     "price_twd": 39728,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA0xPThoeEgoyMDI3LTAyLTEwagcIARIDTE9OcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 長榮航空、土耳其航空 轉機2次（去程51 小時 35 分鐘）；直飛最低 NT$ 57,546（中華航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      28210,
+      1
+     ],
+     [
+      "2027-02",
+      25493,
+      1
+     ],
+     [
+      "2027-04",
+      30695,
+      1
+     ],
+     [
+      "2027-05",
+      30695,
+      1
+     ],
+     [
+      "2027-06",
+      30695,
+      1
+     ],
+     [
+      "2027-07",
+      40542,
+      1
+     ],
+     [
+      "2027-08",
+      38733,
+      1
+     ],
+     [
+      "2027-09",
+      46992,
+      3
+     ]
+    ]
+   }
   },
   {
    "country": "法國",
@@ -445,7 +1740,80 @@
    "price_depart": "2027-02-11",
    "price_return": "2027-02-24",
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 39442,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA1BBUhoeEgoyMDI3LTA0LTA2agcIARIDUEFScgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 中國南方航空 轉機1次（去程22 小時 30 分鐘）；直飛最低 NT$ 57,172（長榮航空）"
+    },
+    "cny-2027": {
+     "price_twd": 41415,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA1BBUhoeEgoyMDI3LTAyLTEwagcIARIDUEFScgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 大韓航空 轉機1次（去程30 小時 10 分鐘）；直飛最低 NT$ 60,930（長榮航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      25082,
+      1
+     ],
+     [
+      "2027-02",
+      26808,
+      1
+     ],
+     [
+      "2027-03",
+      25082,
+      1
+     ],
+     [
+      "2027-04",
+      34572,
+      2
+     ],
+     [
+      "2027-05",
+      29764,
+      1
+     ],
+     [
+      "2027-06",
+      28888,
+      1
+     ],
+     [
+      "2027-07",
+      30337,
+      1
+     ],
+     [
+      "2027-08",
+      31668,
+      1
+     ],
+     [
+      "2027-09",
+      40555,
+      1
+     ]
+    ]
+   }
   },
   {
    "country": "紐西蘭",
@@ -463,7 +1831,65 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 33258,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA0FLTBoeEgoyMDI3LTA0LTA2agcIARIDQUtMcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 中國南方航空 轉機1次（去程35 小時 40 分鐘）；直飛最低 NT$ 69,106（紐西蘭航空）"
+    },
+    "cny-2027": {
+     "price_twd": 38361,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA0FLTBoeEgoyMDI3LTAyLTEwagcIARIDQUtMcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 中國南方航空 轉機1次（去程19 小時 45 分鐘）；直飛最低 NT$ 68,239（長榮航空）"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      42306,
+      1
+     ],
+     [
+      "2027-02",
+      28926,
+      2
+     ],
+     [
+      "2027-03",
+      26169,
+      1
+     ],
+     [
+      "2027-05",
+      25722,
+      1
+     ],
+     [
+      "2027-06",
+      25722,
+      1
+     ],
+     [
+      "2027-07",
+      31184,
+      2
+     ]
+    ]
+   }
   },
   {
    "country": "紐西蘭",
@@ -481,7 +1907,55 @@
    "price_depart": null,
    "price_return": null,
    "tax_included": true,
-   "window_prices": {}
+   "window_prices": {
+    "qingming-2027": {
+     "price_twd": 35802,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wNC0wMmoHCAESA1RQRXIHCAESA0NIQxoeEgoyMDI3LTA0LTA2agcIARIDQ0hDcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-04-02",
+     "return": "2027-04-06",
+     "tax_included": true,
+     "note": "最低價 國泰航空、澳洲航空 轉機2次（去程23 小時 50 分鐘）；無直飛"
+    },
+    "cny-2027": {
+     "price_twd": 50510,
+     "source_name": "Google Flights 查證價",
+     "source_url": "https://www.google.com/travel/flights/search?tfs=EAAaHhIKMjAyNy0wMi0wM2oHCAESA1RQRXIHCAESA0NIQxoeEgoyMDI3LTAyLTEwagcIARIDQ0hDcgcIARIDVFBFQAFIAZgBAQ&curr=TWD&gl=TW&hl=zh-TW",
+     "checked_date": "2026-12-25",
+     "depart": "2027-02-03",
+     "return": "2027-02-10",
+     "tax_included": true,
+     "note": "最低價 THAI、紐西蘭航空 轉機2次（去程29 小時 40 分鐘）；無直飛"
+    }
+   },
+   "monthly_trend": {
+    "checked": "2026-12-25",
+    "source": "Google Flights 查證價",
+    "method": "每月15日出發、22日回（7晚）最低來回含稅抽樣",
+    "months": [
+     [
+      "2027-01",
+      46032,
+      2
+     ],
+     [
+      "2027-02",
+      28486,
+      2
+     ],
+     [
+      "2027-03",
+      26729,
+      2
+     ],
+     [
+      "2027-04",
+      32513,
+      2
+     ]
+    ]
+   }
   }
  ],
  "history_seed": {

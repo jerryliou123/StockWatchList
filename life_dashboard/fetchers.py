@@ -1036,8 +1036,9 @@ def fetch_flight_prices(flights_cfg, usd_twd=None, today=None):
     - 彈性日期最低（淡季參考）：每檔 1 請求，不帶日期。
     - 連假區間：最近 3 個未出發區間，每檔帶 departure_at/return_at 精確日期查；
       精確日期無快取價時退回月份查（YYYY-MM），再篩出發/回程在區間 ±3 天內的最低價，
-      並記錄實際出發/回程日期。紐西蘭專區（nz-2027）對 AKL/CHC 額外查。
-    目錄（catalog）不每日查。請求上限 130/日，紐西蘭專區與最近區間優先。回傳實際更新筆數
+      並記錄實際出發/回程日期。
+    目錄（catalog）不每日查。請求上限 150/日，最近區間優先；
+    全年逐月趨勢（monthly_trend）每日輪替更新 2 個目的地×12 個月抽樣點。回傳實際更新筆數
     （彈性價 + 各區間價）。"""
     import time as _time
     from datetime import date as _date, timedelta as _td
@@ -1060,13 +1061,12 @@ def fetch_flight_prices(flights_cfg, usd_twd=None, today=None):
             windows.append(w)
     windows.sort(key=lambda w: w["depart"])
     near_windows = windows[:3]
-    nz_window = next((w for w in windows if w.get("id") == "nz-2027"), None)
     updated = 0
     requests = 0
 
     def query(code, depart=None, ret=None, limit=10):
         nonlocal requests
-        if requests >= 130:
+        if requests >= 150:
             return []
         requests += 1
         try:
@@ -1105,16 +1105,12 @@ def fetch_flight_prices(flights_cfg, usd_twd=None, today=None):
                 "台北出發來回經濟艙 · 彈性日期快取最低價（美元換算、含稅），"
                 "訂票前點 Google Flights 確認即時可訂價與行李")
             updated += 1
-    # 第二輪：連假區間價，紐西蘭專區最優先，其次最近區間優先，
+    # 第二輪：連假區間價，最近區間優先，
     # 請求上限先到時犧牲較遠區間，不犧牲清單尾巴的目的地
     tasks = []
     for wi, w in enumerate(near_windows):
         for dest in dests:
             tasks.append((wi + 1, dest, w))
-    if nz_window:
-        for dest in dests:
-            if dest["code"].strip().upper() in (nz_window.get("focus_codes") or ["AKL", "CHC"]):
-                tasks.append((0, dest, nz_window))
     seen = set()
     uniq_tasks = []
     for pri, dest, w in sorted(tasks, key=lambda x: x[0]):
@@ -1167,4 +1163,46 @@ def fetch_flight_prices(flights_cfg, usd_twd=None, today=None):
             "note": "指定區間查價（美元換算、含稅），非即時可訂價",
         }
         updated += 1
+    # 第三輪：全年逐月趨勢輪替更新（每日 2 個目的地，依日期輪替，12 個月抽樣：
+    # 每月15日出發、22日回；月份查快取價篩出發15±3天/回程22±3天最低）
+    try:
+        from datetime import date as _d2
+        _yr = today_d.year if today_d.month < 12 else today_d.year + 1
+        _start = (today_d.toordinal() * 2) % max(1, len(dests))
+        for _off in range(min(2, len(dests))):
+            dest = dests[(_start + _off) % len(dests)]
+            code = dest["code"].strip().upper()
+            months = []
+            for mo in range(1, 13):
+                dep_s = f"{_yr}-{mo:02d}-15"; ret_s = f"{_yr}-{mo:02d}-22"
+                if _d2.fromisoformat(dep_s) < today_d:
+                    continue
+                rows = query(code, dep_s[:7], ret_s[:7], limit=30)
+                dep_d = _d2.fromisoformat(dep_s); ret_d = _d2.fromisoformat(ret_s)
+                cands = []
+                for r in rows:
+                    t = to_twd(r)
+                    if not t:
+                        continue
+                    rd, rr = _row_dates(r)
+                    try:
+                        if abs((_d2.fromisoformat(rd) - dep_d).days) > 3:
+                            continue
+                        if rr and abs((_d2.fromisoformat(rr) - ret_d).days) > 3:
+                            continue
+                    except Exception:
+                        continue
+                    cands.append(t)
+                if cands:
+                    months.append([f"{_yr}-{mo:02d}", min(cands), None])
+            if len(months) >= 6:
+                dest["monthly_trend"] = {
+                    "checked": today,
+                    "source": "Aviasales 快取價（近48小時搜尋最低）",
+                    "method": "每月15日出發、22日回（7晚）抽樣最低來回含稅",
+                    "months": months,
+                }
+                updated += 1
+    except Exception:
+        pass
     return updated

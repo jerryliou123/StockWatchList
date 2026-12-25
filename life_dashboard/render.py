@@ -62,6 +62,13 @@ a{color:var(--accent);text-decoration:none}
 .flight-controls input[type=date]{flex:1 1 140px}
 .flight-controls button{border:1px solid var(--accent);background:var(--surface);color:var(--accent);border-radius:999px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer}
 .flight-controls label{font-size:12px;color:var(--muted)}
+.fl-trend-btn{border:1px solid var(--border);background:var(--surface);color:var(--accent);border-radius:999px;padding:4px 11px;font-size:12px;font-weight:700;cursor:pointer;margin-top:5px}
+.fl-trend{display:none;flex-basis:100%;margin-top:8px}
+.fl-trend.on{display:block}
+.fl-trend svg{width:100%;height:auto;display:block}
+.fl-bar{fill:var(--accent);opacity:.55}.fl-bar.peak{fill:#e67e22;opacity:.9}.fl-bar.low{fill:#1e8e3e;opacity:.9}
+.fl-ax{font-size:9px;fill:var(--muted)}.fl-val{font-size:9px;fill:var(--text);font-weight:700}
+.row.fl-wrap{flex-wrap:wrap}
 .flight-chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 .flight-chips button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:999px;padding:6px 11px;font-size:12px;cursor:pointer}
 .flight-chips button.on{border-color:var(--accent);color:var(--accent);font-weight:700}
@@ -257,7 +264,7 @@ function filterRows(inputId,listId){
     r.style.display=(!q||r.dataset.search.toLowerCase().includes(q))?'flex':'none';
   });
 }
-/* 機票指定日期比價：區間下拉（連假/紐西蘭專區/彈性最低）+ 自訂日期。
+/* 機票指定日期比價：區間下拉（連假/彈性最低）+ 自訂日期 + 全年逐月趨勢。
    價格資料由 Python 嵌入 window.FLIGHTS；靜態頁不能即時抓價，
    自訂日期只產生 Google Flights/Skyscanner 查價連結。 */
 var FLIGHT_WIN={id:'flex',name:'彈性日期最低（淡季參考）',depart:null,ret:null};
@@ -286,13 +293,56 @@ function flWinPrice(d,win){
   return {price:wp.price_twd,source:wp.source_name,source_url:wp.source_url,
     checked:wp.checked_date,depart:wp.depart||win.depart,ret:wp['return']||win.ret,note:wp.note};
 }
+
+var FL_PEAK={'02':'春節','04':'清明','06':'端午','07':'暑假','08':'暑假','09':'中秋','10':'國慶','12':'跨年'};
+function flTrendSvg(d){
+  var mt=d.monthly_trend||{}; var months=(mt.months||[]).filter(function(m){return m&&m[1];});
+  if(months.length<3)return '';
+  var W=640,H=190,L=8,R=632,T=26,B=158;
+  var vals=months.map(function(m){return m[1];});
+  var lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals);
+  var lowIdx=vals.indexOf(lo);
+  var bw=(R-L)/12;
+  var out='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+flEsc(d.city)+'全年逐月價格趨勢">';
+  for(var slot=1;slot<=12;slot++){
+    if(months.some(function(m){return Number(String(m[0]).slice(5,7))===slot;}))continue;
+    var gx=L+(slot-1)*bw+3;
+    out+='<text class="fl-ax" x="'+(gx+(bw-6)/2).toFixed(1)+'" y="'+(B+14)+'" text-anchor="middle">'+slot+'月</text>'
+      +'<text class="fl-ax" x="'+(gx+(bw-6)/2).toFixed(1)+'" y="'+(B-4)+'" text-anchor="middle">未查</text>';
+  }
+  months.forEach(function(m,i){
+    var ym=String(m[0]),mm=ym.slice(5,7),price=m[1];
+    var h=hi===lo?40:18+(price-lo)/(hi-lo)*(B-T-18);
+    var x=L+(Number(mm)-1)*bw+3,y=B-h;
+    var cls=i===lowIdx?'fl-bar low':(FL_PEAK[mm]?'fl-bar peak':'fl-bar');
+    out+='<rect class="'+cls+'" x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" width="'+(bw-6).toFixed(1)+'" height="'+h.toFixed(1)+'" rx="3"><title>'
+      +ym+' 最低來回 '+flMoney(price)+(m[2]!=null?(' · '+(m[2]===0?'直飛':'轉機'+m[2]+'次')):'')+(FL_PEAK[mm]?(' · '+FL_PEAK[mm]+'旺季'):'')+'</title></rect>';
+    out+='<text class="fl-val" x="'+(x+(bw-6)/2).toFixed(1)+'" y="'+(y-4).toFixed(1)+'" text-anchor="middle">'+(price>=10000?Math.round(price/1000)+'k':price.toLocaleString('en-US'))+'</text>';
+    out+='<text class="fl-ax" x="'+(x+(bw-6)/2).toFixed(1)+'" y="'+(B+14)+'" text-anchor="middle">'+Number(mm)+'月</text>';
+    if(FL_PEAK[mm])out+='<text class="fl-ax" x="'+(x+(bw-6)/2).toFixed(1)+'" y="'+(B+27)+'" text-anchor="middle">'+FL_PEAK[mm]+'</text>';
+  });
+  out+='</svg>';
+  var lowM=months[lowIdx];
+  out+='<div class="muted">全年逐月趨勢：每月15日出發、22日回（7晚）最低來回含稅，'
+    +flEsc(mt.source||'Google Flights')+' 查價 '+flEsc(mt.checked||'')+'；橘色=連假/暑假旺季月份，綠色=最低月（'
+    +String(lowM[0])+' '+flMoney(lowM[1])+'）。逐月抽樣同一組日期比趨勢，不是該月最低價；「未查」月份尚未查證（多為2027年底航班未開賣），連假實際日期價格看上方區間。</div>';
+  return out;
+}
+function toggleFlTrend(btn){
+  var box=btn.closest('.row').querySelector('.fl-trend');
+  if(!box)return;
+  var on=box.classList.toggle('on');
+  btn.textContent=on?'收合全年趨勢':'全年價格趨勢';
+  btn.setAttribute('aria-expanded',on?'true':'false');
+}
 function flRowHtml(d,win){
   var wp=flWinPrice(d,win);
   var st=(d._win_stats||{})[win.id]||{};
   var priceHtml, noteParts=[];
   if(win.id!=='flex'&&d.current_price_twd){
     var vsFlex=wp?Math.round((wp.price-d.current_price_twd)/d.current_price_twd*100):null;
-    noteParts.push('淡季參考（彈性最低）'+flMoney(d.current_price_twd)+(vsFlex!=null?('，本區間 '+(vsFlex>=0?'+':'')+vsFlex+'%'):''));
+    noteParts.push('淡季參考（彈性最低）'+flMoney(d.current_price_twd));
+    if(vsFlex!=null)noteParts.push('旺季溢價：本區間比淡季 '+(vsFlex>=0?'+':'')+vsFlex+'%');
   }
   if(st.last_year){
     noteParts.push('去年同區間中位數 '+flMoney(st.last_year)+'（'+st.last_year_count+' 筆查價）');
@@ -315,12 +365,14 @@ function flRowHtml(d,win){
   }
   var gf=flGfUrl(d.city_en||d.city,win.depart,win.ret);
   var sky=flSkyUrl(d.code,win.depart,win.ret);
-  return '<div class="row" data-search="'+flEsc(d.country+' '+d.city+' '+(d.city_en||'')+' '+(d.code||'')+' '+(d.aliases||''))+'">'
+  var trend=flTrendSvg(d);
+  return '<div class="row fl-wrap" data-search="'+flEsc(d.country+' '+d.city+' '+(d.city_en||'')+' '+(d.code||'')+' '+(d.aliases||''))+'">'
     +'<div><b>'+flEsc(d.country)+' · '+flEsc(d.city)+(d.code?('（'+flEsc(d.code)+'）'):'')+'</b> <span class="pill">追蹤中</span>'
     +(noteParts.length?('<div class="muted">'+noteParts.map(flEsc).join('<br>')+'</div>'):'')
+    +(trend?'<button type="button" class="fl-trend-btn" aria-expanded="false" onclick="toggleFlTrend(this)">全年價格趨勢</button>':'')
     +'</div><div class="right">'+priceHtml
     +'<div class="muted"><a href="'+flEsc(gf)+'" target="_blank" rel="noopener">Google Flights 查價</a> · <a href="'+flEsc(sky)+'" target="_blank" rel="noopener">Skyscanner 查價</a></div>'
-    +'</div></div>';
+    +'</div>'+(trend?'<div class="fl-trend">'+trend+'</div>':'')+'</div>';
 }
 function renderFlights(){
   var data=window.FLIGHTS||{destinations:[],windows:[]};
@@ -2141,11 +2193,11 @@ Object.assign(I18N.th,{"追蹤中":"ติดตามอยู่","目錄 · �
 Object.assign(I18N.es,{"追蹤中":"En seguimiento","目錄 · 未每日追蹤":"Catálogo · sin seguimiento diario","搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL":"Buscar país, ciudad o código, ej. Nueva Zelanda, Auckland, AKL"});
 Object.assign(I18N.de,{"追蹤中":"Verfolgt","目錄 · 未每日追蹤":"Katalog · nicht täglich verfolgt","搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL":"Land, Stadt oder Flughafencode suchen, z. B. Neuseeland, Auckland, AKL"});
 /* 機票指定日期比價標籤六語（目的地/區間名原文，動態說明句為繁中） */
-Object.assign(I18N.en,{"指定出發區間":"Departure window","彈性日期最低（淡季參考）":"Flexible lowest (off-season ref.)","尚未查證該區間價格":"No verified fare for this window yet","自訂日期":"Custom dates","套用自訂日期":"Apply custom dates","存成常用區間":"Save window","紐西蘭專區":"New Zealand focus","同區間歷史中位數":"Same-window history median","去年同區間中位數":"Same window last year (median)","淡季參考（彈性最低）":"Off-season ref. (flexible lowest)","來回含稅":"Round-trip, tax incl.","Google Flights 查價":"Check on Google Flights","Skyscanner 查價":"Check on Skyscanner","便宜機票 · 指定區間比同區間歷史跌最多":"Flights · biggest drop vs same-window history","便宜機票 · 彈性日期最低（淡季參考）":"Flights · flexible lowest (off-season ref.)"});
-Object.assign(I18N.vi,{"指定出發區間":"Khoảng ngày đi","彈性日期最低（淡季參考）":"Thấp nhất linh hoạt (tham khảo thấp điểm)","尚未查證該區間價格":"Chưa có giá đã kiểm chứng cho khoảng này","自訂日期":"Ngày tự chọn","套用自訂日期":"Áp dụng ngày tự chọn","存成常用區間":"Lưu khoảng","紐西蘭專區":"Chuyên mục New Zealand","同區間歷史中位數":"Trung vị lịch sử cùng khoảng","去年同區間中位數":"Cùng khoảng năm ngoái (trung vị)","淡季參考（彈性最低）":"Tham khảo thấp điểm","來回含稅":"Khứ hồi gồm thuế","Google Flights 查價":"Xem Google Flights","Skyscanner 查價":"Xem Skyscanner"});
-Object.assign(I18N.th,{"指定出發區間":"ช่วงวันเดินทาง","彈性日期最低（淡季參考）":"ถูกสุดแบบยืดหยุ่น (อ้างอิงนอกฤดู)","尚未查證該區間價格":"ยังไม่มีราคาที่ตรวจสอบสำหรับช่วงนี้","自訂日期":"วันที่กำหนดเอง","套用自訂日期":"ใช้วันที่กำหนดเอง","存成常用區間":"บันทึกช่วง","紐西蘭專區":"นิวซีแลนด์","同區間歷史中位數":"ค่ามัธยฐานประวัติช่วงเดียวกัน","去年同區間中位數":"ช่วงเดียวกันปีก่อน (มัธยฐาน)","淡季參考（彈性最低）":"อ้างอิงนอกฤดู","來回含稅":"ไป-กลับรวมภาษี","Google Flights 查價":"เช็ก Google Flights","Skyscanner 查價":"เช็ก Skyscanner"});
-Object.assign(I18N.es,{"指定出發區間":"Ventana de salida","彈性日期最低（淡季參考）":"Mínimo flexible (ref. temporada baja)","尚未查證該區間價格":"Sin precio verificado para esta ventana","自訂日期":"Fechas personalizadas","套用自訂日期":"Aplicar fechas","存成常用區間":"Guardar ventana","紐西蘭專區":"Nueva Zelanda","同區間歷史中位數":"Mediana histórica de la ventana","去年同區間中位數":"Misma ventana año pasado (mediana)","淡季參考（彈性最低）":"Ref. temporada baja","來回含稅":"Ida y vuelta, impuestos incl.","Google Flights 查價":"Ver en Google Flights","Skyscanner 查價":"Ver en Skyscanner"});
-Object.assign(I18N.de,{"指定出發區間":"Abreisefenster","彈性日期最低（淡季參考）":"Flexibles Minimum (Nebensaison-Ref.)","尚未查證該區間價格":"Noch kein geprüfter Preis für dieses Fenster","自訂日期":"Eigene Daten","套用自訂日期":"Daten übernehmen","存成常用區間":"Fenster speichern","紐西蘭專區":"Neuseeland","同區間歷史中位數":"Median der Fensterhistorie","去年同區間中位數":"Gleiches Fenster Vorjahr (Median)","淡季參考（彈性最低）":"Nebensaison-Ref.","來回含稅":"Hin und zurück inkl. Steuern","Google Flights 查價":"Bei Google Flights prüfen","Skyscanner 查價":"Bei Skyscanner prüfen"});
+Object.assign(I18N.en,{"全年價格趨勢":"Full-year fare trend","收合全年趨勢":"Hide trend","旺季溢價":"Peak premium","指定出發區間":"Departure window","彈性日期最低（淡季參考）":"Flexible lowest (off-season ref.)","尚未查證該區間價格":"No verified fare for this window yet","自訂日期":"Custom dates","套用自訂日期":"Apply custom dates","存成常用區間":"Save window","同區間歷史中位數":"Same-window history median","去年同區間中位數":"Same window last year (median)","淡季參考（彈性最低）":"Off-season ref. (flexible lowest)","來回含稅":"Round-trip, tax incl.","Google Flights 查價":"Check on Google Flights","Skyscanner 查價":"Check on Skyscanner","便宜機票 · 指定區間比同區間歷史跌最多":"Flights · biggest drop vs same-window history","便宜機票 · 彈性日期最低（淡季參考）":"Flights · flexible lowest (off-season ref.)"});
+Object.assign(I18N.vi,{"全年價格趨勢":"Xu hướng giá cả năm","收合全年趨勢":"Thu gọn","旺季溢價":"Chênh lệch cao điểm","指定出發區間":"Khoảng ngày đi","彈性日期最低（淡季參考）":"Thấp nhất linh hoạt (tham khảo thấp điểm)","尚未查證該區間價格":"Chưa có giá đã kiểm chứng cho khoảng này","自訂日期":"Ngày tự chọn","套用自訂日期":"Áp dụng ngày tự chọn","存成常用區間":"Lưu khoảng","同區間歷史中位數":"Trung vị lịch sử cùng khoảng","去年同區間中位數":"Cùng khoảng năm ngoái (trung vị)","淡季參考（彈性最低）":"Tham khảo thấp điểm","來回含稅":"Khứ hồi gồm thuế","Google Flights 查價":"Xem Google Flights","Skyscanner 查價":"Xem Skyscanner"});
+Object.assign(I18N.th,{"全年價格趨勢":"แนวโน้มราคาทั้งปี","收合全年趨勢":"ย่อ","旺季溢價":"ส่วนต่างฤดูท่องเที่ยว","指定出發區間":"ช่วงวันเดินทาง","彈性日期最低（淡季參考）":"ถูกสุดแบบยืดหยุ่น (อ้างอิงนอกฤดู)","尚未查證該區間價格":"ยังไม่มีราคาที่ตรวจสอบสำหรับช่วงนี้","自訂日期":"วันที่กำหนดเอง","套用自訂日期":"ใช้วันที่กำหนดเอง","存成常用區間":"บันทึกช่วง","同區間歷史中位數":"ค่ามัธยฐานประวัติช่วงเดียวกัน","去年同區間中位數":"ช่วงเดียวกันปีก่อน (มัธยฐาน)","淡季參考（彈性最低）":"อ้างอิงนอกฤดู","來回含稅":"ไป-กลับรวมภาษี","Google Flights 查價":"เช็ก Google Flights","Skyscanner 查價":"เช็ก Skyscanner"});
+Object.assign(I18N.es,{"全年價格趨勢":"Tendencia anual de precios","收合全年趨勢":"Ocultar","旺季溢價":"Prima de temporada alta","指定出發區間":"Ventana de salida","彈性日期最低（淡季參考）":"Mínimo flexible (ref. temporada baja)","尚未查證該區間價格":"Sin precio verificado para esta ventana","自訂日期":"Fechas personalizadas","套用自訂日期":"Aplicar fechas","存成常用區間":"Guardar ventana","同區間歷史中位數":"Mediana histórica de la ventana","去年同區間中位數":"Misma ventana año pasado (mediana)","淡季參考（彈性最低）":"Ref. temporada baja","來回含稅":"Ida y vuelta, impuestos incl.","Google Flights 查價":"Ver en Google Flights","Skyscanner 查價":"Ver en Skyscanner"});
+Object.assign(I18N.de,{"全年價格趨勢":"Preistrend übers Jahr","收合全年趨勢":"Ausblenden","旺季溢價":"Hauptsaison-Aufschlag","指定出發區間":"Abreisefenster","彈性日期最低（淡季參考）":"Flexibles Minimum (Nebensaison-Ref.)","尚未查證該區間價格":"Noch kein geprüfter Preis für dieses Fenster","自訂日期":"Eigene Daten","套用自訂日期":"Daten übernehmen","存成常用區間":"Fenster speichern","同區間歷史中位數":"Median der Fensterhistorie","去年同區間中位數":"Gleiches Fenster Vorjahr (Median)","淡季參考（彈性最低）":"Nebensaison-Ref.","來回含稅":"Hin und zurück inkl. Steuern","Google Flights 查價":"Bei Google Flights prüfen","Skyscanner 查價":"Bei Skyscanner prüfen"});
 /* 今日重點/薪資查詢/穿搭標籤六語 */
 Object.assign(I18N.en,{"今日重點（變動較大的排前面）":"Today's highlights (biggest movers first)","薪資查詢":"Salary lookup","選行業":"Industry","穿搭":"Outfits"});
 Object.assign(I18N.vi,{"今日重點（變動較大的排前面）":"Điểm nổi bật hôm nay (biến động lớn trước)","薪資查詢":"Tra cứu lương","選行業":"Ngành","穿搭":"Phối đồ"});
@@ -2665,7 +2717,7 @@ def upcoming_windows(flights, today):
 
 def window_ranked(flights, dests, today):
     """指定區間比同區間歷史跌幅排名：[(drop_pct, dest, window), ...] 跌最多在前。
-    只看未出發區間（含紐西蘭專區）且已查證價格、基準已啟用者。"""
+    只看未出發區間且已查證價格、基準已啟用者。"""
     wins = {w["id"]: w for w in upcoming_windows(flights, today)}
     out = []
     for d in dests:
@@ -3348,31 +3400,6 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     _cat = flights.get("catalog") or []
     _cat_countries = len({c[0] for c in _cat if c})
     _wins = upcoming_windows(flights, _gen_d)
-    # 紐西蘭專區（2027/4/2-4/11，AKL/CHC）
-    _nz_win = next((w for w in _wins if w.get("id") == "nz-2027"), None)
-    if _nz_win:
-        _nz_rows = []
-        for _code in (_nz_win.get("focus_codes") or ["AKL", "CHC"]):
-            _d = next((x for x in dests if x.get("code") == _code), None)
-            if not _d:
-                continue
-            _wp = (_d.get("window_prices") or {}).get("nz-2027") or {}
-            if _wp.get("price_twd"):
-                _nz_price = (f'<b>NT$ {_wp["price_twd"]:,}</b>'
-                             f'<div class="muted">{esc(_wp.get("source_name") or "")} · 查價 {esc(_wp.get("checked_date") or "")} · 來回含稅</div>')
-            else:
-                _nz_price = ('<b>尚未查證該區間價格</b>'
-                             f'<div class="muted">彈性最低（淡季參考）NT$ {_d["current_price_twd"]:,}</div>'
-                             if _d.get("current_price_twd") else '<b>尚未查證該區間價格</b>')
-            _nz_rows.append(
-                f'<div class="row"><div><b>{esc(_d["country"])} · {esc(_d["city"])}（{_code}）</b>'
-                f'<div class="muted">出發 {_nz_win["depart"]} ~ 回程 {_nz_win["return"]} · {esc(_nz_win.get("note") or "")}</div></div>'
-                f'<div class="right">{_nz_price}'
-                f'<div class="muted"><a href="{esc(gf_url(_d.get("city_en") or _d["city"], _nz_win["depart"], _nz_win["return"]))}" target="_blank" rel="noopener">Google Flights 查價</a> · '
-                f'<a href="{esc(sky_url(_code, _nz_win["depart"], _nz_win["return"]))}" target="_blank" rel="noopener">Skyscanner 查價</a></div></div></div>')
-        if _nz_rows:
-            transport.append('<div class="foot" style="margin:0 0 6px"><b>紐西蘭專區</b> · 2027/4/2-4/11（清明連假＋請假3天）</div>')
-            transport.append(f'<div class="rows">{"".join(_nz_rows)}</div>')
     _win_opts = ['<option value="flex" selected>彈性日期最低（淡季參考）</option>']
     for _w in _wins:
         _win_opts.append(
@@ -3393,11 +3420,11 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
     transport.append('<input class="search" id="flight-q" placeholder="搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL" oninput="filterFlights()">')
     transport.append(
         f'<div class="foot" style="margin:0 0 10px">兩層分清：<b>追蹤中 {len(dests)} 個</b>有查證價格，'
-        '依出發區間（連假/紐西蘭專區/彈性最低）記錄查價歷史，跟同區間歷次中位數、去年同區間、淡季參考比；'
+        '依出發區間（連假/彈性最低）記錄查價歷史，跟同區間歷次中位數、去年同區間、淡季參考比；'
         '設了每日查價金鑰就每天依區間日期自動更新，沒設就用查證種子價並標查價日期。'
         f'<b>目錄可搜 {len(_cat)} 個城市／{_cat_countries} 國</b>未每日追蹤、不編價格，'
         '搜尋後點 Google Flights 或 Skyscanner 用所選區間日期即時查價。'
-        'Google Flights 只作即時查價連結，不是價格來源；價格來源逐筆標在每列。'
+        '價格來源逐筆標在每列（Google Flights 查證價或 Skyscanner/KAYAK 種子價）；點「全年價格趨勢」看逐月旺淡季。'
         '<span id="flight-count"></span></div>')
     # 初始列（彈性最低）：JS 啟動後會依所選區間重繪同一份資料
     rows = []
@@ -3459,12 +3486,14 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         '比較基準三個：同區間歷次查價中位數（滿3筆啟用跌幅，越接近出發通常越貴，中位數看得出現在算便宜還是貴）、'
         '去年同區間中位數（要累積滿一年才有）、淡季參考（彈性日期最低價，看連假比淡季貴多少）。'
         '舊的「平常價累積」已降為彈性最低的輔助（近90日中位數），總覽排名改指定區間比同區間歷史跌最多。<br>'
-        '來源為什麼有 Skyscanner 也有 KAYAK：種子價是人工查證填入，哪個站查得到可靠價格就用哪個，逐筆標來源、'
-        '查價日期、出發日期區間、來回含稅；Google Flights 只作即時查價連結，不是價格來源。'
-        'Skyscanner 網頁上都查得到，但它和 Google Flights 都沒有公開免費 API，程式硬爬會被 captcha 擋下，'
+        '價格來源逐筆標：連假區間價與全年逐月趨勢是 Google Flights 指定日期查證價（1位成人來回含稅，'
+        '最低價常是轉機，列內同時標直飛最低）；彈性最低（淡季參考）是 Skyscanner/KAYAK 人工查證種子價。'
+        'Skyscanner/Google Flights 都沒有公開免費 API，Skyscanner 硬爬會被 captcha 擋下，'
         '所以不能每天自動抓全清單；每日自動查價用 Travelpayouts/Aviasales 免費金鑰（GitHub Secret），'
         '依區間日期抓近48小時搜尋快取最低價（非即時可訂價），沒設金鑰就用查證種子價並標日期，不假裝每日更新。'
         '「尚未查證該區間價格」就是該區間還沒有查證價，點連結用該日期即時查，不編數字。'
+        '全年逐月趨勢是每月15日出發、22日回（7晚）的最低來回價抽樣，同一組日期比旺淡季趨勢，'
+        '不是該月最低價，連假當週實際價以區間價為準；之後每日查價會輪替更新逐月點。'
         '自訂日期只產生查價連結並可存常用區間（存瀏覽器 localStorage），靜態頁不能即時抓價。'
         '訂票前請點 Google Flights 確認即時可訂價格與行李條件，廉航可能未含托運行李。<br>'
         '紀錄存在哪：查價歷史存在 GitHub Actions 的快取檔 cache/flight_history.json，'
