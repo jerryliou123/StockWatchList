@@ -996,3 +996,58 @@ def fetch_commodities():
             except Exception:
                 continue
     return out
+
+
+def fetch_flight_prices(flights_cfg, usd_twd=None):
+    """每日機票查價（可選）：Travelpayouts/Aviasales 快取價 API。
+
+    沒有免費免金鑰的即時票價 API；這支需要免費申請的 token，
+    放在 GitHub Secrets 的 TRAVELPAYOUTS_TOKEN（絕不寫進 repo）。
+    沒設 token 就不抓，頁面用 data_life/flights.json 的查證種子價，
+    並在頁面標示。價格是 Aviasales 使用者近 48 小時搜尋的快取最低價，
+    不是即時可訂價，訂票前仍要點 Google Flights 確認。
+    只查追蹤清單（destinations，上限 25 個、每檔 1 請求/日），
+    目錄（catalog）不每日查，避免限流與無意義請求。
+    回傳實際更新檔數。"""
+    import time as _time
+    token = os.environ.get("TRAVELPAYOUTS_TOKEN", "").strip()
+    dests = (flights_cfg or {}).get("destinations", [])
+    if not token or not usd_twd:
+        return 0
+    today = now_taipei().strftime("%Y-%m-%d")
+    updated = 0
+    for dest in dests[:25]:
+        code = (dest.get("code") or "").strip().upper()
+        if len(code) != 3:
+            continue
+        q = urllib.parse.urlencode({
+            "origin": "TPE", "destination": code, "currency": "usd",
+            "sorting": "price", "limit": 5, "one_way": "false",
+        })
+        url = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates?" + q
+        try:
+            req = urllib.request.Request(url, headers={
+                **UA, "X-Access-Token": token})
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+                payload = json.loads(resp.read().decode("utf-8", "replace"))
+            rows = payload.get("data") or []
+            prices = [float(r["price"]) for r in rows
+                      if isinstance(r, dict) and r.get("price")]
+            if not prices:
+                continue
+            twd = int(round(min(prices) * float(usd_twd)))
+            if not (1000 <= twd <= 300000):
+                continue
+            dest["current_price_twd"] = twd
+            dest["price_date"] = today
+            dest["source_name"] = "Aviasales 快取價（近48小時搜尋最低）"
+            dest["source_url"] = ("https://www.aviasales.com/search/"
+                                  "TPE" + code + "1")
+            dest["travel_dates_note"] = (
+                "台北出發來回經濟艙 · 彈性日期快取最低價（美元換算），"
+                "訂票前點 Google Flights 確認即時可訂價與行李")
+            updated += 1
+        except Exception:
+            continue
+        _time.sleep(0.3)
+    return updated

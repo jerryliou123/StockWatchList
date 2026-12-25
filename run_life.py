@@ -110,6 +110,11 @@ def main():
             for e in val["errors"]:
                 print(f"  freeway error: {e}")
     configs = render.load_configs(base)
+    # 機票每日查價（可選）：有 TRAVELPAYOUTS_TOKEN 才抓追蹤清單，沒設用種子價
+    _nf = fetchers.fetch_flight_prices(
+        configs.get("flights") or {}, fx["usd_twd"] if fx else None)
+    print(f"flights: 每日查價更新 {_nf} 檔"
+          + ("" if _nf else "（未設 TRAVELPAYOUTS_TOKEN 或無快取價，用查證種子價）"))
     apply_flight_history(base, configs)
     # 薪資公司層：種子年度落後時自動抓 MOPS 新年度，抓不到用種子
     configs["salary"] = fetchers.fetch_salary(configs.get("salary") or {})

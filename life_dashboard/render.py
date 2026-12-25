@@ -246,6 +246,35 @@ function filterRows(inputId,listId){
     r.style.display=(!q||r.dataset.search.toLowerCase().includes(q))?'flex':'none';
   });
 }
+function filterFlights(){
+  var q=document.getElementById('flight-q').value.trim().toLowerCase();
+  var shown=0;
+  document.querySelectorAll('#flight-list .row').forEach(function(r){
+    var ok=!q||r.dataset.search.toLowerCase().includes(q);
+    r.style.display=ok?'flex':'none'; if(ok)shown++;
+  });
+  var cat=document.getElementById('flight-catalog');
+  var catShown=0;
+  if(cat){
+    cat.querySelectorAll('.row').forEach(function(r){
+      var ok=!!q&&r.dataset.search.toLowerCase().includes(q);
+      r.style.display=ok?'flex':'none'; if(ok)catShown++;
+    });
+    cat.style.display=q?'':'none';
+  }
+  shown+=catShown;
+  var cnt=document.getElementById('flight-count');
+  if(cnt)cnt.textContent=q?('找到 '+shown+' 個目的地'):'';
+  var none=document.getElementById('flight-none');
+  if(none){
+    none.style.display=(q&&!shown)?'block':'none';
+    if(q&&!shown){
+      var a=document.getElementById('flight-none-link');
+      if(a)a.href='https://www.google.com/travel/flights?q='+
+        encodeURIComponent('Flights from Taipei to '+document.getElementById('flight-q').value.trim());
+    }
+  }
+}
 var WX_TEXT={0:'晴',1:'大致晴朗',2:'多雲',3:'陰',45:'霧',48:'霧',51:'毛毛雨',53:'毛毛雨',55:'毛毛雨',61:'小雨',63:'雨',65:'大雨',71:'小雪',73:'雪',75:'大雪',80:'陣雨',81:'陣雨',82:'大陣雨',95:'雷雨',96:'雷雨',99:'雷雨'};
 function setAll(cls,txt){document.querySelectorAll('.'+cls).forEach(function(e){e.textContent=txt;});}
 function toggleWx(el,ev){
@@ -1937,6 +1966,11 @@ Object.assign(I18N.vi,{"春季":"Mùa xuân","夏季":"Mùa hè","秋季":"Mùa 
 Object.assign(I18N.th,{"春季":"ฤดูใบไม้ผลิ","夏季":"ฤดูร้อน","秋季":"ฤดูใบไม้ร่วง","冬季":"ฤดูหนาว","選項":"ตัวเลือก","當季流行色":"สีเทรนด์ประจำฤดู","流行色":"เทรนด์","換顏色":"เปลี่ยนสี","收藏款（非當季）":"ที่บันทึก (นอกฤดู)","選項是預先準備的季節庫，依日期自動切換，不是即時抓時尚新聞。":"ตัวเลือกมาจากคลังตามฤดูที่เตรียมไว้ สลับตามวันที่ ไม่ใช่ข่าวแฟชั่นสด","先選款式，再點色票換顏色；標「流行色」的是當季流行色款式。":"เลือกแบบแล้วแตะสีเพื่อเปลี่ยน เทรนด์คือสีประจำฤดูนี้"});
 Object.assign(I18N.es,{"春季":"Primavera","夏季":"Verano","秋季":"Otoño","冬季":"Invierno","選項":"opciones","當季流行色":"Colores de tendencia","流行色":"Tendencia","換顏色":"Cambiar color","收藏款（非當季）":"Guardado (fuera de temporada)","選項是預先準備的季節庫，依日期自動切換，不是即時抓時尚新聞。":"Opciones de una biblioteca de temporada preparada que cambia por fecha, no noticias de moda en vivo.","先選款式，再點色票換顏色；標「流行色」的是當季流行色款式。":"Elige un estilo y toca un color; Tendencia marca los colores de la temporada."});
 Object.assign(I18N.de,{"春季":"Frühling","夏季":"Sommer","秋季":"Herbst","冬季":"Winter","選項":"Optionen","當季流行色":"Trendfarben der Saison","流行色":"Trend","換顏色":"Farbe wechseln","收藏款（非當季）":"Gespeichert (außer Saison)","選項是預先準備的季節庫，依日期自動切換，不是即時抓時尚新聞。":"Optionen aus einer vorbereiteten Saisonbibliothek, die nach Datum wechselt, keine Live-Modenews.","先選款式，再點色票換顏色；標「流行色」的是當季流行色款式。":"Stil wählen, dann Farbe antippen; Trend markiert die Saisonfarben."});
+Object.assign(I18N.en,{"追蹤中":"Tracked","目錄 · 未每日追蹤":"Catalog · not tracked daily","搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL":"Search country, city or airport code, e.g. New Zealand, Auckland, AKL"});
+Object.assign(I18N.vi,{"追蹤中":"Đang theo dõi","目錄 · 未每日追蹤":"Danh mục · không theo dõi hằng ngày","搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL":"Tìm quốc gia, thành phố hoặc mã sân bay, vd New Zealand, Auckland, AKL"});
+Object.assign(I18N.th,{"追蹤中":"ติดตามอยู่","目錄 · 未每日追蹤":"แคตตาล็อก · ไม่ติดตามรายวัน","搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL":"ค้นหาประเทศ เมือง หรือรหัสสนามบิน เช่น นิวซีแลนด์ โอ๊คแลนด์ AKL"});
+Object.assign(I18N.es,{"追蹤中":"En seguimiento","目錄 · 未每日追蹤":"Catálogo · sin seguimiento diario","搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL":"Buscar país, ciudad o código, ej. Nueva Zelanda, Auckland, AKL"});
+Object.assign(I18N.de,{"追蹤中":"Verfolgt","目錄 · 未每日追蹤":"Katalog · nicht täglich verfolgt","搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL":"Land, Stadt oder Flughafencode suchen, z. B. Neuseeland, Auckland, AKL"});
 /* 國際新聞標籤六語（新聞標題/摘要原文不翻譯） */
 Object.assign(I18N.en,{"國際新聞":"World News","點看新聞":"News","全部":"All","國際政治":"World politics","經濟":"Economy","科技":"Technology","氣候災害":"Climate & disasters","其他國際":"Other world","只收通訊社與公共媒體，點標題看原文。":"Wire services and public media only; tap a headline for the original.","來源與篩選原則":"Sources & selection principles"});
 Object.assign(I18N.vi,{"國際新聞":"Tin quốc tế","點看新聞":"Xem tin","全部":"Tất cả","國際政治":"Chính trị quốc tế","經濟":"Kinh tế","科技":"Công nghệ","氣候災害":"Khí hậu & thiên tai","其他國際":"Quốc tế khác","只收通訊社與公共媒體，點標題看原文。":"Chỉ hãng thông tấn và truyền thông công cộng; chạm tiêu đề để xem gốc.","來源與篩選原則":"Nguồn & nguyên tắc chọn tin"});
@@ -3078,7 +3112,16 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
                       '<div class="foot">上圖為 Waze 即時路況地圖（壅塞顏色與事件，僅供參考）；'
                       '國道官方路段速率需 TDX 金鑰，設定 GitHub Secrets 後會自動列最慢路段。</div>')
     transport.append(f'<div class="section" id="sec-flights">{icon("plane")}便宜機票 · 搜尋想去的國家或城市</div>')
-    transport.append('<input class="search" id="flight-q" placeholder="搜尋國家或城市，例如：日本、東京、越南、澳洲" oninput="filterRows(\'flight-q\',\'flight-list\')">')
+    _cat = flights.get("catalog") or []
+    _cat_countries = len({c[0] for c in _cat if c})
+    transport.append('<input class="search" id="flight-q" placeholder="搜尋國家、城市或機場代碼，例如：紐西蘭、奧克蘭、AKL" oninput="filterFlights()">')
+    transport.append(
+        f'<div class="foot" style="margin:0 0 10px">兩層分清：<b>追蹤中 {len(dests)} 個</b>有查證價格、'
+        '累積平常價基準（設了每日查價金鑰就每天自動更新，沒設就用查證種子價並標日期）；'
+        f'<b>目錄可搜 {len(_cat)} 個城市／{_cat_countries} 國</b>未每日追蹤、不編價格，'
+        '搜尋後點 Google Flights 即時查價。靜態頁沒辦法即時查全世界票價，'
+        '所以目錄負責「找得到」，追蹤負責「有價格可比」。'
+        '<span id="flight-count"></span></div>')
     def _sort_key(d):
         drop = flight_drop(d)
         if drop is not None:
@@ -3120,11 +3163,34 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
         else:
             price = '<b>價格待更新</b><div class="muted">點右邊查即時價</div>'
         note = esc(d.get("travel_dates_note") or "台北出發來回 · 彈性日期")
-        rows.append(f'<div class="row" data-search="{esc(d["country"])} {esc(d["city"])} {esc(d.get("city_en",""))}">'
-                    f'<div><b>{esc(d["country"])} · {esc(d["city"])}</b><div class="muted">{note}</div></div>'
+        rows.append(f'<div class="row" data-search="{esc(d["country"])} {esc(d["city"])} {esc(d.get("city_en",""))} {esc(d.get("code",""))} {esc(d.get("aliases",""))}">'
+                    f'<div><b>{esc(d["country"])} · {esc(d["city"])}'
+                    + (f'（{esc(d["code"])}）' if d.get("code") else '')
+                    + '</b> <span class="pill">追蹤中</span>'
+                    + f'<div class="muted">{note}</div></div>'
                     f'<div class="right">{price}'
                     f'<div class="muted"><a href="{esc(d.get("google_flights_url"))}" target="_blank" rel="noopener">Google Flights 查價</a></div></div></div>')
     transport.append(f'<div class="rows" id="flight-list">{"".join(rows)}</div>')
+    _tracked_keys = {(d.get("country"), d.get("city")) for d in dests}
+    _cat_rows = []
+    for c in _cat:
+        if not c or len(c) < 4 or (c[0], c[1]) in _tracked_keys:
+            continue
+        _alias = c[4] if len(c) > 4 else ""
+        _gf = ("https://www.google.com/travel/flights?q=Flights+from+Taipei+to+"
+               + str(c[2]).replace(" ", "+"))
+        _cat_rows.append(
+            f'<div class="row" style="display:none" data-search="{esc(c[0])} {esc(c[1])} {esc(c[2])} {esc(c[3])} {esc(_alias)}">'
+            f'<div><b>{esc(c[0])} · {esc(c[1])}（{esc(c[3])}）</b> <span class="pill">目錄 · 未每日追蹤</span>'
+            f'<div class="muted">{esc(c[2])} · 台北出發來回，點右邊即時查價</div></div>'
+            f'<div class="right"><div class="muted"><a href="{esc(_gf)}" target="_blank" rel="noopener">Google Flights 查價</a></div></div></div>')
+    transport.append(f'<div class="rows" id="flight-catalog" style="display:none">{"".join(_cat_rows)}</div>')
+    transport.append(
+        '<div class="row" id="flight-none" style="display:none"><div>'
+        '<b>目錄裡查不到這個目的地</b><div class="muted">換個關鍵字試試（中文國名／城市名、英文或機場代碼，'
+        '例如：紐西蘭、奧克蘭、AKL），或直接用 Google Flights 查台北出發的即時票價。</div></div>'
+        '<div class="right"><div class="muted"><a id="flight-none-link" href="https://www.google.com/travel/flights?q=Flights+from+Taipei" '
+        'target="_blank" rel="noopener">Google Flights 查價</a></div></div></div>')
     transport.append(src_line("data_life/flights.json 設定檔", None, flights.get("updated"), manual=True))
     transport.append('<details class="fold"><summary>平常價基準怎麼算？</summary>「平常價基準」怎麼來的：目前沒有免費的歷史票價資料庫，'
                   '所以不能跟去年同期或整年度比。做法是每個目的地每天記一筆查價'
@@ -3132,7 +3198,7 @@ def render(data: dict, configs: dict, generated_at: str) -> str:
                   '累積 3-13 個查價日叫「暫定基準」（先啟用跌幅排序，但樣本少、參考就好），'
                   '滿 14 個查價日叫「正式基準」；每列都標樣本天數與日期範圍。'
                   '排序依跌幅由大到小，最優惠排最上面；還沒有基準的目的地依目前查價由低到高排在後面。'
-                  '機票也不是即時價：沒有免費即時票價 API，上面是查證來源後填入的查價（標來源與查價日期），'
+                  '機票也不是即時價：沒有免費免金鑰的即時票價 API。追蹤清單若設了 Travelpayouts/Aviasales 免費金鑰（GitHub Secret），每天自動抓近48小時搜尋快取最低價；沒設就用查證來源後填入的種子價（標來源與查價日期）。目錄目的地未每日追蹤、不顯示價格，避免編數字。'
                   '訂票前請點 Google Flights 確認即時可訂價格與行李條件，廉航可能未含托運行李。<br>紀錄存在哪：查價歷史存在 GitHub Actions 的快取檔 cache/flight_history.json，不在 repo 裡、也不在你的電腦；快取若被 GitHub 清除，基準會重新累積（設定檔裡的種子紀錄會保留至少第一筆）。</details>')
     transport.extend(freeway_html)
 
