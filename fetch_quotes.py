@@ -657,10 +657,15 @@ def maybe_backfill(snap, backfill_fn=None):
     market = snap["market"]
     sym_map = yahoo_symbol_map(market)
     series = snap.get("series") or {}
-    # 只看報價日期為最新交易日者；盤外舊日期序列已完整就不必抓
+    # 只看報價日期為主交易日者；盤外舊日期序列已完整就不必抓。
+    # 主交易日取眾數不用 max：台指期夜盤日期是次一交易日，用 max
+    # 會把全部個股序列判成舊日期、每 30 分鐘白白回補一次，
+    # backfill 節流日期也記成次日（2026-12-28 18:20 快照實例）。
     quote_dates = [q.get("date") for q in snap["quotes"].values()
                    if isinstance(q, dict) and q.get("date")]
-    latest = max(quote_dates) if quote_dates else None
+    latest = (max(set(quote_dates),
+                  key=lambda d: (quote_dates.count(d), d))
+              if quote_dates else None)
     mappable = [c for c in sym_map if c in snap["quotes"]]
     sparse = [c for c in mappable
               if not series.get(c) or series[c]["d"] != latest
