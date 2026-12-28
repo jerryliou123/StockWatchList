@@ -1168,7 +1168,7 @@ window.addEventListener('hashchange',routeHash);
 // 15秒抓不到就維持舊價、倒數後重試；連續失敗自動拉長間隔（30/60秒）避免被來源限流。
 let liveOn=localStorage.getItem('wl-live')!=='0';
 let liveTimer=null,liveTick=null,liveNextAt=null,liveBusy=false,liveState='waiting',liveAt=null,liveProxyIdx=0,liveFailStreak=0;
-let liveSource='',liveErrKind='',liveSnapAt='',liveSnapAge=null,liveSnapDate='';
+let liveSource='',liveErrKind='',liveSnapAt='',liveSnapAge=null,liveSnapDate='',liveSnapFull='';
 let liveAppliedDate=null; // 已套用的最新報價日期（未宣告會讓 applyLive 丟 ReferenceError、盤中永遠顯示連不上，2026-12-24 修）
 function liveErrClassify(e){const m=String((e&&e.message)||e||'');
   if(e&&e.name==='AbortError')return 'timeout';
@@ -1242,20 +1242,44 @@ function liveCandle(st,q){
   }
   return true;
 }
-function marketOpenNow(){
+function marketClock(){
   const tz=D.market==='tw'?'Asia/Taipei':'America/New_York';
   const parts=new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',
     hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());
   const g=k=>(parts.find(x=>x.type===k)||{}).value;
-  if(['Sat','Sun'].includes(g('weekday')))return false;
-  const mins=(+g('hour')%24)*60+(+g('minute'));
+  return {wd:g('weekday'),mins:(+g('hour')%24)*60+(+g('minute'))};
+}
+function marketOpenNow(){
+  const {wd,mins}=marketClock();
+  if(['Sat','Sun'].includes(wd))return false;
   if(D.market!=='tw')return mins>=570&&mins<=965;
   // 股票盤 09:00-13:35；台指期日盤 08:45 起、夜盤 15:00-05:00 也刷新
-  const wd=g('weekday');
-  if(!['Sat','Sun'].includes(wd)&&(mins>=525&&mins<=815))return true;
-  if(!['Sat','Sun'].includes(wd)&&mins>=900)return true;
-  if(wd!=='Sun'&&wd!=='Mon'&&mins<=300)return true;
+  if(mins>=525&&mins<=815)return true;
+  if(mins>=900)return true;
+  if(wd!=='Mon'&&mins<=300)return true;
   return false;
+}
+function stockOpenNow(){
+  // 只算股票盤（台股 09:00-13:35、美股 09:30-16:05 ET），不含台指期夜盤。
+  // 收盤後狀態列與直連補價用這個判：夜盤時段股票已收盤，畫面要停在
+  // 當天收盤快照，不能因為台指期還在交易就顯示「盤中」或拿延遲直連
+  // 價覆寫收盤價（2026-12-28 19:06 加權停在前一交易日 +2.06% 實例）。
+  const {wd,mins}=marketClock();
+  if(['Sat','Sun'].includes(wd))return false;
+  return D.market==='tw'?(mins>=540&&mins<=815):(mins>=570&&mins<=965);
+}
+function mainQuoteDate(quotes){
+  // 整批報價的主交易日＝出現最多的日期（平手取較新）。
+  // 不能用最大日期：台指期夜盤報價日期是次一交易日（2026-12-28 晚
+  // 快照 123 檔日期 12/28、TXF 1 檔 12/29），用 max 會把 12/28 的
+  // 指數與個股全判成舊報價擋掉，只套上台指期。
+  const cnt={};
+  for(const q of Object.values(quotes||{}))
+    if(q&&q.date)cnt[q.date]=(cnt[q.date]||0)+1;
+  let best=null;
+  for(const d of Object.keys(cnt))
+    if(!best||cnt[d]>cnt[best]||(cnt[d]===cnt[best]&&d>best))best=d;
+  return best;
 }
 const LIVE_PROXIES=[u=>u,
   u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u),
@@ -1363,10 +1387,11 @@ async function fetchLiveSnapshot(){
   // 抓價寫成網站同源 quotes_{tw,us}.json，瀏覽器只讀自己網站的檔案。
   // 快照年齡 <=90 分鐘且檔數過半才用（GitHub 排程常延遲，20 分鐘門檻
   // 會讓快照明明在、卻被判太舊而掉回被擋的直連；年齡會標在狀態列）；
-  // 例外：快照報價日期比頁面收盤資料日期新（例如美股已收盤、每日
-  // 重建還沒跑，頁面停在前一交易日）時，年齡放寬到 48 小時，
-  // 讓收盤後停在最後快照的最新價，而不是退回舊收盤。太舊/抓不到
-  // 回 null，盤中改走直連來源。
+  // 例外：快照主報價日期比頁面收盤資料日期新（例如已收盤、每日
+  // 重建還沒跑，頁面停在前一交易日）時不設年齡上限：那份就是最後
+  // 交易日的收盤結果，再舊也要套上停在當天收盤，不能因快照產生
+  // 時間久了就丟棄、退回更舊的頁面收盤（長假/排程延遲都一樣）。
+  // 太舊/抓不到回 null，盤中改走直連來源。
   const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),8000);
   let j;
   try{
@@ -1380,14 +1405,17 @@ async function fetchLiveSnapshot(){
   const ageMin=(Date.now()-Date.parse(j.generated_at_utc))/60000;
   const stocks=Object.values(D.stocks).filter(s=>s.industry!=='指數');
   const have=stocks.filter(s=>j.quotes[s.code]).length;
-  const snapDate=Object.values(j.quotes).map(q=>q.date).filter(Boolean)
-    .sort().pop()||'';
+  const snapDate=mainQuoteDate(j.quotes)||'';
   const newerThanPage=snapDate&&D.data_date&&snapDate>D.data_date;
-  const ageLimit=newerThanPage?2880:90;
-  if(!(ageMin>=-1&&ageMin<=ageLimit)||have<stocks.length/2)return null;
-  liveSnapAt=String(j.generated_at_taipei||'').slice(11,16);
+  const ageLimit=newerThanPage?Infinity:90;
+  // 就算快照太舊不能套價，也要記下它的產生時間/年齡：狀態列才能正確
+  // 診斷「快照停在何時（排程未產出新快照）」，而不是誤報瀏覽器擋來源
+  // （2026-12-28 週一盤中快照停在週日、頁面卻顯示來源被擋的實例）。
+  liveSnapFull=String(j.generated_at_taipei||'').slice(0,16);
+  liveSnapAt=liveSnapFull.slice(11,16);
   liveSnapAge=Math.max(0,Math.round(ageMin));
   liveSnapDate=snapDate;
+  if(!(ageMin>=-1&&ageMin<=ageLimit)||have<stocks.length/2)return null;
   return j.quotes;
 }
 async function fetchLiveTW(){
@@ -1450,6 +1478,19 @@ async function fetchLiveTW(){
       const cur=out[code];
       if(!cur||!cur.date||(q.date&&q.date>=cur.date))out[code]=q;
     }
+  // Yahoo 備援（無 CORS、靠公開 proxy，成功率低）：CNBC/TV 今日價不足
+  // 半數時才試（例如快照停更且直連來源還停在昨收），補上櫃與上市。
+  const todayStr=marketToday();
+  const todayCount=Object.values(out).filter(q=>q.date&&q.date>=todayStr).length;
+  if(todayCount<codes.length/2){
+    try{
+      const symOf=s=>s.yahoo||(s.code+'.TW');
+      const raw=await fetchLiveYahoo(codes.map(symOf));
+      for(const s of codes){const q=raw[symOf(s)];
+        if(q&&(!out[s.code]||(q.date&&(!out[s.code].date||q.date>out[s.code].date))))
+          out[s.code]=q;}
+    }catch(e){/* Yahoo 備援失敗不影響其他來源 */}
+  }
   const nMis=Object.keys(bySrc.mis||{}).length,nCnbc=Object.keys(bySrc.cnbc||{}).length,
         nTv=Object.keys(bySrc.tv||{}).length;
   liveSource=nMis>=codes.length/2?'TWSE':(nCnbc>=codes.length/2?'CNBC'
@@ -1531,11 +1572,15 @@ async function fetchLiveUS(){
 }
 function applyLive(quotes){
   let n=0;
-  // 以本批最新報價日期為準，舊日期報價（來源延遲）不覆寫，避免價格/K棒倒退
-  const maxDate=Object.values(quotes).map(q=>q.date).filter(Boolean).sort().pop()||null;
-  // 盤中只接受今日報價：延遲來源開盤初期還回昨收時不覆寫、不算刷新成功，
-  // 避免狀態列顯示已更新但價格其實沒跳
-  const openNow=marketOpenNow();
+  // 以本批主交易日（眾數日期）為準，舊於主交易日的報價（來源延遲）
+  // 不覆寫，避免價格/K棒倒退。不能用最大日期：台指期夜盤日期是次一
+  // 交易日，會把當天收盤的指數與個股全擋掉（2026-12-28 實例：
+  // 123 檔 12/28、TXF 1 檔 12/29，加權停在 12/24 的 +2.06%）。
+  const batchDate=mainQuoteDate(quotes);
+  // 股票盤中只接受今日報價：延遲來源開盤初期還回昨收時不覆寫、
+  // 不算刷新成功，避免狀態列顯示已更新但價格其實沒跳。
+  // 台指期夜盤（股票已收盤）不套這個限制，收盤快照照常套用。
+  const openNow=stockOpenNow();
   const today=openNow?marketToday():null;
   // 報價日期未新於頁面收盤資料日期：頁面本體已是該日正式收盤與漲跌，
   // 不得再套快照重算。CNBC 盤外 prev 會等於 price（昨收欄位退化成現價），
@@ -1545,11 +1590,13 @@ function applyLive(quotes){
   // 才套價重算漲跌；台股 MIS 的 prev 是正確昨收，同一規則防呆一致。
   const fresh=q=>q&&(!(q.date&&D.data_date&&q.date<=D.data_date))
     &&(!q.date||((!today||q.date>=today)
-    &&(!maxDate||q.date>=maxDate)
+    &&(!batchDate||q.date>=batchDate)
     &&(!liveAppliedDate||q.date>=liveAppliedDate)));
   // 無日期報價的防呆：盤外 prev==price 視為昨收欄位退化，改用頁面
-  // 收盤資料反推的昨收，避免同樣算出 0%
-  const prevOf=(q,code)=>(q.prev&&!(q.prev===q.price&&!openNow))
+  // 收盤資料反推的昨收，避免同樣算出 0%。有日期且新於頁面資料日
+  // 者 prev==price 是真的平盤收盤（如 2330 收 2120、昨收 2120），
+  // 必須照用，否則會用舊收盤反推、漲跌變回前一交易日的數字。
+  const prevOf=(q,code)=>(q.prev&&!(q.prev===q.price&&!q.date&&!openNow))
     ?q.prev:livePrevClose(code);
   for(const code of new Set([...Object.keys(D.stocks),
       ...D.indices.map(x=>x.code)])){
@@ -1593,13 +1640,17 @@ function applyLive(quotes){
     if(gs.length){r.avg_pct=Math.round(gs.reduce((a,b)=>a+b,0)/gs.length*100)/100;
       r.up=gs.filter(v=>v>0).length}
   }
-  if(n&&maxDate)liveAppliedDate=maxDate;
+  // 已套用日期記主交易日，不記台指期夜盤的次日，否則下一輪刷新
+  // 當天收盤報價會被 liveAppliedDate 擋掉、標頭快照日期也多一天
+  if(n&&batchDate&&(!liveAppliedDate||batchDate>liveAppliedDate))
+    liveAppliedDate=batchDate;
   return n;
 }
 function liveStatusRender(){
   const el=document.getElementById('liveStatus');if(!el)return;
   const dot=document.getElementById('liveDot');
-  const open=marketOpenNow();
+  const open=marketOpenNow(); // 含台指期夜盤：圓點/倒數照常
+  const stockOpen=stockOpenNow(); // 股票盤：收盤狀態文字用這個判
   if(dot)dot.className='dot'+((liveOn&&open)?' on':'');
   const btn=document.getElementById('liveToggle');
   if(btn){btn.textContent=t('live_title')+'：'+(liveOn?t('live_on'):t('live_off'));
@@ -1612,17 +1663,20 @@ function liveStatusRender(){
   const sub=document.getElementById('pageSub');
   if(sub&&liveAppliedDate&&D.data_date&&liveAppliedDate>D.data_date)
     sub.textContent=t('formal_data_date')+' '+D.data_date+'｜'+t('generated')
-      +' '+D.generated_at+'｜'+(open?t('live_src_snapshot')
+      +' '+D.generated_at+'｜'+(stockOpen?t('live_src_snapshot')
         :t('snap_close_date'))+' '+liveAppliedDate;
   let txt;
   if(!liveOn)txt=t('live_closed');
   else if(liveState==='fail')txt=t('live_fail')
     +(liveErrKind?'（'+t('live_fail_'+liveErrKind)+'）':'');
+  else if(liveState==='snapstale')txt=t('live_snap_stale')
+    .replace('{at}',liveSnapFull||liveSnapAt||'?')
+    .replace('{age}',liveSnapAge!=null?liveSnapAge:'?');
   else if(liveState==='stale')txt=t('live_stale');
-  else if(!open&&liveSource==='snapshot'&&liveAppliedDate
+  else if(!stockOpen&&liveSource==='snapshot'&&liveAppliedDate
       &&D.data_date&&liveAppliedDate>D.data_date)
     txt=t('live_closed_snap').replace('{date}',liveAppliedDate);
-  else if(!open)txt=t('live_closed');
+  else if(!stockOpen)txt=t('live_closed');
   else if(liveAt)txt=t('live_open')+'｜'+t('live_updated')+' '+liveAt
     +(liveSource?'｜'+t('live_source')+'：'
       +(liveSource==='backup'?t('live_src_backup')
@@ -1630,9 +1684,9 @@ function liveStatusRender(){
           +'（'+liveSnapAge+' '+t('live_min_ago')+'）'
         :liveSource):'');
   else txt=t('live_waiting');
-  if(liveAt&&liveState!=='fail'&&(!open||!liveOn))
+  if(liveAt&&liveState!=='fail'&&(!stockOpen||!liveOn))
     txt+='｜'+t('live_updated')+' '+liveAt;
-  if(open&&liveSource==='snapshot'&&liveSnapAge!=null&&liveSnapAge>15)
+  if(stockOpen&&liveSource==='snapshot'&&liveSnapAge!=null&&liveSnapAge>15)
     txt+='｜⚠ '+t('snap_delayed')+' '+liveSnapAge+' '+t('live_min_ago');
   if(liveDirectSupplement)txt+='｜'+t('direct_supplemented');
   if(liveOn&&open){
@@ -1648,7 +1702,9 @@ window.__liveLang=liveStatusRender;
 async function liveRefresh(manual){
   if(liveBusy)return;
   if(!manual&&(!liveOn||document.hidden)){liveStatusRender();return}
-  const openNow=marketOpenNow();
+  // 直連補價/失敗判定以股票盤為準：台指期夜盤時股票已收盤，
+  // 只套快照停在收盤結果，不拿延遲直連價覆寫、也不報失敗
+  const openNow=stockOpenNow();
   liveBusy=true;liveStatusRender();
   const detailEl=document.getElementById('detail');
   const detailOpen=!!(currentCode&&detailEl&&detailEl.style.display!=='none'
@@ -1692,7 +1748,7 @@ async function liveRefresh(manual){
     }
     if(!n){
       const dates=Object.values(quotes||{}).map(q=>q.date).filter(Boolean);
-      throw new Error(dates.length&&marketOpenNow()
+      throw new Error(dates.length&&stockOpenNow()
         &&dates.every(d=>d<marketToday())?'stale':'no quotes');
     }
     liveState='ok';liveErrKind='';
@@ -1714,13 +1770,19 @@ async function liveRefresh(manual){
       const g=document.getElementById('ddGain');
       if(g){g.textContent=pct(st.gain_pct);g.className=cls(st.gain_pct)}
     }
-  }catch(e){liveState=(e&&e.message==='stale')?'stale':'fail';
+  }catch(e){
+    // 盤中且快照已過舊（>15分鐘或報價日不是今天）：主因是快照沒更新
+    // （GitHub 排程延遲/跳過/卡住），直連備援也沒補到今日價才會走到這裡；
+    // 狀態列講清快照停在何時，不把責任推給使用者瀏覽器。
+    const snapOld=stockOpenNow()&&liveSnapAge!=null
+      &&(liveSnapAge>15||(liveSnapDate&&liveSnapDate<marketToday()));
+    liveState=snapOld?'snapstale':((e&&e.message==='stale')?'stale':'fail');
     liveErrKind=liveErrClassify(e);liveFailStreak++;
     console.error('liveRefresh failed',e);
     try{renderIndices();renderList();if(detailOpen)drawIntra(currentCode)}catch(_){}}
   liveBusy=false;
   // 成功每15秒刷新；連續失敗拉長間隔（30秒、60秒封頂）避免被來源限流，成功即恢復15秒
-  const delay=liveState==='fail'
+  const delay=(liveState==='fail'||liveState==='snapstale')
     ?Math.min(60000,LIVE_MS*Math.pow(2,Math.min(2,liveFailStreak))):LIVE_MS;
   liveNextAt=Date.now()+delay;
   liveStatusRender();
