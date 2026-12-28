@@ -39,6 +39,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 10  # 卡住自動結束，避免佔住 pages 群組擋後續排程
     outputs:
       updated: ${{ steps.quotes.outputs.updated == 'true' || steps.news.outputs.news_updated == 'true' }}
     steps:
@@ -89,6 +90,7 @@ jobs:
           path: output
 
   deploy:
+    timeout-minutes: 5
     needs: build
     if: needs.build.outputs.updated == 'true'
     runs-on: ubuntu-latest
