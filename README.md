@@ -224,6 +224,11 @@ crontab -e
   （2026-12-22 美股曾 OHLCV 全空、頁面停在 12-21），程式自動改抓
   CNBC chart 日線只補缺漏日（不覆蓋 Yahoo 已有資料，台股上櫃
   CNBC 查不到、不補）；補不到就維持原資料並警告，頁面標示實際日期。
+- 台灣50／櫃買日線：CNBC（.FTSETW50／.TWOII）當歷史，最新一根
+  落後時用 Yahoo 補（台灣50 ^TSE50、櫃買 IX0043.TWO，2026-12-29
+  實測收盤與 MIS 一致；CNBC 曾在收盤後重建仍停前一交易日）。
+  指數卡帶自身資料日期，落後全域資料日期會標「指數資料落後」；
+  快照收盤價逐檔以指數自身日期判斷套用，不被全域日期擋掉。
 - 外資買賣超：證交所 T86（上市）＋櫃買 insti/dailyTrade（上櫃）官方資料，
   一天一請求、全市場一次回來，逐日快取在 `cache/insti_YYYYMMDD.json`，
   之後每天只補新的一天（2 個請求）。舊版 FinMind 逐檔抓 120 次會撞免費
@@ -311,6 +316,52 @@ cache/                下載快取（不用上傳）
 - 使用者瀏覽器/網路會擋跨域報價網域（CNBC、TradingView 直連都失敗），改由伺服器端抓價：`fetch_quotes.py`（台股主來源證交所基本市況 MIS、CNBC/TradingView 備援補缺，含上市/上櫃/加權指數；美股 CNBC 主、TradingView 補缺）寫 `output/quotes_tw.json`／`quotes_us.json` 跟網站一起發布，頁面先讀同源快照（年齡 ≤20 分鐘才用，狀態列顯示「網站快照 HH:MM（N 分鐘前）」），快照太舊才改走直連來源。
 - `.github/workflows/intraday.yml` 盤中約每 5 分鐘跑一次（台股台北 09:00–13:45、美股美東 09:30–16:15，腳本判盤、盤外不發布）：先下載現站 index/tw/us/life 頁面，跟新快照一起發布，現站抓不到就中止、絕不只發布快照洗掉網站；concurrency group 與 daily.yml 相同避免發布競態。GitHub 排程常延遲數分鐘，價格實際約每 5–10 分鐘更新、不是逐秒即時。
 - `daily.yml` 每日發布前也會跑 `fetch_quotes.py`，確保快照檔存在；新快照檔數不到一半且舊檔較多時保留舊檔不覆蓋。
+- 分時走勢回補與標示（2026-12-29）：快照序列稀疏時伺服器端用 Yahoo spark 5 分鐘回補，含台灣50（^TSE50）與櫃買（IX0043.TWO），任一指數稀疏就觸發；台指期無代碼維持累積。非台指期時段外報價時間（台股 13:33、美股盤前 02:21）不進序列。快照過舊改直連時，頁面端再用 CNBC chart 1D（實測有 CORS）回填當日走勢（指數＋個股、稀疏才抓、每輪上限 40 檔、同檔 10 分鐘節流；櫃買/台指期/上櫃 CNBC 無 1D，維持累積）。點數不足 5 點畫點不畫線並標最後一點時間；已收盤但走勢沒走到收盤標「已收盤（走勢不完整）／最後一點 HH:MM」，不把停更時間誤標收盤時間。
+
+### GitHub 排程不可靠與外部排程備援（2026-12-29）
+
+GitHub `schedule` 官方明說高負載時可能延遲、queued job 可能被丟棄；本專案 12/28、12/29 連續兩天盤中快照排程延遲/跳過（快照停在開盤前）。已加雙組錯開 cron 冗餘，但根治要靠外部排程觸發 `workflow_dispatch`。二選一：
+
+**共同前提：fine-grained PAT（最小權限）**
+GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Repository access 只勾 `StockWatchList`、Permissions 只給 **Actions: Read and write**（其餘 No access）、到期 90–180 天。不要用 classic PAT（需 `repo` 全權限）。Token 只放外部服務的 Secret/設定，**絕不放進 repo 或頁面**（公開 repo 放了等於公開）。注意 Actions:write 能觸發該 repo 任何 workflow、取消/停用 run，但不能 push 程式碼、不能碰其他 repo。
+
+**方案 A（長期首選）：Cloudflare Workers Cron**
+免費：5 個 Cron Triggers、10 萬 requests/日。步驟：註冊 Cloudflare（免信用卡、開 2FA）→ Workers & Pages → Create Worker → 貼上下方程式 → Settings → Variables and Secrets 新增 **Secret** `GH_TOKEN`（加密存放，設定後看不到原值）→ Settings → Triggers → Cron Triggers 加 `*/5 * * * *`。程式自己判斷台/美盤中時段（含夏令時間），盤外不觸發。
+
+```js
+export default {
+  async scheduled(event, env, ctx) {
+    const now = new Date();
+    const tw = new Date(now.toLocaleString('en-US', {timeZone: 'Asia/Taipei'}));
+    const us = new Date(now.toLocaleString('en-US', {timeZone: 'America/New_York'}));
+    const mins = d => d.getHours() * 60 + d.getMinutes();
+    const wd = d => d.getDay() >= 1 && d.getDay() <= 5;
+    const twOpen = wd(tw) && mins(tw) >= 535 && mins(tw) <= 830;   // 台北 08:55–13:50
+    const twNight = wd(tw) && mins(tw) >= 890 && mins(tw) <= 1435; // 台指期夜盤 14:50–23:55
+    const usOpen = wd(us) && mins(us) >= 565 && mins(us) <= 970;   // 美東 09:25–16:10
+    if (!twOpen && !twNight && !usOpen) return;
+    for (let i = 0; i < 3; i++) {
+      const r = await fetch('https://api.github.com/repos/jerryliou123/StockWatchList/actions/workflows/intraday.yml/dispatches', {
+        method: 'POST',
+        headers: {Authorization: `Bearer ${env.GH_TOKEN}`,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'stockwatchlist-cron'},
+        body: JSON.stringify({ref: 'main'})  // ref 填 repo 預設分支
+      });
+      if (r.ok) return;
+      await new Promise(res => setTimeout(res, 10000));
+    }
+    throw new Error('dispatch failed');
+  }
+};
+```
+不要留公開 `fetch` handler，避免 workers.dev 網址被外人觸發。
+
+**方案 B（最快止血，約10分鐘）：cron-job.org**
+免費、捐款營運、無準時保證；token 以 header 值存在 job 設定（明文等價，帳號開 MFA）。Create cronjob：URL `https://api.github.com/repos/jerryliou123/StockWatchList/actions/workflows/intraday.yml/dispatches`、時區 Asia/Taipei、週一至五每 5 分鐘（台股 09:00–13:35 一個 job；美股另建 job 用 America/New_York 時區 09:30–16:05）；Advanced：POST、headers 加 `Authorization: Bearer <PAT>`、`Accept: application/vnd.github+json`、`X-GitHub-Api-Version: 2022-11-28`、body `{"ref":"main"}`。開失敗通知信；連續失敗逾 25 次會被自動停用（PAT 到期約 2 小時就會觸發，通知信要看）。
+
+外部排程上線後 GitHub schedule 保留當備援（concurrency 排隊、不重複發布）；穩定 2–3 個交易日後可把 GitHub schedule 視為漏觸發補位。UptimeRobot 免費版無自訂 header，無法觸發 dispatch，不要用。
 
 
 ---

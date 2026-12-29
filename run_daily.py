@@ -102,6 +102,10 @@ def index_card(code, name, rows, note, prev_close=None):
     base = prev_close or prev["close"]
     return {"code": code, "name": name,
             "name_en": INDEX_NAME_EN.get(code, name),
+            # 指數自身資料日期：落後全域 data_date 時頁面要標落後，
+            # applyLive 也逐檔以此判快照收盤價可否套用（不能用全域
+            # data_date 擋掉落後指數的較新快照價，2026-12-29 實例）
+            "last_date": str(last["date"]),
             "close": round(last["close"], 2),
             "gain_pct": round((last["close"] / base - 1) * 100, 2),
             "spark": [round(r["close"], 2) for r in rows[-30:]],

@@ -173,7 +173,7 @@ let intraSeries={};
 let sparkView='auto';try{const v=localStorage.getItem('wl-sparkview');
   if(['auto','intra','d30'].includes(v))sparkView=v}catch(e){}
 const flashMap={},lastLivePrice={},liveQuoteInfo={};
-let liveDirectSupplement=false;
+let liveDirectSupplement=false,liveDirectAt=0,liveSnapStaleWarn=false;
 function marketNowHM(){
   const tz=D.market==='tw'?'Asia/Taipei':'America/New_York';
   const parts=new Intl.DateTimeFormat('en-US',{timeZone:tz,hour:'2-digit',
@@ -185,10 +185,19 @@ function quoteHM(q){
   const m=q&&q.time?String(q.time).match(/(\d{1,2}):(\d{2})/):null;
   return m?String(+m[1]%24).padStart(2,'0')+':'+m[2]:marketNowHM();
 }
+function fixedSessionWin(){return D.market==='tw'?[540,810]:[570,960]}
 function seriesPts(code){
+  // 一律濾掉交易時段外的點（台股13:33、美股盤前02:21 等雜點曾污染
+  // 走勢尾點與更新/收盤時間標示，2026-12-29）；TXF 日夜盤不濾。
+  // 回補序列帶 s/e（含提早收盤）優先，否則市場固定時段。
   const sr=intraSeries[code];
   if(!sr||!Array.isArray(sr.p))return [];
-  return sr.p.filter(pt=>Array.isArray(pt)&&pt[1]>0&&/^\d{2}:\d{2}$/.test(pt[0]||''));
+  let pts=sr.p.filter(pt=>Array.isArray(pt)&&pt[1]>0&&/^\d{2}:\d{2}$/.test(pt[0]||''));
+  if(code!=='TXF'){
+    const win=(sr.s&&sr.e)?[hmMin(sr.s),hmMin(sr.e)]:fixedSessionWin();
+    pts=pts.filter(pt=>hmMin(pt[0])>=win[0]&&hmMin(pt[0])<=win[1]);
+  }
+  return pts;
 }
 function storeSeries(series){
   // 快照 series 合併：新日期整批換；同日以時間合併，保留直連已延伸的較新點，
@@ -196,21 +205,35 @@ function storeSeries(series){
   if(!series||typeof series!=='object')return;
   for(const [code,sr] of Object.entries(series)){
     if(!sr||!sr.d||!Array.isArray(sr.p))continue;
+    // 入庫先濾時段外雜點（舊快照的 13:33/02:21 不再進來污染尾點）
+    const win=code==='TXF'?null:((sr.s&&sr.e)?[hmMin(sr.s),hmMin(sr.e)]
+      :fixedSessionWin());
+    const clean=pts=>pts.filter(pt=>Array.isArray(pt)
+      &&/^\d{2}:\d{2}$/.test(pt[0]||'')&&pt[1]>0
+      &&(!win||(hmMin(pt[0])>=win[0]&&hmMin(pt[0])<=win[1])));
+    const inPts=clean(sr.p);
     const cur=intraSeries[code];
-    if(!cur||sr.d>cur.d){intraSeries[code]={d:sr.d,s:sr.s,e:sr.e,p:sr.p.slice(-100)};continue}
+    if(!cur||sr.d>cur.d){intraSeries[code]={d:sr.d,s:sr.s,e:sr.e,p:inPts.slice(-100)};continue}
     if(sr.d<cur.d)continue;
     const byTime={};
-    for(const pt of sr.p)if(Array.isArray(pt))byTime[pt[0]]=pt;
-    const inLast=sr.p.length?sr.p[sr.p.length-1][0]:'';
-    for(const pt of cur.p)if(Array.isArray(pt)&&(!byTime[pt[0]]||pt[0]>inLast))byTime[pt[0]]=pt;
+    for(const pt of inPts)byTime[pt[0]]=pt;
+    const inLast=inPts.length?inPts[inPts.length-1][0]:'';
+    for(const pt of clean(cur.p))if(!byTime[pt[0]]||pt[0]>inLast)byTime[pt[0]]=pt;
     intraSeries[code]={d:sr.d,s:sr.s||cur.s,e:sr.e||cur.e,
       p:Object.values(byTime).sort((a,b)=>a[0]<b[0]?-1:1).slice(-100)};
   }
 }
 function appendIntra(code,q){
-  // 直連/快照報價延伸線圖：同日同分鐘覆寫、換日重置、時間倒退的點不收
+  // 直連/快照報價延伸線圖：同日同分鐘覆寫、換日重置、時間倒退的點不收；
+  // 非 TXF 時段外時間（盤前/盤後）不收、不重置換日
   if(!q||!(q.price>0))return;
   const date=q.date||marketToday(),hm=quoteHM(q);
+  if(code!=='TXF'){
+    const cur=intraSeries[code];
+    const win=(cur&&cur.d===date&&cur.s&&cur.e)?[hmMin(cur.s),hmMin(cur.e)]
+      :fixedSessionWin();
+    if(hmMin(hm)<win[0]||hmMin(hm)>win[1])return;
+  }
   let sr=intraSeries[code];
   if(sr&&sr.d>date)return;
   if(!sr||sr.d<date){sr={d:date,p:[]};intraSeries[code]=sr}
@@ -235,15 +258,32 @@ function sessionWindow(code){
     if(pts.length>1)return [hmMin(pts[0][0]),hmMin(pts[pts.length-1][0])];
     return null;
   }
-  return D.market==='tw'?[540,810]:[570,960];
+  return fixedSessionWin();
 }
 function seriesClosed(code){
-  // 該序列的交易日是否已收盤：日期已過、或已過收盤時間（含提早收盤 e）
+  // 該序列的交易日「時段是否已結束」：日期已過、或已過收盤時間
+  // （含提早收盤 e）。注意這只看時鐘，不代表走勢完整——快照停更時
+  // 最後一點可能停在 12:38，不能把 12:38 標成收盤時間；完整度
+  // 另看 seriesComplete，標示用 lastPointLabel 分開講。
   const sr=intraSeries[code];if(!sr)return false;
   if(sr.d<marketToday())return true;
   if(sr.d>marketToday())return false;
   const win=sessionWindow(code);
   return !!(win&&hmMin(marketNowHM())>=win[1]);
+}
+function seriesComplete(code){
+  // 走勢是否走到接近收盤：最後一點在收盤前 5 分鐘內（含提早收盤 e）。
+  // TXF 日夜盤無固定收盤窗，視為完整、不標不完整。
+  if(code==='TXF')return true;
+  const win=sessionWindow(code),pts=seriesPts(code);
+  if(!win||!pts.length)return false;
+  return hmMin(pts[pts.length-1][0])>=win[1]-5;
+}
+function lastPointLabel(code){
+  // 尾點時間的標籤：盤中=更新時間；已收盤且走勢完整=收盤時間；
+  // 已收盤但走勢不完整（快照停更）=最後一點，不誤標收盤時間。
+  if(!seriesClosed(code))return t('live_updated');
+  return seriesComplete(code)?t('close_time'):t('last_point');
 }
 function sparkMode(code){
   // auto 定案（2026-12-25 使用者確認）：盤中看盤中走勢隨快照跳動；
@@ -295,11 +335,31 @@ function intraSegments(pts){
 function intraSVG(code,w,h,idxLabel){
   const sr=intraSeries[code];
   const win=sessionWindow(code);
-  let pts=seriesPts(code);
-  if(win)pts=pts.filter(pt=>hmMin(pt[0])>=win[0]&&hmMin(pt[0])<=win[1]);
-  // 點數不足 5 點不畫線（2 點連線就是斜直線，看起來像走勢其實不是），
-  // 呼叫端改顯示近30日＋「盤中資料累積中」
-  if(pts.length<5)return null;
+  const pts=seriesPts(code); // 已濾時段外雜點
+  if(!pts.length)return null;
+  // 點數不足 5 點不畫線（2 點連線就是斜直線，看起來像走勢其實不是）：
+  // 改畫點＋標最後一點時間；已收盤明說點數不足，不假裝完整走勢
+  if(pts.length<5){
+    const prev0=intraPrev(code,pts),last0=pts[pts.length-1];
+    const col0=!prev0||last0[1]===prev0?'#8a94a0'
+      :(last0[1]>prev0?'#d32f2f':'#1e8e3e');
+    const prices0=pts.map(pt=>pt[1]);
+    let mn0=Math.min(...prices0),mx0=Math.max(...prices0);
+    if(prev0){mn0=Math.min(mn0,prev0);mx0=Math.max(mx0,prev0)}
+    const pad0=(mx0-mn0)*0.15||mx0*0.001||1;mn0-=pad0;mx0+=pad0;
+    const t00=win?win[0]:hmMin(pts[0][0]);
+    const t10=win?win[1]:Math.max(t00+1,hmMin(last0[0]));
+    const X0=pt=>(hmMin(pt[0])-t00)/Math.max(1,t10-t00)*w;
+    const Y0=p=>h-3-(p-mn0)/(mx0-mn0)*(h-6);
+    const dots=pts.map(pt=>`<circle cx="${X0(pt).toFixed(1)}" cy="${Y0(pt[1]).toFixed(1)}" r="2.2" fill="${col0}"/>`).join('');
+    const lab=seriesClosed(code)
+      ?t('intra_sparse_closed')+' '+sr.d.slice(5)
+      :t('intra_accumulating');
+    return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true">`
+      +(prev0?`<line x1="0" y1="${Y0(prev0).toFixed(1)}" x2="${w}" y2="${Y0(prev0).toFixed(1)}" stroke="#8a94a0" stroke-width="1" stroke-dasharray="4,3"/>`:'')
+      +dots+'</svg>'
+      +`<span class="sparklab">${lab}｜${t('last_point')} ${last0[0]}</span>`;
+  }
   const prev=intraPrev(code,pts);
   const prices=pts.map(pt=>pt[1]);
   let mn=Math.min(...prices),mx=Math.max(...prices);
@@ -325,7 +385,11 @@ function intraSVG(code,w,h,idxLabel){
   const lastPt=pts[pts.length-1],lastT=lastPt[0];
   const pctVs=prev?(lastP/prev-1)*100:null;
   const closed=seriesClosed(code);
-  const dateLab=closed?t('intra_closed')+' '+sr.d.slice(5)
+  // 已收盤但最後一點沒走到收盤（快照停更）：標走勢不完整＋最後一點
+  // 時間，不能只寫「已收盤 12-29 12:38」讓人以為 12:38 是收盤
+  const dateLab=closed
+    ?(seriesComplete(code)?t('intra_closed')+' '+sr.d.slice(5)
+      :t('close_incomplete')+' '+sr.d.slice(5)+'｜'+t('last_point'))
     :(sr.d===marketToday()?(idxLabel?t('intra_today'):t('heat_today'))
       :sr.d.slice(5));
   const pulse=!closed&&marketOpenNow()&&sr.d===marketToday()
@@ -349,9 +413,11 @@ function cardSpark(code){
   if(sparkMode(code)==='intra'){
     const svg=intraSVG(code,96,28);
     if(svg)return `<div class="spark">${svg}</div>`;
-    // 序列不足2點：先顯示30日圖並標累積中，不留空白
+    // 無分時點：先顯示30日圖；已收盤標點數不足、盤中標累積中
     const base=s&&s.spark?sparkSVG(s.spark,96,28,s.gain_pct):'';
-    return `<div class="spark">${base}<span class="sparklab">${t('intra_accumulating')}</span></div>`;
+    const lab=seriesClosed(code)?t('intra_sparse_closed')
+      :t('intra_accumulating');
+    return `<div class="spark">${base}<span class="sparklab">${lab}</span></div>`;
   }
   return s&&s.spark?`<div class="spark">${sparkSVG(s.spark,96,28,s.gain_pct)}</div>`:'';
 }
@@ -713,6 +779,8 @@ function showDetail(code){
     </aside></div>`;
   view={start:Math.max(0,s.ohlc.length-120),end:s.ohlc.length};selectedK=s.ohlc.length-1;
   draw(code);bindChart(code);drawIntra(code);bindIntra(code);
+  // 詳情分時稀疏時頁面端回填（CNBC 1D；節流/上限見 maybeBackfillCNBCIntra）
+  if(typeof maybeBackfillCNBCIntra==='function')maybeBackfillCNBCIntra(code);
 }
 function toggle(k,code){toggles[k]=!toggles[k];document.getElementById('tg-'+k).classList.toggle('off',!toggles[k]);draw(code)}
 function setRange(p,code){const n=D.stocks[code].ohlc.length;const m={'1M':22,'3M':66,'6M':132,'1Y':260,'全部':n}[p];
@@ -911,13 +979,15 @@ function drawIntra(code,selIdx){
   const cv=document.getElementById('intraCv');if(!cv)return;
   const sr=intraSeries[code];
   const win=sessionWindow(code);
-  let pts=seriesPts(code);
-  if(win)pts=pts.filter(pt=>hmMin(pt[0])>=win[0]&&hmMin(pt[0])<=win[1]);
+  const pts=seriesPts(code); // 已濾時段外雜點
   const isToday=!!(sr&&sr.d===marketToday());
   const closed=seriesClosed(code);
+  const complete=seriesComplete(code);
   const setT=(id,txt)=>{const e=document.getElementById(id);if(e)e.textContent=txt};
-  setT('intraTitle',closed?t('intra_closed')+' '+t('intra_today'):t('intra_today'));
-  setT('intraDateLab',sr?(closed?t('intra_closed')+'（'+sr.d+'）'
+  setT('intraTitle',closed?(complete?t('intra_closed'):t('close_incomplete'))
+    +' '+t('intra_today'):t('intra_today'));
+  setT('intraDateLab',sr?(closed?(complete?t('intra_closed')
+      :t('close_incomplete'))+'（'+sr.d+'）'
     :isToday?sr.d:t('intra_last_day')+' '+sr.d):'');
   const dpr=window.devicePixelRatio||1,W=cv.clientWidth||600,H=180;
   cv.width=W*dpr;cv.height=H*dpr;
@@ -929,13 +999,42 @@ function drawIntra(code,selIdx){
   ctx.font='11px sans-serif';
   const info=document.getElementById('intraInfo'),nums=document.getElementById('intraNums');
   if(pts.length<5){
-    // 點數不足不畫斜直線假裝走勢，明說累積中
+    // 點數不足不畫斜直線假裝走勢：畫點＋標最後一點時間；
+    // 已收盤明說點數不足，盤中明說累積中
     intraGeom=null;
-    ctx.fillStyle=muted;ctx.textAlign='center';
-    ctx.fillText(pts.length?t('intra_sparse'):t('intra_no_data'),W/2,H/2);
-    ctx.textAlign='left';
-    if(info)info.textContent=pts.length?t('intra_sparse'):t('intra_no_data');
-    if(nums)nums.innerHTML='';
+    const sparseLab=!pts.length?t('intra_no_data')
+      :closed?t('intra_sparse_closed'):t('intra_sparse');
+    if(pts.length&&win){
+      const prev0=intraPrev(code,pts),last0=pts[pts.length-1];
+      const prices0=pts.map(pt=>pt[1]);
+      let mn0=Math.min(...prices0),mx0=Math.max(...prices0);
+      if(prev0){mn0=Math.min(mn0,prev0);mx0=Math.max(mx0,prev0)}
+      const pad0=(mx0-mn0)*0.15||mx0*0.001||1;mn0-=pad0;mx0+=pad0;
+      const X0=pt=>(hmMin(pt[0])-win[0])/Math.max(1,win[1]-win[0])*(W-64);
+      const Y0=p=>8+(mx0-p)/(mx0-mn0)*(H-44);
+      if(prev0){ctx.strokeStyle=muted;ctx.setLineDash([5,4]);ctx.beginPath();
+        ctx.moveTo(0,Y0(prev0));ctx.lineTo(W-64,Y0(prev0));ctx.stroke();
+        ctx.setLineDash([])}
+      ctx.strokeStyle=lineCol;ctx.strokeRect(0,0,W-64,H-36);
+      const col0=!prev0||last0[1]===prev0?'#8a94a0'
+        :(last0[1]>prev0?'#d32f2f':'#1e8e3e');
+      ctx.fillStyle=col0;
+      for(const pt of pts){ctx.beginPath();ctx.arc(X0(pt),Y0(pt[1]),3.5,0,7);ctx.fill()}
+      ctx.fillStyle=muted;
+      ctx.fillText(minHM(win[0]),2,H-5);
+      ctx.fillText(minHM(win[1]),W-98,H-5);
+      ctx.fillText(fmt(last0[1]),W-60,Y0(last0[1])+4);
+      if(info)info.innerHTML=`<b>${sparseLab}</b>｜${t('last_point')} <b>${last0[0]}</b>`
+        +`｜${t('live_price')} <b>${fmt(last0[1])}</b>`;
+      if(nums)nums.innerHTML=`<span>${t('last_point')} <b>${last0[0]}</b></span>`
+        +`<span>${t('live_price')} <b>${fmt(last0[1])}</b></span>`;
+    }else{
+      ctx.fillStyle=muted;ctx.textAlign='center';
+      ctx.fillText(sparseLab,W/2,H/2);
+      ctx.textAlign='left';
+      if(info)info.textContent=sparseLab;
+      if(nums)nums.innerHTML='';
+    }
     setT('intraNote',t('intra_note'));
     return;
   }
@@ -1041,7 +1140,8 @@ function drawIntra(code,selIdx){
     +(prev?`<span>${t('intra_prev_close')} <b>${fmt(prev)}</b></span>`:'')
     +(hasVol?`<span><span class="sw" style="background:#f59e0b"></span>${t('intra_vwap')} <b>${fmt(vwap[vwap.length-1])}</b></span>`:'')
     +(cumVol?`<span>${t('volume')} <b>${fmtVol(cumVol[2])}</b></span>`:'')
-    +`<span>${closed?t('close_time'):t('live_updated')} <b>${pts[pts.length-1][0]}</b></span>`;
+    +`<span>${lastPointLabel(code)} <b>${pts[pts.length-1][0]}</b></span>`
+    +(closed&&!complete?`<span>${t('close_incomplete')}</span>`:'');
   setT('intraNote',t('intra_note')+(hasVol?'':' '+t('intra_no_volume')));
 }
 function bindIntra(code){
@@ -1064,41 +1164,66 @@ function indexSparkHTML(x){
   if(sparkMode(x.code)==='intra'){
     const svg=intraSVG(x.code,180,44,true);
     if(svg)return svg;
+    const lab=seriesClosed(x.code)?t('intra_sparse_closed')
+      :t('intra_accumulating');
     return sparkSVG(x.spark,180,36,x.gain_pct)
-      +`<span class="sparklab">${t('intra_accumulating')}</span>`;
+      +`<span class="sparklab">${lab}</span>`;
   }
   return sparkSVG(x.spark,180,36,x.gain_pct);
 }
 function indexNumsHTML(x){
-  // 盤中模式圖下數字列：現價、漲跌額/幅、今日高/低、更新時間（小字可換行）
+  // 盤中模式圖下數字列：現價、漲跌額/幅、今日高/低、尾點時間（小字可換行）。
+  // pts 已濾時段外雜點，upd 不會再是 13:33/02:21；已收盤但走勢
+  // 不完整時尾點標「最後一點」不標「收盤時間」（12:38 實例）。
   if(sparkMode(x.code)!=='intra')return '';
   const pts=seriesPts(x.code),q=liveQuoteInfo[x.code]||{};
   if(!pts.length&&!q.price)return '';
   const prev=intraPrev(x.code,pts);
-  const lastP=pts.length?pts[pts.length-1][1]:q.price;
+  // 現價用最新報價（收盤價），不用稀疏序列尾點價冒充現價
+  // （櫃買尾點 12:38 的 299.43 vs 收盤 300.75，2026-12-29）
+  const sr0=intraSeries[x.code];
+  const lastP=(q.price>0&&(!sr0||!q.date||q.date>=sr0.d))?q.price
+    :(pts.length?pts[pts.length-1][1]:q.price);
   const prices=pts.map(pt=>pt[1]);
-  const hi=Math.max(...prices,q.high>0?q.high:0,x.close||0);
-  const lo=Math.min(...prices,q.low>0?q.low:Infinity,x.close||Infinity);
+  // 指數日線落後時 x.close 是舊日收盤，不可混進今日高/低；
+  // 快照價套用後 last_date 已更新到序列日，才可計入
+  const sr=intraSeries[x.code];
+  const closeOk=x.close&&(!sr||!x.last_date||x.last_date>=sr.d);
+  const hi=Math.max(...prices,q.high>0?q.high:0,closeOk?x.close:0);
+  const lo=Math.min(...prices,q.low>0?q.low:Infinity,
+    closeOk?x.close:Infinity);
   const chgAmt=prev?lastP-prev:null,chgPct=prev?(lastP/prev-1)*100:x.gain_pct;
-  const upd=pts.length?pts[pts.length-1][0]:(q.time||'');
+  let upd=pts.length?pts[pts.length-1][0]:'';
+  if(!upd&&q.time&&x.code!=='TXF'){
+    const win=fixedSessionWin();
+    if(hmMin(q.time)>=win[0]&&hmMin(q.time)<=win[1])upd=q.time;
+  }else if(!upd&&q.time)upd=q.time;
+  const incomplete=seriesClosed(x.code)&&!seriesComplete(x.code);
   return `<span class="idxnums">`
     +`<span>${t('live_price')} <b class="${flashCls(x.code).trim()}">${fmt(lastP)}</b></span>`
     +(chgAmt!=null?`<span>${t('gain')} <b class="${cls(chgPct)}">${chgAmt>=0?'+':''}${fmt(chgAmt)} (${pct(chgPct)})</b></span>`
       :`<span>${t('gain')} <b class="${cls(chgPct)}">${pct(chgPct)}</b></span>`)
     +(isFinite(hi)&&hi>0?`<span>${t('high')} <b>${fmt(hi)}</b></span>`:'')
     +(isFinite(lo)?`<span>${t('low')} <b>${fmt(lo)}</b></span>`:'')
-    +(upd?`<span>${seriesClosed(x.code)?t('close_time'):t('live_updated')} <b>${upd}</b></span>`:'')
+    +(upd?`<span>${lastPointLabel(x.code)} <b>${upd}</b></span>`:'')
+    +(incomplete?`<span>${t('close_incomplete')}</span>`:'')
     +'</span>';
 }
 function renderIndices(){
   const el=document.getElementById('idx');if(!el)return;
-  el.innerHTML=D.indices.map(x=>`<div class="idxcard" onclick="openStock('${x.code}')">
+  el.innerHTML=D.indices.map(x=>{
+    // 指數自身日線落後全域資料日期（CNBC 落後、補不到）要明標，
+    // 不能讓舊收盤看起來像最新；快照套用後 last_date 更新即消失
+    const stale=x.last_date&&D.data_date&&x.last_date<D.data_date
+      ?`<span class="warn">⚠ ${t('idx_stale')} ${x.last_date}</span>`:'';
+    return `<div class="idxcard" onclick="openStock('${x.code}')">
     <b>${LANG==='zh-Hant'?x.name:(x.name_en||x.name)}</b><br>
     <span class="idxclose${flashCls(x.code)}">${fmt(x.close)}</span>
     <span class="${cls(x.gain_pct)}"><b>${pct(x.gain_pct)}</b></span>
+    ${stale}
     <span class="idxspark spark">${indexSparkHTML(x)}</span>
     ${indexNumsHTML(x)}
-    <span class="muted">${trDyn(x.note)}｜${t('click_index')}</span></div>`).join('');
+    <span class="muted">${trDyn(x.note)}｜${t('click_index')}</span></div>`}).join('');
 }
 function applyStatic(){
   document.documentElement.lang=LANG;
@@ -1170,6 +1295,8 @@ let liveOn=localStorage.getItem('wl-live')!=='0';
 let liveTimer=null,liveTick=null,liveNextAt=null,liveBusy=false,liveState='waiting',liveAt=null,liveProxyIdx=0,liveFailStreak=0;
 let liveSource='',liveErrKind='',liveSnapAt='',liveSnapAge=null,liveSnapDate='',liveSnapFull='';
 let liveAppliedDate=null; // 已套用的最新報價日期（未宣告會讓 applyLive 丟 ReferenceError、盤中永遠顯示連不上，2026-12-24 修）
+let baseLastDate=null; // 頁面原始逐檔 last_date（首次 applyLive 前擷取；套價後 last_date 會被改寫，不能拿改寫後的值判新舊）
+const appliedDateByCode={}; // 逐檔已套用報價日期（防延遲來源倒退，取代全域 batch/liveApplied 門檻）
 function liveErrClassify(e){const m=String((e&&e.message)||e||'');
   if(e&&e.name==='AbortError')return 'timeout';
   if(/HTTP 429/.test(m))return 'rate';
@@ -1329,6 +1456,130 @@ async function fetchLiveCNBC(symbols){
   }
   return out;
 }
+// ---- 頁面端分時回填（CNBC chart 1D）----
+// 快照過舊改直連時，價格有跳但 series 從 1 點累積、<5 點只能畫點
+// （2026-12-29 美股實例）。CNBC harmony 1D 實測有 CORS
+// （Access-Control-Allow-Origin: *，指數/個股皆可；櫃買 .TWOII
+// 回空、台指期無代碼，這兩者維持快照累積＋畫點標示）。Yahoo
+// spark 無 CORS（實測無 ACAO 標頭），只能靠 proxy 當備援。
+// 1D 是 1 分鐘棒、單檔約 70–330KB，故只回填稀疏者、指數與趨勢
+// 股優先、每輪上限 40 檔、並行 4、同檔 10 分鐘內不重抓；其餘
+// 個股在後續刷新輪次或點開詳情時補齊，不一次轟 120 檔。
+const cnbcIntraAttempt={};
+let cnbcIntraBusy=false;
+function cnbcIntraSymbol(code){
+  if(D.market==='tw'){
+    const idx={'^TWII':'.TWII','^TW50':'.FTSETW50'};
+    if(idx[code])return idx[code];
+    const st=D.stocks[code];
+    if(!st||st.industry==='指數')return null; // 櫃買/TXF 無 CNBC 1D
+    return (st.yahoo||'').endsWith('.TWO')?null:code+'-TW'; // 上櫃查不到
+  }
+  const idx={'^GSPC':'.SPX','^IXIC':'.IXIC','^SOX':'.SOX'};
+  return idx[code]||code;
+}
+function marketDateHM(ms){
+  const tz=D.market==='tw'?'Asia/Taipei':'America/New_York';
+  const parts=new Intl.DateTimeFormat('en-US',{timeZone:tz,year:'numeric',
+    month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',
+    hour12:false}).formatToParts(new Date(ms));
+  const g=k=>(parts.find(x=>x.type===k)||{}).value;
+  return {date:g('year')+'-'+g('month')+'-'+g('day'),
+    hm:String(+g('hour')%24).padStart(2,'0')+':'+g('minute')};
+}
+function seriesSparse(code){
+  const pts=seriesPts(code),win=fixedSessionWin();
+  if(pts.length<5)return true;
+  if(hmMin(pts[0][0])>win[0]+30)return true;
+  return pts.some((pt,i)=>i>0&&hmMin(pt[0])-hmMin(pts[i-1][0])>20);
+}
+async function fetchCNBCIntra(code){
+  const sym=cnbcIntraSymbol(code);
+  if(!sym)return false;
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),12000);
+  let j;
+  try{
+    const r=await fetch('https://ts-api.cnbc.com/harmony/app/charts/1D.json?symbol='
+      +encodeURIComponent(sym),{signal:ctl.signal,cache:'no-store'});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    j=await r.json();
+  }finally{clearTimeout(to)}
+  const bars=((j||{}).barData||{}).priceBars||[];
+  const win=fixedSessionWin(),today=marketToday();
+  const byDate={};
+  for(const b of bars){
+    const ms=+b.tradeTimeinMills,close=parseFloat(b.close);
+    if(!ms||!(close>0))continue;
+    const {date,hm}=marketDateHM(ms);
+    if(date>today)continue;
+    const mins=hmMin(hm);
+    if(mins<win[0]||mins>win[1])continue; // 只留正式時段，盤前/盤後不收
+    (byDate[date]=byDate[date]||[]).push(
+      {mins,close,vol:parseFloat(b.volume)||0});
+  }
+  const dates=Object.keys(byDate).sort();
+  if(!dates.length)return false;
+  const d=dates[dates.length-1];
+  const cur=intraSeries[code];
+  if(cur&&cur.d>d)return false; // 已有較新序列不倒退
+  // 1 分鐘棒降採樣成 5 分鐘點（桶內最後收盤、量累加成累計量），
+  // 與快照 series 契約一致；指數量=0 記 null 不畫假量柱
+  const buckets={};
+  for(const bar of byDate[d]){
+    const key=Math.floor(bar.mins/5)*5;
+    const bk=buckets[key]=buckets[key]||{close:bar.close,vol:0};
+    bk.close=bar.close;bk.vol+=bar.vol;
+  }
+  let cum=0;
+  const pts=Object.keys(buckets).map(Number).sort((a,b)=>a-b).map(key=>{
+    cum+=buckets[key].vol;
+    return [minHM(key),Math.round(buckets[key].close*100)/100,
+      cum>0?Math.round(cum):null];
+  });
+  if(pts.length<2)return false;
+  storeSeries({[code]:{d,s:minHM(win[0]),e:minHM(win[1]),p:pts}});
+  return true;
+}
+async function maybeBackfillCNBCIntra(extraCode){
+  // 稀疏才回填：指數→趨勢16→目前詳情→其餘個股，每輪上限 40 檔。
+  // 觸發時機：快照/直連套價後（liveRefresh）與點開詳情時。
+  if(cnbcIntraBusy)return;
+  const today=marketToday();
+  const want=code=>{
+    if(!cnbcIntraSymbol(code))return false;
+    const sr=intraSeries[code];
+    if(sr&&sr.d!==today)return false; // 只補今日；舊日序列不動
+    if(!sr&&!liveQuoteInfo[code])return false; // 尚無今日價不先抓
+    if(!seriesSparse(code))return false;
+    const last=cnbcIntraAttempt[code]||0;
+    return Date.now()-last>=600000; // 同檔 10 分鐘節流（含失敗）
+  };
+  const prio=[...D.indices.map(x=>x.code),
+    ...(D.trend16||[]).map(x=>x.code),
+    ...(extraCode?[extraCode]:[]),
+    ...(currentCode?[currentCode]:[]),
+    ...Object.keys(D.stocks)];
+  const queue=[...new Set(prio)].filter(want).slice(0,40);
+  if(!queue.length)return;
+  cnbcIntraBusy=true;
+  let filled=0;
+  try{
+    for(let i=0;i<queue.length;i+=4){
+      const chunk=queue.slice(i,i+4);
+      const rs=await Promise.all(chunk.map(async code=>{
+        cnbcIntraAttempt[code]=Date.now();
+        try{return await fetchCNBCIntra(code)}catch(e){return false}
+      }));
+      filled+=rs.filter(Boolean).length;
+    }
+  }finally{cnbcIntraBusy=false}
+  if(filled){
+    renderIndices();renderList();
+    if(currentCode&&document.getElementById('detail')
+        &&document.getElementById('detail').style.display!=='none')
+      drawIntra(currentCode);
+  }
+}
 
 async function fetchLiveTV(codes){
   // TradingView scanner 備援（2026-12-24 實測：POST text/plain 簡單請求免 preflight、
@@ -1366,7 +1617,17 @@ async function fetchLiveTV(codes){
     }finally{clearTimeout(to)}
   };
   const cols=['name','close','open','high','low','volume','change','update_time'];
-  for(let i=0;i<codes.length;i+=60){
+  if(D.market==='tw'){
+    // 台股用交易所前綴 tickers（2026-12-29 實測 TWSE:/TPEX: 全回、ACAO 反射
+    // origin；上市延遲15分、上櫃 streaming）。text/plain 簡單請求免 preflight。
+    const tick=codes.map(c=>(((D.stocks[c]||{}).yahoo||'').endsWith('.TWO')
+      ?'TPEX:':'TWSE:')+c);
+    for(let i=0;i<tick.length;i+=60){
+      const j=await post({symbols:{tickers:tick.slice(i,i+60),query:{types:[]}},
+        columns:cols});
+      for(const row of (j.data||[]))if(row.s)put(row.s.split(':')[1],row.d);
+    }
+  }else for(let i=0;i<codes.length;i+=60){
     const j=await post({filter:[{left:'name',operation:'in_range',
       right:codes.slice(i,i+60)}],columns:cols,range:[0,80]});
     for(const row of (j.data||[]))if(row.d&&row.d[0])put(row.d[0],row.d);
@@ -1380,6 +1641,32 @@ async function fetchLiveTV(codes){
     for(const row of (j.data||[]))if(rev[row.s])put(rev[row.s],row.d);
   }catch(e){/* 指數抓不到不影響個股 */}
   return out;
+}
+async function fetchLiveEastmoneyTWII(){
+  // 東方財富 push2：加權指數近即時（約數十秒）且 ACAO 反射 origin，
+  // 2026-12-29 盤中實測與 MIS 同步；台股個股只有前一日資料，不用。
+  // 編號子網域輪替（主機名常 502），ut 為其網頁公開 token、可能輪替。
+  for(const sub of ['82','48','1','push2']){
+    try{
+      const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),6000);
+      let j;
+      try{
+        const r=await fetch('https://'+sub+'.push2.eastmoney.com/api/qt/ulist.np/get'
+          +'?ut=fa5fd1943c7b386f172d6893dbfba10b&fltt=2'
+          +'&fields=f12,f13,f2,f3,f15,f16,f17,f18&secids=100.TWII',
+          {signal:ctl.signal,cache:'no-store'});
+        if(!r.ok)throw new Error('HTTP '+r.status);
+        j=await r.json();
+      }finally{clearTimeout(to)}
+      const d=((j||{}).data||{}).diff;
+      const row=Array.isArray(d)?d[0]:d&&d['0'];
+      if(row&&row.f2>0&&row.f18>0)
+        return {'^TWII':{price:row.f2,prev:row.f18,open:row.f17>0?row.f17:null,
+          high:row.f15>0?row.f15:null,low:row.f16>0?row.f16:null,volume:null,
+          date:marketToday(),time:null,amount:null}};
+    }catch(e){/* 換子網域 */}
+  }
+  return {};
 }
 async function fetchLiveSnapshot(){
   // 同源快照優先（2026-12-24）：使用者瀏覽器/網路會擋跨域報價網域
@@ -1469,11 +1756,14 @@ async function fetchLiveTW(){
     try{bySrc.tv=await fetchLiveTV(codes.map(s=>s.code))}
     catch(e){bySrc.tv={};bySrc.tvErr=e}
   })();
-  await Promise.all([cnbcP,misP,tvP]);
+  const emP=(async()=>{
+    try{bySrc.em=await fetchLiveEastmoneyTWII()}catch(e){bySrc.em={}}
+  })();
+  await Promise.all([cnbcP,misP,tvP,emP]);
   // 合併優先序：同日 mis（即時）> CNBC（延遲約20分）> TradingView 備援（含上櫃）；
   // 日期較新者優先，避免舊報價蓋掉新報價
   const out={};
-  for(const src of ['tv','cnbc','mis'])
+  for(const src of ['tv','cnbc','em','mis'])
     for(const [code,q] of Object.entries(bySrc[src]||{})){
       const cur=out[code];
       if(!cur||!cur.date||(q.date&&q.date>=cur.date))out[code]=q;
@@ -1485,7 +1775,8 @@ async function fetchLiveTW(){
   if(todayCount<codes.length/2){
     try{
       const symOf=s=>s.yahoo||(s.code+'.TW');
-      const raw=await fetchLiveYahoo(codes.map(symOf));
+      const symToCode={};for(const s of codes)symToCode[symOf(s)]=s.code;
+      const raw=await fetchLiveYahoo(codes.map(symOf),symToCode);
       for(const s of codes){const q=raw[symOf(s)];
         if(q&&(!out[s.code]||(q.date&&(!out[s.code].date||q.date>out[s.code].date))))
           out[s.code]=q;}
@@ -1498,7 +1789,10 @@ async function fetchLiveTW(){
   if(!Object.keys(out).length&&bySrc.tvErr)throw bySrc.tvErr;
   return out;
 }
-async function fetchLiveYahoo(symbols){
+async function fetchLiveYahoo(symbols,symToCode){
+  // Yahoo spark 無 CORS、靠公開 proxy（成功率低）；通的時候除了
+  // 現價，也把 5 分鐘分時點存進 intraSeries 回填走勢（symToCode
+  // 給 Yahoo 代號→頁面代號對照），不只取最後價格
   const out={};
   for(let i=0;i<symbols.length;i+=25){
     const chunk=symbols.slice(i,i+25);
@@ -1529,6 +1823,29 @@ async function fetchLiveYahoo(symbols){
           low:ls.length?Math.min(...ls):null,
           volume:vs.length?vs.reduce((a,b)=>a+b,0):null,date,time,
           amount:vs.length?price*vs.reduce((a,b)=>a+b,0):null};
+        // 分時點存入 intraSeries（只留正式時段、最新日期）
+        const code=symToCode&&symToCode[r.symbol];
+        if(code&&Array.isArray(resp.timestamp)){
+          const win=fixedSessionWin(),byDate={};
+          let cum=0;
+          resp.timestamp.forEach((ts,i)=>{
+            const close=(q0.close||[])[i];
+            if(!(close>0))return;
+            const dh=marketDateHM(ts*1000);
+            if(hmMin(dh.hm)<win[0]||hmMin(dh.hm)>win[1])return;
+            const v=(q0.volume||[])[i];
+            cum+=v>0?v:0;
+            (byDate[dh.date]=byDate[dh.date]||[]).push(
+              [dh.hm,Math.round(close*100)/100,cum>0?Math.round(cum):null]);
+          });
+          const ds=Object.keys(byDate).sort();
+          if(ds.length){
+            const d=ds[ds.length-1];
+            if(byDate[d].length>=2)
+              storeSeries({[code]:{d,s:minHM(win[0]),e:minHM(win[1]),
+                p:byDate[d]}});
+          }
+        }
       }
     }
   }
@@ -1561,7 +1878,10 @@ async function fetchLiveUS(){
   // 備援二：Yahoo spark（無 CORS，靠公開 proxy，成功率低，只當最後手段）
   try{
     const syms=Object.values(D.stocks).map(s=>(s.yahoo||s.code).replace('.','-'));
-    const raw=await fetchLiveYahoo([...new Set(syms)]);
+    const symToCode={};
+    for(const s of Object.values(D.stocks))
+      symToCode[(s.yahoo||s.code).replace('.','-')]=s.code;
+    const raw=await fetchLiveYahoo([...new Set(syms)],symToCode);
     for(const s of Object.values(D.stocks)){
       const q=raw[(s.yahoo||s.code).replace('.','-')];
       if(q&&!out[s.code])out[s.code]=q;
@@ -1572,35 +1892,58 @@ async function fetchLiveUS(){
 }
 function applyLive(quotes){
   let n=0;
-  // 以本批主交易日（眾數日期）為準，舊於主交易日的報價（來源延遲）
-  // 不覆寫，避免價格/K棒倒退。不能用最大日期：台指期夜盤日期是次一
-  // 交易日，會把當天收盤的指數與個股全擋掉（2026-12-28 實例：
-  // 123 檔 12/28、TXF 1 檔 12/29，加權停在 12/24 的 +2.06%）。
+  // 主交易日（眾數日期）只用來記 liveAppliedDate 標頭，不再當全域
+  // 門檻：台指期夜盤日期是次一交易日（2026-12-28 實例），且落後
+  // 指數的較新快照價不該被其他檔的日期擋掉。新舊改逐檔判斷。
   const batchDate=mainQuoteDate(quotes);
+  if(!baseLastDate){
+    baseLastDate={};
+    for(const [code,st] of Object.entries(D.stocks))
+      if(st&&st.last_date)baseLastDate[code]=st.last_date;
+    for(const x of D.indices)
+      if(x.last_date&&!baseLastDate[x.code])baseLastDate[x.code]=x.last_date;
+  }
   // 股票盤中只接受今日報價：延遲來源開盤初期還回昨收時不覆寫、
   // 不算刷新成功，避免狀態列顯示已更新但價格其實沒跳。
   // 台指期夜盤（股票已收盤）不套這個限制，收盤快照照常套用。
   const openNow=stockOpenNow();
   const today=openNow?marketToday():null;
-  // 報價日期未新於頁面收盤資料日期：頁面本體已是該日正式收盤與漲跌，
-  // 不得再套快照重算。CNBC 盤外 prev 會等於 price（昨收欄位退化成現價），
-  // 用 price/prev-1 會把熱力圖/指數/趨勢股漲跌全覆寫成 0%、K棒壓平
-  // （2026-12-24 美股盤外實例：快照與頁面同為 12/23、全 +0.00%）。
-  // 只有報價日新於資料日（盤中即時、或收盤後每日重建前的最後快照）
-  // 才套價重算漲跌；台股 MIS 的 prev 是正確昨收，同一規則防呆一致。
-  const fresh=q=>q&&(!(q.date&&D.data_date&&q.date<=D.data_date))
-    &&(!q.date||((!today||q.date>=today)
-    &&(!batchDate||q.date>=batchDate)
-    &&(!liveAppliedDate||q.date>=liveAppliedDate)));
+  // 逐檔以自身原始 last_date 判：報價日未新於該檔收盤資料日，
+  // 頁面本體已是該日正式收盤，不得再套快照重算（CNBC 盤外 prev
+  // 退化成 price 會把漲跌覆寫成 0%，2026-12-24 美股實例）。
+  // 但指數日線落後全域 data_date 時（如台灣50停 12/28、全域
+  // 12/29），快照 12/29 收盤價比它自身 last_date 新，必須套用，
+  // 不能用全域 data_date 擋掉（2026-12-29 實例）。另以逐檔
+  // appliedDateByCode 防延遲來源把已套用的日期倒退。
+  const fresh=(q,code)=>{
+    if(!q||!(q.price>0))return false;
+    if(!q.date)return true;
+    const base=baseLastDate[code]||D.data_date;
+    if(base&&q.date<=base)return false;
+    if(today&&q.date<today)return false;
+    const applied=appliedDateByCode[code];
+    if(applied&&q.date<applied)return false;
+    return true;
+  };
   // 無日期報價的防呆：盤外 prev==price 視為昨收欄位退化，改用頁面
-  // 收盤資料反推的昨收，避免同樣算出 0%。有日期且新於頁面資料日
+  // 收盤資料反推的昨收，避免同樣算出 0%。有日期且新於該檔資料日
   // 者 prev==price 是真的平盤收盤（如 2330 收 2120、昨收 2120），
   // 必須照用，否則會用舊收盤反推、漲跌變回前一交易日的數字。
-  const prevOf=(q,code)=>(q.prev&&!(q.prev===q.price&&!q.date&&!openNow))
-    ?q.prev:livePrevClose(code);
+  // prev 缺失且報價日新於該檔資料日時，昨收基準是該檔最後收盤
+  // （落後指數補上次一交易日收盤時即為精確昨收），不用更舊的反推值。
+  const prevOf=(q,code)=>{
+    if(q.prev&&!(q.prev===q.price&&!q.date&&!openNow))return q.prev;
+    const st=D.stocks[code],base=baseLastDate[code];
+    if(q.date&&base&&q.date>base&&st&&st.close>0
+        &&(!appliedDateByCode[code]||appliedDateByCode[code]<=base)){
+      if(livePrev[code]==null)livePrev[code]=st.close;
+      return st.close;
+    }
+    return livePrevClose(code);
+  };
   for(const code of new Set([...Object.keys(D.stocks),
       ...D.indices.map(x=>x.code)])){
-    const q=quotes[code];if(!fresh(q)||!(q.price>0))continue;
+    const q=quotes[code];if(!fresh(q,code))continue;
     const prevP=lastLivePrice[code];
     if(prevP!=null&&q.price!==prevP)
       flashMap[code]={dir:q.price>prevP?'up':'down',at:Date.now()};
@@ -1612,18 +1955,25 @@ function applyLive(quotes){
       high:Math.max(q.high>0?q.high:0,sameDay&&old.high?old.high:0,q.price),
       low:Math.min(q.low>0?q.low:Infinity,sameDay&&old.low?old.low:Infinity,q.price),
       time:quoteHM(q),date:qDate};
+    if(q.date&&(!appliedDateByCode[code]
+        ||q.date>appliedDateByCode[code]))
+      appliedDateByCode[code]=q.date;
     appendIntra(code,q);
   }
   const upd=(obj,code)=>{
-    const q=quotes[code];if(!fresh(q))return;
+    const q=quotes[code];if(!fresh(q,code))return;
     const prev=prevOf(q,code);
     obj.close=Math.round(q.price*100)/100;
     if(prev)obj.gain_pct=Math.round((q.price/prev-1)*10000)/100;
+    // 指數卡 last_date 跟著套用日期走：落後標示在快照收盤價
+    // 套上後消失，不會價格已是新收盤、卡片還寫資料落後
+    if(q.date&&(!obj.last_date||q.date>obj.last_date))
+      obj.last_date=q.date;
     n++;
   };
   for(const code of Object.keys(D.stocks)){
     upd(D.stocks[code],code);
-    if(fresh(quotes[code]))liveCandle(D.stocks[code],quotes[code]);
+    if(fresh(quotes[code],code))liveCandle(D.stocks[code],quotes[code]);
   }
   for(const x of D.indices)upd(x,x.code);
   for(const lst of [D.trend16,D.reversal,D.top_scores])
@@ -1631,7 +1981,7 @@ function applyLive(quotes){
   // A/B 候選卡的 close 是訊號日收盤，不覆寫；只在熱力圖/趨勢/右下角顯示現價
   for(const r of (D.rotation||[])){
     for(const m of (r.member_rows||[])){
-      const q=quotes[m.code];if(!fresh(q))continue;
+      const q=quotes[m.code];if(!fresh(q,m.code))continue;
       const prev=prevOf(q,m.code);
       if(prev)m.gain_pct=Math.round((q.price/prev-1)*10000)/100;
       if(q.amount)m.amount=q.amount;
@@ -1689,6 +2039,9 @@ function liveStatusRender(){
   if(stockOpen&&liveSource==='snapshot'&&liveSnapAge!=null&&liveSnapAge>15)
     txt+='｜⚠ '+t('snap_delayed')+' '+liveSnapAge+' '+t('live_min_ago');
   if(liveDirectSupplement)txt+='｜'+t('direct_supplemented');
+  if(liveSnapStaleWarn)txt+='｜⚠ '+t('snap_stale_direct')
+    .replace('{at}',liveSnapFull||liveSnapAt||'?')
+    .replace('{age}',liveSnapAge!=null?liveSnapAge:'?');
   if(liveOn&&open){
     if(liveBusy)txt+='｜'+t('live_refreshing');
     else if(liveNextAt){
@@ -1697,6 +2050,9 @@ function liveStatusRender(){
     }
   }
   el.textContent=txt;
+  const act=document.getElementById('liveActions');
+  if(act){act.style.display=(liveState==='snapstale'||liveSnapStaleWarn)?'':'none';
+    act.textContent=t('live_actions_link')}
 }
 window.__liveLang=liveStatusRender;
 async function liveRefresh(manual){
@@ -1715,12 +2071,14 @@ async function liveRefresh(manual){
   try{
     // 順序：同源快照（伺服器端約每5分鐘更新）→ 直連 CNBC/TradingView/Yahoo。
     // 快照套用不到今日價（例如假日舊日期）時再試直連，不直接判失敗。
-    liveDirectSupplement=false;
+    liveDirectSupplement=false;liveSnapStaleWarn=false;
     let quotes=await fetchLiveSnapshot();
     let n=quotes?applyLive(quotes):0;
     const fromSnapshot=n>0;
     if(n)liveSource='snapshot';
-    if(openNow&&(!n||(fromSnapshot&&liveSnapAge>12))){
+    if(openNow&&(!n||(fromSnapshot&&liveSnapAge>12))
+        &&(manual||Date.now()-liveDirectAt>=60000)){
+      liveDirectAt=Date.now();
       // 快照延遲>12分鐘：再試直連補新價。時間已知且不比序列最後一點新者
       // 不套（避免延遲來源把價格倒退）；其餘走 applyLive 同一 fresh 規則。
       try{
@@ -1736,7 +2094,8 @@ async function liveRefresh(manual){
         if(fromSnapshot){
           if(n2)liveDirectSupplement=true;
           liveSource='snapshot';
-        }else{n=n2;quotes=direct}
+        }else{n=n2;quotes=direct;
+          if(n2&&liveSnapAge!=null&&liveSnapAge>15)liveSnapStaleWarn=true}
       }catch(e){if(!fromSnapshot)throw e;liveSource='snapshot'}
     }
     if(!n&&!openNow){
@@ -1744,6 +2103,9 @@ async function liveRefresh(manual){
       // 但已存入的分時序列（最後交易日）仍要畫出來
       renderIndices();renderList();
       if(detailOpen)drawIntra(currentCode);
+      // 收盤後今日走勢仍稀疏（快照停更）：CNBC 1D 回填補完整，
+      // 補不到維持畫點＋最後一點標示，不假裝完整
+      maybeBackfillCNBCIntra();
       liveState='waiting';liveBusy=false;liveStatusRender();return;
     }
     if(!n){
@@ -1756,6 +2118,9 @@ async function liveRefresh(manual){
       minute:'2-digit',second:'2-digit',hour12:false}).format(new Date());
     liveFailStreak=0;
     renderIndices();renderList();renderRotation();
+    // 直連/快照價格有跳但分時稀疏時頁面端回填當日走勢（CNBC 1D，
+    // 指數+個股、節流上限見 maybeBackfillCNBCIntra；非同步不擋刷新）
+    maybeBackfillCNBCIntra();
     if(currentTheme&&document.getElementById('theme').style.display!=='none')
       showTheme(currentTheme,true);
     if(detailOpen){
@@ -1840,10 +2205,18 @@ def render_page(payload):
         "phrases": [[zh, tr] for zh, tr in PHRASES],
         "notes": NOTES, "notes_common": NOTES_COMMON,
     }, ensure_ascii=False, separators=(',', ':'))
+    def _idx_stale(x):
+        # 首屏（JS 重繪前）也要標指數日線落後，不讓舊收盤冒充最新
+        ld = x.get("last_date")
+        if ld and payload.get("data_date") and ld < payload["data_date"]:
+            return f'<span class="warn">⚠ 指數資料落後，資料至 {ld}</span>'
+        return ""
+
     idx_cards = "".join(
         f'<div class="idxcard" onclick="openStock(\'{x["code"]}\')">'
         f'<b>{x["name"]}</b><br><span class="idxclose">{x["close"]:,.2f}</span> '
         f'<span class="{"up" if x["gain_pct"] >= 0 else "down"}"><b>{x["gain_pct"]:+.2f}%</b></span>'
+        f'{_idx_stale(x)}'
         f'<span class="idxspark spark">{_spark_svg(x.get("spark"), gain_pct=x.get("gain_pct"))}</span>'
         f'<span class="muted">{x["note"]}｜點看指數圖</span></div>'
         for x in payload["indices"])
@@ -1915,6 +2288,7 @@ def render_page(payload):
 <button id="liveNow" onclick="liveRefresh(true)">立即刷新</button>
 <span class="sparkview" role="group" aria-label="走勢圖模式"><button id="sv-auto" onclick="setSparkView('auto')">自動</button><button id="sv-intra" onclick="setSparkView('intra')">盤中走勢</button><button id="sv-d30" onclick="setSparkView('d30')">近30日</button></span>
 <span id="liveStatus">等待首次刷新…</span>
+<a id="liveActions" href="https://github.com/jerryliou123/StockWatchList/actions/workflows/intraday.yml" target="_blank" rel="noopener" style="display:none">到 Actions 手動 Run「盤中報價快照」</a>
 <span class="muted" id="liveNote"></span></div>
 <div class="warn" id="warnBox">紙上觀察，不是買進推薦，也不預測漲跌。右下角策略回測勝率未達 50% 標準；候選策略證據不足以投入真實資金。參考進場價是判斷基準線，不是保證買得到的價格；開盤遠高於基準就不要追。</div>
 </section>

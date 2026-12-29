@@ -17,8 +17,11 @@ GitHub Actions 伺服器端每約 5 分鐘抓一次寫成網站同源 JSON，瀏
 最多 100 點，供頁面畫當日走勢；收盤後保留最後交易日序列、不被盤外
 舊報價洗掉。序列太稀疏（功能上線/排程跳過時只有 2 點會連成斜直線）
 或有 >20 分鐘缺口時，用 Yahoo chart 5 分鐘分時回補當日已走完的
-歷史（spark 批次每請求 20 檔，兩市場各約 7 個請求；台灣50/櫃買
-指數與台指期 Yahoo 無代碼，維持累積、頁面點數不足不畫斜線）。
+歷史（spark 批次每請求 20 檔，兩市場各約 7 個請求；台灣50 用
+^TSE50、櫃買用 IX0043.TWO，2026-12-29 實測 spark 可回填且收盤
+與 MIS 一致；台指期 Yahoo 無代碼，維持累積、頁面點數不足畫點
+不畫線並標最後一點時間）。非台指期的時段外報價時間（如美股
+盤前 02:21、台股 13:33）不 append 進序列，避免污染走勢與標示。
 
 用法：
     python fetch_quotes.py              # 台美都抓（每日 workflow 用）
@@ -384,6 +387,9 @@ def build_snapshot(market, now_utc):
 
 
 SERIES_MAX_POINTS = 100
+# 股票交易時段（市場當地時間）；非台指期序列只收時段內的點。
+# 台指期日/夜盤時段不一，不受此窗限制（跨午夜接續也只限台指期）。
+SESSION = {"tw": ("09:00", "13:30"), "us": ("09:30", "16:00")}
 
 
 def _hhmm(v):
@@ -436,18 +442,35 @@ def attach_series(snap, old, fresh_codes=None):
     指數、個股、TXF 都存，每檔最多 100 點（保留最後 100 點）。
     合併規則（以 quote.date 對舊 series 的 d）：
     - 同日期：append 新點；同分鐘覆寫最後一點；時間倒退不 append，
-      但 TXF 夜盤跨午夜（最後一點 >=15:00、新點 <05:00）視為接續。
-    - quote.date 較新：重置為單點（換交易日）。
+      但 TXF 夜盤跨午夜（最後一點 >=15:00、新點 <05:00）視為接續
+      （跨午夜接續只限 TXF，個股/指數不適用）。
+    - 非 TXF 只收交易時段內的點（台股 09:00–13:30、美股 09:30–16:00，
+      回補給的 s/e 提早收盤窗優先）：盤前/盤後報價時間（如美股
+      02:21、台股 13:33）不 append，舊序列裡的時段外雜點也濾掉，
+      免得走勢尾點與「更新/收盤時間」標示被污染（2026-12-29 實例）。
+    - quote.date 較新：重置為單點（換交易日；時段外點不重置）。
     - quote.date 較舊或缺日期：保留舊 series 不 append（盤外舊報價
       不洗掉最後交易日走勢）。
     fresh_codes 給定時，不在其中的 code（新快照缺、靠舊報價保留者）
     series 原樣保留；舊 series 有、新快照沒有的 code 也原樣保留。
     append 時間用 quote.time 的 HH:MM，無則 generated_at_market 的。"""
+    market = snap.get("market") if isinstance(snap, dict) else None
+    sess = SESSION.get(market)
+
+    def in_session(code, entry, hhmm):
+        if code == "TXF" or not sess:
+            return True
+        lo = (entry or {}).get("s") or sess[0]
+        hi = (entry or {}).get("e") or sess[1]
+        return lo <= hhmm <= hi
+
     old_series = {}
     if isinstance(old, dict) and isinstance(old.get("series"), dict):
         for code, entry in old["series"].items():
             cleaned = _clean_series_entry(entry)
             if cleaned:
+                cleaned["p"] = [p for p in cleaned["p"]
+                                if in_session(code, cleaned, p[0])]
                 old_series[code] = cleaned
     gen_hhmm = _hhmm(snap.get("generated_at_market"))
     series = {}
@@ -470,7 +493,8 @@ def attach_series(snap, old, fresh_codes=None):
             series[code] = prev
             continue
         hhmm = _hhmm(q.get("time")) or gen_hhmm
-        if not hhmm:
+        if not hhmm or not in_session(code, prev, hhmm):
+            # 時段外點不 append、不重置換日；舊序列（已濾雜點）保留
             if prev:
                 series[code] = prev
             continue
@@ -483,11 +507,13 @@ def attach_series(snap, old, fresh_codes=None):
             pts = [point]
         elif hhmm == pts[-1][0]:
             pts = pts[:-1] + [point]  # 同分鐘重複：覆寫不新增
-        elif (pts[-1][0] < "05:00" and hhmm >= "15:00"
+        elif (code == "TXF" and pts[-1][0] < "05:00" and hhmm >= "15:00"
                 and any(p[0] >= "15:00" for p in pts)):
-            pass  # 已跨午夜後遲到的午夜前舊點：時間倒退，不 append
-        elif hhmm > pts[-1][0] or (pts[-1][0] >= "15:00" and hhmm < "05:00"):
-            pts = pts + [point]  # 正常接續，或 TXF 夜盤跨午夜接續
+            pass  # TXF 已跨午夜後遲到的午夜前舊點：時間倒退，不 append
+        elif hhmm > pts[-1][0] or (code == "TXF"
+                                   and pts[-1][0] >= "15:00"
+                                   and hhmm < "05:00"):
+            pts = pts + [point]  # 正常接續，或 TXF 夜盤跨午夜接續（僅 TXF）
         # else 時間倒退：不 append，保留舊序列
         series[code] = {"d": prev["d"], "p": pts[-SERIES_MAX_POINTS:]}
     for code, prev in old_series.items():
@@ -506,10 +532,11 @@ def attach_series(snap, old, fresh_codes=None):
 # 只靠快照逐輪累積時，功能上線/排程跳過/每日重建洗掉序列後只剩
 # 開盤附近與最新 2 點，頁面連成一條斜直線（2026-12-25 使用者截圖）。
 # Yahoo spark range=1d&interval=5m 一次回當日已走完的 5 分鐘線
-# （實測：美股指數/個股、台股上市/上櫃/加權指數皆可；台灣50/櫃買
-# 指數與台指期無 Yahoo 代碼，維持累積）。批次上限 20 檔/請求
+# （實測：美股指數/個股、台股上市/上櫃/加權指數皆可；台灣50 代碼
+# ^TSE50、櫃買 IX0043.TWO，2026-12-29 實測各 55 點、收盤
+# 36145.11/300.75 與 MIS 一致——舊清單缺此二指數，整日只有快照
+# 累積 3 點；台指期仍無 Yahoo 代碼，維持累積）。批次上限 20 檔/請求
 # （21 檔以上回 400），120 檔+指數兩市場各約 7 個請求。
-SESSION = {"tw": ("09:00", "13:30"), "us": ("09:30", "16:00")}
 
 
 def _mins(hhmm):
@@ -518,7 +545,8 @@ def _mins(hhmm):
 
 def yahoo_symbol_map(market):
     """{頁面代號: Yahoo 代號}（可回補者）。台股用 universe 的 yahoo 欄
-    （.TW/.TWO）＋加權 ^TWII；美股 yahoo_ticker＋三指數。"""
+    （.TW/.TWO）＋加權 ^TWII、台灣50 ^TSE50、櫃買 IX0043.TWO；
+    美股 yahoo_ticker＋三指數。"""
     path = os.path.join(PKG, "data", f"{market}_universe.csv")
     out = {}
     with open(path, encoding="utf-8-sig", newline="") as f:
@@ -529,7 +557,8 @@ def yahoo_symbol_map(market):
             elif r.get("yahoo_ticker"):
                 out[r["ticker"]] = r["yahoo_ticker"]
     if market == "tw":
-        out["^TWII"] = "^TWII"
+        out.update({"^TWII": "^TWII", "^TW50": "^TSE50",
+                    "^TWOII": "IX0043.TWO"})
     else:
         out.update({"^GSPC": "^GSPC", "^IXIC": "^IXIC", "^SOX": "^SOX"})
     return out
@@ -633,11 +662,16 @@ def merge_backfill(snap, backfill):
             series[code] = bf
             merged += 1
             continue
-        by_time = {p[0]: p for p in bf["p"]}
+        sess = SESSION.get(snap.get("market"))
+        lo = bf.get("s") or (sess[0] if sess else None)
+        hi = bf.get("e") or (sess[1] if sess else None)
+        by_time = {p[0]: p for p in bf["p"]
+                   if not lo or lo <= p[0] <= hi}
         for p in cur["p"]:  # 累積點覆寫同分鐘、保留回補後的新點
-            # 盤後雜點（如提早收盤後來源時間 14:15 的同價點）不留，
-            # 免得時間軸被拉出交易時段外
-            if bf.get("s") and bf.get("e") and not (bf["s"] <= p[0] <= bf["e"]):
+            # 時段外雜點（如提早收盤後 14:15、台股 13:33、美股盤前
+            # 02:21）不留，免得時間軸/尾點標示被拉出交易時段外；
+            # 回補沒給 s/e 時用市場固定時段窗，一樣要濾
+            if lo and not (lo <= p[0] <= hi):
                 continue
             by_time[p[0]] = p
         entry = {"d": bf["d"],
@@ -652,8 +686,10 @@ def merge_backfill(snap, backfill):
 
 def maybe_backfill(snap, backfill_fn=None):
     """序列稀疏/有缺口時才回補（避免每 5 分鐘全市場打 Yahoo）：
-    可回補代號中 >20% 稀疏才抓；抓不到不擋快照，頁面點數不足
-    顯示累積中、不畫斜線。結果記在 sources.yahoo_intraday。"""
+    可回補代號中 >20% 稀疏、或任一指數（^ 開頭）稀疏就抓——指數
+    是大盤卡主角，個股都完整、只有台灣50/櫃買 3 點時不能因
+    比例低就不回補（2026-12-29 實例）。抓不到不擋快照，頁面
+    點數不足畫點不畫線。結果記在 sources.yahoo_intraday。"""
     market = snap["market"]
     sym_map = yahoo_symbol_map(market)
     series = snap.get("series") or {}
@@ -670,7 +706,9 @@ def maybe_backfill(snap, backfill_fn=None):
     sparse = [c for c in mappable
               if not series.get(c) or series[c]["d"] != latest
               or _series_sparse(series[c], market)]
-    if not mappable or len(sparse) <= len(mappable) * 0.2:
+    idx_sparse = any(c.startswith("^") for c in sparse)
+    if not mappable or (len(sparse) <= len(mappable) * 0.2
+                        and not idx_sparse):
         return 0
     # 節流：流動性低的股票 Yahoo 本來就少點、永遠判稀疏；同一交易日
     # 30 分鐘內回補過就不再抓，避免每輪快照都打 7 個請求

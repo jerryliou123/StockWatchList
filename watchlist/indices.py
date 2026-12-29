@@ -1,8 +1,16 @@
 """台股額外指數日線：台灣50、櫃買指數、台指期近月（2026-12-24 實查）。
 
-- 台灣50／櫃買：Yahoo 無此指數，改 CNBC chart 日線（.FTSETW50／.TWOII，
-  約 485 根）。櫃買 OHLCV 齊全；台灣50 CNBC 開盤/最低為昨收合成值、
+- 台灣50／櫃買：CNBC chart 日線（.FTSETW50／.TWOII，約 485 根）當
+  歷史。櫃買 OHLCV 齊全；台灣50 CNBC 開盤/最低為昨收合成值、
   量=0，收盤/最高與官方一致——頁面註明開/低為參考、量不顯示。
+  CNBC 最新一根會落後（2026-12-29 15:19 重建仍停 12/28，快照 MIS
+  收盤 36145.11/300.75 已正確）：CNBC 落後於最新已收盤交易日時，
+  用 Yahoo chart 補最新一根（台灣50 ^TSE50、櫃買 IX0043.TWO，
+  2026-12-29 實測各只回最新一根、收盤與 MIS/證交所官方一致；
+  開盤=最低同為合成值，量=0）。證交所 MI_INDEX 官方端點實測可
+  取得台灣50收盤但無開高低，櫃買官方日線端點未找到可用者，
+  故以 Yahoo 補根為準。補不到就維持 CNBC 並在卡片標資料日期
+  （index_card last_date＋頁面落後標示），不編造。
 - 台指期近月：期交所每日行情 CSV（futDataDown，一般時段、每日成交量
   最大月份為主力月接續），一次區間不超過一個月，逐月快取
   cache/taifex_tx_YYYYMM.json，當月每次重抓、過去月份用快取。
@@ -38,6 +46,91 @@ def _cnbc_index_rows(ticker, refresh):
             and (now.hour, now.minute) < (13, 45):
         rows = rows[:-1]
     return rows
+
+
+# Yahoo 最新一根補漏代碼（歷史只有最新一根、不能當歷史來源）
+_YAHOO_LATEST = {"^TW50": "^TSE50", "^TWOII": "IX0043.TWO"}
+
+
+def _expected_close_date(now=None):
+    """最新應已收盤的交易日（台北 13:45 後為當日，否則前一工作日；
+    不判假日，假日補不到該日棒就維持原日期、不編造）。"""
+    now = now or datetime.now(TAIPEI)
+    d = now.date() if (now.hour, now.minute) >= (13, 45) \
+        else now.date() - timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
+def _yahoo_latest_bar(code, refresh):
+    """Yahoo chart 日線最新已收盤一根（^TSE50／IX0043.TWO 只回一根）。
+    回 row dict 或 None（抓不到/未收盤/格式壞都不編造）。"""
+    sym = _YAHOO_LATEST.get(code)
+    if not sym or not refresh:
+        return None
+    p2 = int(datetime.now(timezone.utc).timestamp()) + 86400
+    p1 = p2 - 14 * 86400
+    url = ("https://query1.finance.yahoo.com/v8/finance/chart/"
+           + urllib.parse.quote(sym)
+           + f"?period1={p1}&period2={p2}&interval=1d")
+    req = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                      "AppleWebKit/537.36 (KHTML, like Gecko) "
+                      "Chrome/124.0 Safari/537.36"})
+    with urllib.request.urlopen(req, timeout=25) as r:
+        data = json.loads(r.read().decode("utf-8", "ignore"))
+    res = ((data.get("chart") or {}).get("result") or [None])[0]
+    if not res:
+        return None
+    q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+    expect = _expected_close_date()
+    best = None
+    for i, ts in enumerate(res.get("timestamp") or []):
+        try:
+            close = float(q["close"][i])
+        except (KeyError, IndexError, TypeError, ValueError):
+            continue
+        d = datetime.fromtimestamp(ts, TAIPEI).date()
+        if d.weekday() >= 5 or d > expect or close <= 0:
+            continue  # 未收盤盤中棒/週末棒不採用
+
+        def _f(k):
+            try:
+                v = float(q[k][i])
+                return v if v > 0 else close
+            except (KeyError, IndexError, TypeError, ValueError):
+                return close
+        high, low = _f("high"), _f("low")
+        if high < low:
+            high, low = low, high
+        row = {"date": d, "open": _f("open"), "high": max(high, close),
+               "low": min(low, close), "close": close, "volume": 0}
+        if best is None or d > best["date"]:
+            best = row
+    return best
+
+
+def _supplement_latest(rows, code, refresh):
+    """CNBC 歷史落後最新已收盤日時補 Yahoo 最新一根。
+    回 (rows, supplemented)。同日已有 CNBC 棒不覆蓋；補的棒與
+    CNBC 尾端之間若缺多日，缺口維持（卡片標資料日期），不合成。"""
+    if not rows or rows[-1]["date"] >= _expected_close_date():
+        return rows, False
+    try:
+        bar = _yahoo_latest_bar(code, refresh)
+    except Exception as e:  # noqa: BLE001
+        print(f"  警告：{code} Yahoo 最新一根補漏失敗（{e}），"
+              f"維持 CNBC 資料至 {rows[-1]['date']}", file=sys.stderr)
+        return rows, False
+    if bar and bar["date"] > rows[-1]["date"]:
+        print(f"  {code} CNBC 日線停在 {rows[-1]['date']}，"
+              f"已用 Yahoo 補最新一根 {bar['date']} 收盤 {bar['close']:.2f}",
+              file=sys.stderr)
+        return rows + [bar], True
+    print(f"  警告：{code} 日線落後（至 {rows[-1]['date']}）且 Yahoo "
+          f"補不到最新一根，頁面標資料日期", file=sys.stderr)
+    return rows, False
 
 
 def _taifex_month(year, month, refresh):
@@ -214,8 +307,13 @@ def fetch_tw_extra_indices(refresh=True):
             print(f"  警告：{code} 日線抓取失敗（{e}），跳過該指數卡",
                   file=sys.stderr)
             rows = []
+        supplemented = False
         if len(rows) >= 30:
-            out[code] = {"rows": rows, "note_suffix": suffix,
+            rows, supplemented = _supplement_latest(rows, code, refresh)
+        if len(rows) >= 30:
+            note = suffix + ("，最新一根Yahoo補" if supplemented else "") \
+                + f"｜資料至 {rows[-1]['date']}"
+            out[code] = {"rows": rows, "note_suffix": note,
                          "contract": None, "prev_same_close": None}
     try:
         rows, contract, prev_same = fetch_txf_rows(refresh=refresh)
