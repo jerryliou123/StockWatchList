@@ -1295,6 +1295,7 @@ let liveOn=localStorage.getItem('wl-live')!=='0';
 let liveTimer=null,liveTick=null,liveNextAt=null,liveBusy=false,liveState='waiting',liveAt=null,liveProxyIdx=0,liveFailStreak=0;
 let liveSource='',liveErrKind='',liveSnapAt='',liveSnapAge=null,liveSnapDate='',liveSnapFull='';
 let liveAppliedDate=null; // 已套用的最新報價日期（未宣告會讓 applyLive 丟 ReferenceError、盤中永遠顯示連不上，2026-12-24 修）
+let liveTodayCount=0; // 本輪套到今日報價的檔數（覆蓋率低要觸發直連補價）
 let baseLastDate=null; // 頁面原始逐檔 last_date（首次 applyLive 前擷取；套價後 last_date 會被改寫，不能拿改寫後的值判新舊）
 const appliedDateByCode={}; // 逐檔已套用報價日期（防延遲來源倒退，取代全域 batch/liveApplied 門檻）
 function liveErrClassify(e){const m=String((e&&e.message)||e||'');
@@ -1396,15 +1397,21 @@ function stockOpenNow(){
   return D.market==='tw'?(mins>=540&&mins<=815):(mins>=570&&mins<=965);
 }
 function mainQuoteDate(quotes){
-  // 整批報價的主交易日＝出現最多的日期（平手取較新）。
-  // 不能用最大日期：台指期夜盤報價日期是次一交易日（2026-12-28 晚
-  // 快照 123 檔日期 12/28、TXF 1 檔 12/29），用 max 會把 12/28 的
-  // 指數與個股全判成舊報價擋掉，只套上台指期。
+  // 整批報價的主交易日：排除台指期（夜盤日期是次一交易日，
+  // 2026-12-28 晚快照 123 檔 12/28、TXF 1 檔 12/29）後，取有
+  // 至少 3 檔的最新日期；不足 3 檔才退回眾數（防單一未來日期
+  // 雜訊）。不能只用眾數：開盤初期延遲來源多數還停昨收、今日
+  // 報價是少數（2026-12-30 09:10 快照 93 檔 12/29、31 檔
+  // 12/30），眾數會把主交易日判成昨天，標頭/過舊警告/回補
+  // 全跟著錯判，今日價明明套上了卻看起來沒更新。
   const cnt={};
-  for(const q of Object.values(quotes||{}))
-    if(q&&q.date)cnt[q.date]=(cnt[q.date]||0)+1;
+  for(const [code,q] of Object.entries(quotes||{}))
+    if(code!=='TXF'&&q&&q.date)cnt[q.date]=(cnt[q.date]||0)+1;
+  const dates=Object.keys(cnt).sort();
+  for(let i=dates.length-1;i>=0;i--)
+    if(cnt[dates[i]]>=3)return dates[i];
   let best=null;
-  for(const d of Object.keys(cnt))
+  for(const d of dates)
     if(!best||cnt[d]>cnt[best]||(cnt[d]===cnt[best]&&d>best))best=d;
   return best;
 }
@@ -1941,9 +1948,11 @@ function applyLive(quotes){
     }
     return livePrevClose(code);
   };
+  liveTodayCount=0;
   for(const code of new Set([...Object.keys(D.stocks),
       ...D.indices.map(x=>x.code)])){
     const q=quotes[code];if(!fresh(q,code))continue;
+    if(today&&q.date===today)liveTodayCount++;
     const prevP=lastLivePrice[code];
     if(prevP!=null&&q.price!==prevP)
       flashMap[code]={dir:q.price>prevP?'up':'down',at:Date.now()};
@@ -2076,7 +2085,12 @@ async function liveRefresh(manual){
     let n=quotes?applyLive(quotes):0;
     const fromSnapshot=n>0;
     if(n)liveSource='snapshot';
-    if(openNow&&(!n||(fromSnapshot&&liveSnapAge>12))
+    // 今日價覆蓋率不到半數也要直連補：MIS 部分失敗時快照雖新、
+    // 指數有跳，多數個股仍停昨收（2026-12-30 09:10 僅31/124檔
+    // 今日價），只看快照年齡會誤判已更新、不補價。
+    const lowCoverage=openNow&&liveTodayCount
+      <Object.keys(D.stocks).length/2;
+    if(openNow&&(!n||lowCoverage||(fromSnapshot&&liveSnapAge>12))
         &&(manual||Date.now()-liveDirectAt>=60000)){
       liveDirectAt=Date.now();
       // 快照延遲>12分鐘：再試直連補新價。時間已知且不比序列最後一點新者
