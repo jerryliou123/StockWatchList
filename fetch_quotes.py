@@ -109,10 +109,14 @@ def _get_json(url, payload=None, timeout=20):
 
 def fetch_mis(universe):
     """證交所基本市況 MIS（台股主來源）：上市 tse_、上櫃 otc_、
-    加權指數 tse_t00.tw。伺服器端批次抓（每批 50 檔、批間停 0.5 秒，
-    避免高頻被擋）；欄位 z=最新成交價、y=昨收、o/h/l=開高低、
-    v=累計成交量（張，換算成股與既有快照慣例一致）、d/t=報價日期/時間。
-    z 為 '-'（尚無成交）者不收，交給備援來源補。"""
+    加權指數 tse_t00.tw。伺服器端批次抓（首輪每批 50 檔、批間停
+    0.5 秒，避免高頻被擋）；欄位 z=最新成交價、y=昨收、o/h/l=
+    開高低、v=累計成交量（張，換算成股）、d/t=報價日期/時間。
+    z 為 '-'（尚無成交）者首輪不收；覆蓋率 <90% 時缺檔以小批次
+    （20、10 檔）重抓兩輪——2026-12-30 09:10 MIS 只回 20/123 檔、
+    其餘來源延遲還停昨收，整頁看起來沒跳；重抓仍缺才交備援補。
+    診斷計數（msgArray 檔數、z 缺值檔數、重抓輪數）記在
+    fetch_mis.diag，build_snapshot 寫進 sources 供事後定位。"""
     items = [(("tse_" if m == "TWSE" else "otc_") + c + ".tw", c)
              for c, m in universe]
     items.append(("tse_t00.tw", "^TWII"))
@@ -129,36 +133,35 @@ def fetch_mis(universe):
             r.read()
     except Exception:
         pass
+    headers = {"User-Agent": BROWSER_UA,
+               "Referer": "https://mis.twse.com.tw/stock/index.jsp",
+               "Accept": "application/json, text/javascript, */*; q=0.01",
+               "Accept-Language": "zh-TW,zh;q=0.9",
+               "X-Requested-With": "XMLHttpRequest"}
     out = {}
-    for i in range(0, len(items), 50):
-        chunk = items[i:i + 50]
-        if i:
-            time.sleep(0.5)
+    diag = {"msg": 0, "z_missing": 0, "rounds": 0}
+
+    def fetch_chunk(chunk):
         ex_ch = "|".join(s for s, _ in chunk)
         url = ("https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch="
                + urllib.parse.quote(ex_ch)
                + f"&json=1&delay=0&_={int(time.time() * 1000)}")
-        headers = {"User-Agent": BROWSER_UA,
-                   "Referer": "https://mis.twse.com.tw/stock/index.jsp",
-                   "Accept": "application/json, text/javascript, */*; q=0.01",
-                   "Accept-Language": "zh-TW,zh;q=0.9",
-                   "X-Requested-With": "XMLHttpRequest"}
         last_err = None
-        j = None
         for attempt in range(2):
             try:
                 req = urllib.request.Request(url, headers=headers)
-                with opener.open(req, timeout=20) as r:
-                    j = json.loads(r.read().decode("utf-8", "ignore"))
-                break
+                with opener.open(req, timeout=12) as r:
+                    return json.loads(r.read().decode("utf-8", "ignore"))
             except Exception as e:  # MIS 可能擋雲端 IP/暫時斷線，重試一次
                 last_err = e
                 if attempt == 0:
-                    time.sleep(1.0)
-        if j is None:
-            raise last_err
+                    time.sleep(0.5)
+        raise last_err
+
+    def absorb(chunk, j):
         code_map = dict(chunk)
         for m in j.get("msgArray") or []:
+            diag["msg"] += 1
             sym = ("tse_" if m.get("ex") == "tse" else "otc_") \
                 + str(m.get("c") or "") + ".tw"
             code = code_map.get(sym)
@@ -166,7 +169,10 @@ def fetch_mis(universe):
                 code = {"t00": "^TWII", "TW50": "^TW50",
                         "o00": "^TWOII"}.get(str(m.get("c") or ""))
             price = _num(m.get("z"))
-            if not code or not price or price <= 0:
+            if not code:
+                continue
+            if not price or price <= 0:
+                diag["z_missing"] += 1
                 continue
             lots = _num(m.get("v"))  # 累計成交量（張）
             vol = lots * 1000 if lots and lots > 0 else None
@@ -183,6 +189,39 @@ def fetch_mis(universe):
                 "amount": price * vol if vol else None,
                 "source": "TWSE MIS",
             }
+
+    # 首輪 50 檔/批；覆蓋不足時缺檔小批次重抓（限流/部分回應時
+    # 小批較易全回），每輪間隔拉長。單批全失敗不擋其他批，
+    # 全部批次都失敗且零檔才往上丟（sources 標失敗、備援接手）。
+    pending = list(items)
+    errors = []
+    # 總時間上限 150 秒：MIS 全逾時（2026-12-30 09:15 實例 0 檔）
+    # 時不能讓重抓吃掉 workflow 時間、快照反而發不出去；超限就
+    # 交給 CNBC/TV/Yahoo 補缺，下一輪再試 MIS。
+    deadline = time.time() + 150
+    for batch, pause in ((50, 0.5), (20, 1.0), (10, 2.0)):
+        if not pending or time.time() > deadline:
+            break
+        if diag["rounds"] and len(out) >= len(items) * 0.9:
+            break
+        diag["rounds"] += 1
+        still = []
+        for i in range(0, len(pending), batch):
+            if time.time() > deadline:
+                still.extend(pending[i:])
+                break
+            chunk = pending[i:i + batch]
+            if i or diag["rounds"] > 1:
+                time.sleep(pause)
+            try:
+                absorb(chunk, fetch_chunk(chunk))
+            except Exception as e:
+                errors.append(e)
+            still.extend(it for it in chunk if it[1] not in out)
+        pending = still
+    fetch_mis.diag = diag
+    if not out and errors:
+        raise errors[0]
     return out
 
 
@@ -371,6 +410,8 @@ def build_snapshot(market, now_utc):
                         or q["date"] >= cur["date"]):
                     merged[code] = q
             sources[name] = {"ok": True, "count": len(got), "error": None}
+            if name == "twse_mis" and getattr(fetch_mis, "diag", None):
+                sources[name]["diag"] = fetch_mis.diag
         except Exception as e:  # 單一來源失敗不擋另一來源
             sources[name] = {"ok": False, "count": 0, "error": repr(e)[:200]}
     mkt_tz = TAIPEI if market == "tw" else et_offset(now_utc)
@@ -693,15 +734,14 @@ def maybe_backfill(snap, backfill_fn=None):
     market = snap["market"]
     sym_map = yahoo_symbol_map(market)
     series = snap.get("series") or {}
-    # 只看報價日期為主交易日者；盤外舊日期序列已完整就不必抓。
-    # 主交易日取眾數不用 max：台指期夜盤日期是次一交易日，用 max
-    # 會把全部個股序列判成舊日期、每 30 分鐘白白回補一次，
-    # backfill 節流日期也記成次日（2026-12-28 18:20 快照實例）。
-    quote_dates = [q.get("date") for q in snap["quotes"].values()
-                   if isinstance(q, dict) and q.get("date")]
-    latest = (max(set(quote_dates),
-                  key=lambda d: (quote_dates.count(d), d))
-              if quote_dates else None)
+    # 主交易日＝排除台指期（夜盤日期次一交易日）後的最大報價日。
+    # 不能取眾數：開盤初期延遲來源多數停昨收、今日價少數
+    # （2026-12-30 09:10 快照 93 檔昨、31 檔今），眾數判昨天會
+    # 認為舊序列完整、不回補今日分時，個股整頁停在昨收。
+    quote_dates = [q.get("date") for code, q in snap["quotes"].items()
+                   if code != "TXF" and isinstance(q, dict)
+                   and q.get("date")]
+    latest = max(quote_dates) if quote_dates else None
     mappable = [c for c in sym_map if c in snap["quotes"]]
     sparse = [c for c in mappable
               if not series.get(c) or series[c]["d"] != latest
@@ -710,10 +750,17 @@ def maybe_backfill(snap, backfill_fn=None):
     if not mappable or (len(sparse) <= len(mappable) * 0.2
                         and not idx_sparse):
         return 0
+    # 今日價覆蓋率不到半數（主來源部分失敗）時繞過節流：這時
+    # Yahoo 回補不只補走勢，還要補今日現價（見下方 fill）。
+    today_cov = sum(1 for c in mappable
+                    if (snap["quotes"].get(c) or {}).get("date")
+                    == latest)
+    low_cov = today_cov < len(mappable) / 2
     # 節流：流動性低的股票 Yahoo 本來就少點、永遠判稀疏；同一交易日
     # 30 分鐘內回補過就不再抓，避免每輪快照都打 7 個請求
     prev_bf = snap.get("backfill") or {}
-    if prev_bf.get("date") == latest and prev_bf.get("at_utc"):
+    if (not low_cov and prev_bf.get("date") == latest
+            and prev_bf.get("at_utc")):
         try:
             age = (datetime.now(timezone.utc) - datetime.strptime(
                 prev_bf["at_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(
@@ -725,6 +772,31 @@ def maybe_backfill(snap, backfill_fn=None):
     try:
         backfill = (backfill_fn or fetch_yahoo_intraday)(market, sym_map)
         n = merge_backfill(snap, backfill)
+        # 今日現價補缺：報價還停舊日期者，用回補最後一點當現價
+        # （昨收取舊報價 price，即前一交易日收盤），來源標 Yahoo
+        # 分時、時間照實；主來源恢復後下一輪自然被即時價覆蓋。
+        filled = 0
+        for code, bf in (backfill or {}).items():
+            bf = _clean_series_entry(bf)
+            cur = snap["quotes"].get(code)
+            if (not bf or bf["d"] != latest or not bf["p"]
+                    or not isinstance(cur, dict)
+                    or (cur.get("date") or "") >= latest):
+                continue
+            pts = bf["p"]
+            prev = _num(cur.get("price"))
+            snap["quotes"][code] = {
+                "price": pts[-1][1], "prev": prev,
+                "open": pts[0][1],
+                "high": max(p[1] for p in pts),
+                "low": min(p[1] for p in pts),
+                "volume": pts[-1][2] if len(pts[-1]) > 2 else None,
+                "date": latest, "time": pts[-1][0] + ":00",
+                "amount": None, "source": "Yahoo intraday"}
+            filled += 1
+        if filled:
+            snap.setdefault("sources", {})["yahoo_quote_fill"] = {
+                "ok": True, "count": filled, "error": None}
         snap["backfill"] = {
             "date": latest,
             "at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
