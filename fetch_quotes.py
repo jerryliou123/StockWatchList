@@ -110,12 +110,20 @@ def _get_json(url, payload=None, timeout=20):
 def fetch_mis(universe):
     """證交所基本市況 MIS（台股主來源）：上市 tse_、上櫃 otc_、
     加權指數 tse_t00.tw。伺服器端批次抓（首輪每批 50 檔、批間停
-    0.5 秒，避免高頻被擋）；欄位 z=最新成交價、y=昨收、o/h/l=
-    開高低、v=累計成交量（張，換算成股）、d/t=報價日期/時間。
-    z 為 '-'（尚無成交）者首輪不收；覆蓋率 <90% 時缺檔以小批次
-    （20、10 檔）重抓兩輪——2026-12-30 09:10 MIS 只回 20/123 檔、
-    其餘來源延遲還停昨收，整頁看起來沒跳；重抓仍缺才交備援補。
-    診斷計數（msgArray 檔數、z 缺值檔數、重抓輪數）記在
+    0.5 秒，避免高頻被擋）；欄位 z=當盤成交價、pz=前一盤成交價、
+    y=昨收、o/h/l=開高低、v=累計成交量（張，換算成股）、
+    d/t=報價日期/時間。
+    關鍵（2026-12-31 查證）：盤中撮合間隔時多數個股 z='-'，只有
+    剛撮合到的少數檔有 z；msgArray 其實有回全部檔（12/31 09:10
+    diag msg=229、z_missing=205，即請求都有回、只是 z 空），舊版
+    丟掉 z='-' 才只剩 17–27 檔、指數因連續計算永遠有 z 而看似
+    正常、收盤後 z 填入最後成交價才抓滿 123 檔。故價格取
+    z，z 空時改取 pz（前一盤成交價＝最近成交價），但須有今日
+    成交證據（v>0 或 o 有值）才收，避免開盤前把昨收當今日價；
+    兩者皆空（尚無成交）才不收。覆蓋率 <90% 時缺檔以小批次
+    （20、10 檔）重抓兩輪，重抓仍缺才交備援補。
+    診斷計數（msgArray 檔數、z/pz 使用數、無成交數、上市/上櫃/
+    指數回檔數、每批 HTTP 狀態與回檔數、重抓輪數）記在
     fetch_mis.diag，build_snapshot 寫進 sources 供事後定位。"""
     items = [(("tse_" if m == "TWSE" else "otc_") + c + ".tw", c)
              for c, m in universe]
@@ -139,7 +147,8 @@ def fetch_mis(universe):
                "Accept-Language": "zh-TW,zh;q=0.9",
                "X-Requested-With": "XMLHttpRequest"}
     out = {}
-    diag = {"msg": 0, "z_missing": 0, "rounds": 0}
+    diag = {"msg": 0, "z_used": 0, "pz_used": 0, "no_trade": 0,
+            "tse": 0, "otc": 0, "index": 0, "rounds": 0, "batches": []}
 
     def fetch_chunk(chunk):
         ex_ch = "|".join(s for s, _ in chunk)
@@ -151,7 +160,8 @@ def fetch_mis(universe):
             try:
                 req = urllib.request.Request(url, headers=headers)
                 with opener.open(req, timeout=12) as r:
-                    return json.loads(r.read().decode("utf-8", "ignore"))
+                    body = r.read().decode("utf-8", "ignore")
+                    return r.status, json.loads(body)
             except Exception as e:  # MIS 可能擋雲端 IP/暫時斷線，重試一次
                 last_err = e
                 if attempt == 0:
@@ -168,13 +178,34 @@ def fetch_mis(universe):
             if not code:
                 code = {"t00": "^TWII", "TW50": "^TW50",
                         "o00": "^TWOII"}.get(str(m.get("c") or ""))
-            price = _num(m.get("z"))
             if not code:
                 continue
-            if not price or price <= 0:
-                diag["z_missing"] += 1
-                continue
             lots = _num(m.get("v"))  # 累計成交量（張）
+            first = code not in out  # diag 只計首次收到，重抓不重複計
+            price = _num(m.get("z"))
+            if price and price > 0:
+                if first:
+                    diag["z_used"] += 1
+            else:
+                # z 空＝這一盤未撮合到，pz 前一盤成交價才是最近成交價；
+                # 須有今日成交證據（量>0 或開盤價有值）才收 pz，
+                # 否則是尚無成交/開盤前，不把昨收冒充今日價。
+                pz = _num(m.get("pz"))
+                if pz and pz > 0 and ((lots or 0) > 0
+                                      or (_num(m.get("o")) or 0) > 0):
+                    price = pz
+                    if first:
+                        diag["pz_used"] += 1
+                else:
+                    diag["no_trade"] += 1
+                    continue
+            if first:
+                if code.startswith("^"):
+                    diag["index"] += 1
+                elif m.get("ex") == "tse":
+                    diag["tse"] += 1
+                else:
+                    diag["otc"] += 1
             vol = lots * 1000 if lots and lots > 0 else None
             d = str(m.get("d") or "")
             date = (f"{d[:4]}-{d[4:6]}-{d[6:8]}"
@@ -213,10 +244,19 @@ def fetch_mis(universe):
             chunk = pending[i:i + batch]
             if i or diag["rounds"] > 1:
                 time.sleep(pause)
+            before = len(out)
             try:
-                absorb(chunk, fetch_chunk(chunk))
+                status, j = fetch_chunk(chunk)
+                absorb(chunk, j)
+                diag["batches"].append(
+                    {"r": diag["rounds"], "n": len(chunk), "http": status,
+                     "msg": len(j.get("msgArray") or []),
+                     "got": len(out) - before})
             except Exception as e:
                 errors.append(e)
+                diag["batches"].append(
+                    {"r": diag["rounds"], "n": len(chunk),
+                     "err": f"{type(e).__name__}: {e}"[:120]})
             still.extend(it for it in chunk if it[1] not in out)
         pending = still
     fetch_mis.diag = diag
@@ -336,25 +376,58 @@ def fetch_tradingview(market, universe, now_utc):
 
 def fetch_taifex():
     """期交所 MIS 台指期近月即時（官方不延遲；可能被 Cloudflare 擋，
-    失敗交給 TradingView TXF1! 備援）。回 {"TXF": quote}。"""
-    payload = {"MarketType": "0", "SymbolType": "F", "KindID": "1",
-               "CID": "TXF", "ExpireMonth": "", "RowSize": "",
-               "PageNo": "", "SortColumn": "", "AscDesc": "A"}
+    失敗交給 TradingView TXF1! 備援）。回 {"TXF": quote}。
+
+    2026-12-31 查證：GitHub Actions 上請求有回 JSON 但篩不到台指期
+    （sources 錯誤是自拋的「無台指期報價」而非 HTTP 錯誤），疑
+    CID 代碼或 SymbolID 格式與假設不同；本機 VM 直測則被
+    Cloudflare 回 HTTP 520、無法驗證正確參數。改為 CID=TX 與
+    TXF 都試、SymbolID 以 TX 開頭即收（排除 TXO 選擇權），並把
+    每種組合的 RtCode/列數/前幾個 SymbolID 寫進錯誤訊息，
+    下次盤中 sources 就能定位是參數錯還是被擋。"""
     out = {}
+    tries = []
+    opener = urllib.request.build_opener(
+        urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    try:  # 先開首頁暖機取 cookie（失敗不擋）
+        req = urllib.request.Request(
+            "https://mis.taifex.com.tw/futures/",
+            headers={"User-Agent": BROWSER_UA})
+        with opener.open(req, timeout=10) as r:
+            r.read()
+    except Exception:
+        pass
     for market_type in ("0", "1"):  # 一般/盤後都試，取有成交者
-        payload["MarketType"] = market_type
+      for cid in ("TX", "TXF"):
+        payload = {"MarketType": market_type, "SymbolType": "F",
+                   "KindID": "1", "CID": cid, "ExpireMonth": "",
+                   "RowSize": "", "PageNo": "", "SortColumn": "",
+                   "AscDesc": "A"}
         req = urllib.request.Request(
             "https://mis.taifex.com.tw/futures/api/getQuoteList",
             data=json.dumps(payload).encode(),
-            headers={**UA, "Content-Type": "application/json",
-                     "Referer": "https://mis.taifex.com.tw/futures/"})
-        with urllib.request.urlopen(req, timeout=15) as r:
-            j = json.loads(r.read().decode("utf-8", "ignore"))
+            headers={"User-Agent": BROWSER_UA,
+                     "Content-Type": "application/json",
+                     "Referer": "https://mis.taifex.com.tw/futures/",
+                     "Accept": "application/json, text/plain, */*",
+                     "Accept-Language": "zh-TW,zh;q=0.9",
+                     "X-Requested-With": "XMLHttpRequest"})
+        try:
+            with opener.open(req, timeout=15) as r:
+                j = json.loads(r.read().decode("utf-8", "ignore"))
+        except Exception as e:
+            tries.append(f"m{market_type}/{cid}:{type(e).__name__}")
+            continue
         rows = ((j.get("RtData") or {}).get("QuoteList") or [])
+        syms = [str(row.get("SymbolID") or row.get("symbol") or "")
+                for row in rows[:3]]
+        tries.append(f"m{market_type}/{cid}:code={j.get('RtCode')}"
+                     f",rows={len(rows)},syms={syms}")
         best = None
         for row in rows:
             sym = str(row.get("SymbolID") or row.get("symbol") or "")
-            if not sym.startswith("TXF") or len(sym) < 8:
+            if not sym.startswith("TX") or sym.startswith("TXO") \
+                    or len(sym) < 5:
                 continue
             price = _num(row.get("CLastPrice") or row.get("lastPrice"))
             vol = _num(row.get("CTotalVolume") or row.get("volume")) or 0
@@ -384,8 +457,11 @@ def fetch_taifex():
                            or now_t.hour < 5 else "day",
             }
             break
+      if out:
+        break
     if not out:
-        raise RuntimeError("TAIFEX MIS 無台指期報價")
+        raise RuntimeError("TAIFEX MIS 無台指期報價（"
+                           + "; ".join(tries) + "）")
     return out
 
 

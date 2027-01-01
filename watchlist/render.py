@@ -117,6 +117,10 @@ details.paperfold .paperbody{padding:0 12px 12px}
 .intrahead{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
 .intranums{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;color:var(--muted);margin-top:6px;line-height:1.6}
 .intranums b{color:var(--ink)}
+.poolout{margin:6px 0 2px}
+.poolout h3{margin:8px 0 4px;font-size:14px}
+.poolout .porow{display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:8px 10px;margin:4px 0;background:var(--card)}
+.poolout .porow b{font-size:15px}
 """
 
 JS = r"""
@@ -539,6 +543,259 @@ function renderList(){
   if(D.trend16.length)document.getElementById('trend').innerHTML=cardWall(D.trend16.filter(matchTrend),'trend',t('empty_trend'));
   const hint=document.getElementById('qhint');
   if(hint)hint.textContent=q?('「'+q+'」· '+t('stats_a')+' '+cand.length+' · '+t('stats_b')+' '+candB.length+' · '+t('stats_rev')+' '+rev.length+' · '+t('search_hint')):'';
+  renderPoolOut(q);
+}
+// ---- 台股全部上市櫃搜尋（2026-12-31 使用者確認；美股維持120池）----
+// D.all_tw 為每日重建嵌入的上市+上櫃普通股與ETF清單（權證/ETN/特別股
+// 已排除，見 watchlist/all_tw.py）。池內股票維持完整詳情；池外結果列在
+// 搜尋框下方，點選即時抓報價（TradingView，上市備援CNBC）與K線歷史
+// （上市CNBC harmony日線、備援證交所月資料；上櫃東方財富日線，
+// 櫃買官網歷史API無CORS瀏覽器直連被擋）。池外無訊號/產業/籌碼，
+// 詳情明標延遲與來源，抓不到誠實顯示、不編造。
+function allTwRows(){return (D.market==='tw'&&D.all_tw&&D.all_tw.rows)||[]}
+function renderPoolOut(q){
+  const el=document.getElementById('poolOut');if(!el)return;
+  const rows=allTwRows();
+  if(!rows.length||!q){el.innerHTML='';return}
+  const qq=q.trim().toLowerCase();if(!qq){el.innerHTML='';return}
+  const hits=[];
+  for(const r of rows){
+    const code=r[0],name=r[1];
+    if(D.stocks[code]&&!D.stocks[code].pool_out)continue; // 池內已在下方卡片
+    const cl=code.toLowerCase();
+    let rank=null;
+    if(cl===qq)rank=0;
+    else if(cl.startsWith(qq))rank=1;
+    else if(name.toLowerCase().startsWith(qq))rank=2;
+    else if(name.toLowerCase().includes(qq))rank=3;
+    if(rank!=null)hits.push({r,rank});
+  }
+  hits.sort((a,b)=>a.rank-b.rank||(a.r[0]<b.r[0]?-1:1));
+  if(!hits.length){el.innerHTML='';return}
+  const show=hits.slice(0,30);
+  el.innerHTML=`<h3>${t('pool_out_h')}（${hits.length} ${t('unit_stock')}）</h3>`
+    +show.map(({r})=>`<button class="porow" onclick="openPoolOut('${esc(r[0])}')">`
+      +`<b>${esc(r[0])} ${esc(r[1])}</b>`
+      +`<span class="tag">${t(r[2]==='O'?'otc_tag':'listed_tag')}</span>`
+      +(r[3]?`<span class="tag">${t('etf_tag')}</span>`:'')
+      +`</button>`).join('')
+    +(hits.length>show.length?`<p class="muted">${hits.length-show.length}…</p>`:'')
+    +(D.all_tw.date?`<p class="muted">${t('list_asof')} ${esc(D.all_tw.date)}</p>`:'');
+}
+function poolOutRow(code){return allTwRows().find(r=>r[0]===code)||null}
+async function fetchPoolOutQuote(code,mkt){
+  // TradingView scanner 單檔（CORS反射origin、text/plain免preflight；
+  // 上市延遲約15分、上櫃約即時）。失敗且上市時備援CNBC（延遲約20分）。
+  const ticker=(mkt==='O'?'TPEX:':'TWSE:')+code;
+  try{
+    const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),12000);
+    let j;
+    try{
+      const r=await fetch('https://scanner.tradingview.com/global/scan',
+        {method:'POST',headers:{'Content-Type':'text/plain'},
+         body:JSON.stringify({symbols:{tickers:[ticker],query:{types:[]}},
+           columns:['name','close','open','high','low','volume','change','update_time']}),
+         signal:ctl.signal,cache:'no-store'});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      j=await r.json();
+    }finally{clearTimeout(to)}
+    const d=((j.data||[])[0]||{}).d;
+    if(d&&d[1]>0){
+      let date=null,time=null;
+      if(d[7]){const parts=new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Taipei',
+          year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',
+          minute:'2-digit',hour12:false}).formatToParts(new Date(d[7]*1000));
+        const g=k=>(parts.find(x=>x.type===k)||{}).value;
+        date=g('year')+'-'+g('month')+'-'+g('day');
+        time=String(+g('hour')%24).padStart(2,'0')+':'+g('minute')}
+      return {price:d[1],prev:(d[6]!=null&&d[6]>-100)?d[1]/(1+d[6]/100):null,
+        open:d[2]>0?d[2]:null,high:d[3]>0?d[3]:null,low:d[4]>0?d[4]:null,
+        volume:d[5]>0?d[5]:null,date,time,source:'TradingView'};
+    }
+  }catch(e){/* 落到備援 */}
+  if(mkt!=='O'){
+    const raw=await fetchLiveCNBC([code+'-TW']);
+    const q=raw[code+'-TW'];
+    if(q&&q.price>0)return {...q,source:'CNBC'};
+  }
+  return null;
+}
+async function fetchPoolOutHistory(code,mkt){
+  // 回傳 {rows:[[date,o,h,l,c,vol],...],source} 或 null。
+  const clean=rows=>{
+    const byDate={};
+    for(const r of rows)if(r[0]&&r[4]>0)byDate[r[0]]=r;
+    const out=Object.values(byDate).sort((a,b)=>a[0]<b[0]?-1:1);
+    return out.length>=5?out.slice(-260):null;
+  };
+  if(mkt!=='O'){
+    // 上市主來源 CNBC harmony 1Y 日線（還原價、CORS *，2026-12-31實測
+    // 2002-TW/0050-TW可；上櫃代號回ERROR故上櫃不走這條）
+    try{
+      const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);
+      let j;
+      try{
+        const r=await fetch('https://ts-api.cnbc.com/harmony/app/charts/1Y.json?symbol='
+          +encodeURIComponent(code+'-TW'),{signal:ctl.signal,cache:'no-store'});
+        if(!r.ok)throw new Error('HTTP '+r.status);
+        j=await r.json();
+      }finally{clearTimeout(to)}
+      const bars=((j||{}).barData||{}).priceBars||[];
+      const rows=bars.map(b=>{
+        const ms=+b.tradeTimeinMills;
+        const date=ms?marketDateHM(ms).date:null;
+        return [date,parseFloat(b.open),parseFloat(b.high),parseFloat(b.low),
+          parseFloat(b.close),parseFloat(b.volume)||0];
+      }).filter(r=>r[0]&&r[0]<=marketToday());
+      const out=clean(rows);
+      if(out)return {rows:out,source:'CNBC'};
+    }catch(e){/* 落到證交所備援 */}
+    // 備援：證交所 STOCK_DAY 月資料（ACAO *、未還原價，2026-12-31實測），
+    // 近13個月平行抓，缺月跳過
+    try{
+      const months=[];const now=new Date();
+      for(let i=12;i>=0;i--){
+        const d=new Date(now.getFullYear(),now.getMonth()-i,1);
+        months.push(d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+'01');
+      }
+      const parts=await Promise.all(months.map(async ym=>{
+        try{
+          const r=await fetch('https://www.twse.com.tw/rwd/zh/afterTrading/STOCK_DAY?date='
+            +ym+'&stockNo='+encodeURIComponent(code)+'&response=json',{cache:'no-store'});
+          if(!r.ok)return [];
+          const j=await r.json();
+          return (j.data||[]).map(row=>{
+            const dm=String(row[0]).match(/(\d+)\/(\d+)\/(\d+)/);
+            if(!dm)return null;
+            const date=(+dm[1]+1911)+'-'+dm[2]+'-'+dm[3];
+            const num=v=>parseFloat(String(v).replace(/,/g,''));
+            return [date,num(row[3]),num(row[4]),num(row[5]),num(row[6]),num(row[1])||0];
+          }).filter(Boolean);
+        }catch(e){return []}
+      }));
+      const out=clean(parts.flat());
+      if(out)return {rows:out,source:'TWSE'};
+    }catch(e){/* 無K線 */}
+    return null;
+  }
+  // 上櫃：東方財富日K（secid 178.代號、fqt=1還原價、ACAO反射origin，
+  // 2026-12-31實測8069可；ut為其網頁公開token、可能輪替，失敗誠實無K線）
+  try{
+    const beg=new Date(Date.now()-730*86400000);
+    const begS=beg.getFullYear()+String(beg.getMonth()+1).padStart(2,'0')
+      +String(beg.getDate()).padStart(2,'0');
+    const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);
+    let j;
+    try{
+      const r=await fetch('https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=178.'
+        +encodeURIComponent(code)
+        +'&ut=fa5fd1943c7b386f172d6893dbfba10b&fields1=f1,f2,f3,f4,f5,f6'
+        +'&fields2=f51,f52,f53,f54,f55,f56&klt=101&fqt=1&beg='+begS+'&end=20500101',
+        {signal:ctl.signal,cache:'no-store'});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      j=await r.json();
+    }finally{clearTimeout(to)}
+    const lines=((j||{}).data||{}).klines||[];
+    const rows=lines.map(line=>{
+      const f=String(line).split(',');
+      return [f[0],parseFloat(f[1]),parseFloat(f[3]),parseFloat(f[4]),
+        parseFloat(f[2]),parseFloat(f[5])||0];
+    });
+    const out=clean(rows);
+    if(out)return {rows:out,source:'Eastmoney'};
+  }catch(e){/* 無K線 */}
+  return null;
+}
+function buildPoolOutStock(row,quote,hist){
+  // 合成與池內相同格式的 stock 物件，重用既有K線繪圖/縮放/均線；
+  // 指標公式與 watchlist/indicators.py 一致（SMA/EMA9/KD(9,3,3)）。
+  const [code,name,mkt,etf]=row;
+  const bars=hist?hist.rows:[];
+  const closes=bars.map(r=>r[4]);
+  const sma=(vals,n)=>vals.map((_,i)=>i<n-1?null
+    :vals.slice(i-n+1,i+1).reduce((a,b)=>a+b,0)/n);
+  const ma5=sma(closes,5),ma10=sma(closes,10),ma20=sma(closes,20),ma60=sma(closes,60);
+  let emaCur=null;const ema9=closes.map(v=>{emaCur=emaCur==null?v:0.2*v+0.8*emaCur;return emaCur});
+  let kk=50,dd=50;const kd=bars.map((r,i)=>{
+    if(i>0){const seg=bars.slice(Math.max(0,i-8),i+1);
+      const hi=Math.max(...seg.map(x=>x[2])),lo=Math.min(...seg.map(x=>x[3]));
+      const rsv=hi===lo?50:(r[4]-lo)/(hi-lo)*100;
+      kk=kk*2/3+rsv/3;dd=dd*2/3+kk/3}
+    return [Math.round(kk*10)/10,Math.round(dd*10)/10]});
+  const r2=v=>v==null||isNaN(v)?null:Math.round(v*100)/100;
+  const ohlc=bars.map((r,i)=>[r[0],r2(r[1]),r2(r[2]),r2(r[3]),r2(r[4]),
+    Math.round(r[5]||0),r2(ema9[i]),r2(ma5[i]),r2(ma10[i]),r2(ma20[i]),
+    r2(ma60[i]),kd[i][0],kd[i][1]]);
+  const last=bars[bars.length-1],prevBar=bars[bars.length-2];
+  // RSI14（Wilder，與 indicators.py 一致）
+  let rsi14=null,up=null,dn=null;
+  for(let i=1;i<closes.length;i++){
+    const delta=closes[i]-closes[i-1];
+    const u=Math.max(delta,0),d=Math.max(-delta,0);
+    if(up==null){up=u;dn=d}else{up=up+(u-up)/14;dn=dn+(d-dn)/14}
+    if(i>=14)rsi14=dn===0?100:100-100/(1+up/dn);
+  }
+  const close=quote&&quote.price>0?quote.price:(last?last[4]:null);
+  const prev=quote&&quote.prev>0?quote.prev:(prevBar?prevBar[4]:null);
+  return {code,name,pool_out:true,pool_mkt:mkt,pool_etf:!!etf,
+    industry:t(mkt==='O'?'otc_tag':'listed_tag')+(etf?'｜ETF':''),
+    industry_en:(mkt==='O'?'OTC':'Listed')+(etf?' | ETF':''),
+    desc:'',desc_en:'',yahoo:code+(mkt==='O'?'.TWO':'.TW'),
+    spark:closes.slice(-30),offset:0,ohlc,
+    last_date:(quote&&quote.date)||(last?last[0]:null),
+    close:close!=null?r2(close):null,
+    gain_pct:(close&&prev)?Math.round((close/prev-1)*10000)/100:null,
+    ema9:ema9.length?r2(ema9[ema9.length-1]):null,
+    rsi14:rsi14!=null?Math.round(rsi14*10)/10:null,
+    k:kd.length?kd[kd.length-1][0]:null,d:kd.length?kd[kd.length-1][1]:null,
+    foreign:null,chips:null,
+    aux:{support:null,resistance:null,supply:null,trend_up:null,
+      trend_down:null,fib:null,structure:''},
+    quote:quote||null,k_source:hist?hist.source:null};
+}
+function poolOutShell(row,inner){
+  document.getElementById('list').style.display='none';
+  document.getElementById('theme').style.display='none';
+  const el=document.getElementById('detail');el.style.display='block';
+  window.scrollTo(0,0);
+  el.innerHTML=`<button onclick="back()">${t('back_list')}</button>`
+    +`<h2>${esc(row[0])} ${esc(row[1])}</h2>`
+    +`<span class="tag">${t(row[2]==='O'?'otc_tag':'listed_tag')}</span>`
+    +(row[3]?`<span class="tag">${t('etf_tag')}</span>`:'')
+    +`<div class="warn">${t('pool_out_note')}</div>`+inner;
+}
+async function openPoolOut(code){
+  const row=poolOutRow(code);if(!row)return;
+  detailFrom='list';
+  sessionStorage.setItem('scrollY',window.scrollY);
+  sessionStorage.setItem('lastCode',code);
+  location.hash='stock='+encodeURIComponent(code);
+  currentCode=code;
+  const cached=D.stocks[code];
+  if(cached&&cached.pool_out&&cached.ohlc&&cached.ohlc.length){
+    showDetail(code);return;
+  }
+  poolOutShell(row,`<p class="muted">${t('pool_out_loading')}</p>`);
+  let quote=null,hist=null;
+  try{
+    [quote,hist]=await Promise.all([
+      fetchPoolOutQuote(code,row[2]).catch(()=>null),
+      fetchPoolOutHistory(code,row[2]).catch(()=>null)]);
+  }catch(e){/* 下方誠實顯示 */}
+  if(currentCode!==code)return; // 使用者已離開，不覆寫畫面
+  if(!quote&&!hist){
+    poolOutShell(row,`<p class="warn">${t('pool_out_fail')}</p>`);
+    return;
+  }
+  const st=buildPoolOutStock(row,quote,hist);
+  D.stocks[code]=st;
+  if(quote&&quote.price>0){
+    liveQuoteInfo[code]={price:quote.price,prev:quote.prev,
+      open:quote.open,high:quote.high,low:quote.low,
+      time:quote.time,date:quote.date};
+    appendIntra(code,quote);
+  }
+  showDetail(code);
 }
 // ---- 今日題材輪動 treemap 熱力圖（取代熱力色塊＋長條圖，只留一張圖） ----
 // 依合併後大題材分區、每檔一格；格子大小依今日成交額（無市值資料以成交額代替，
@@ -752,33 +1009,42 @@ function showDetail(code){
     Object.entries(a.fib.levels).map(([k,v])=>k+'% '+fmt(v)).join('｜')+'</p>';
   auxTxt+=`<p class="muted">${t('aux_disclaimer')}</p>`;
   const btn=(k,label)=>`<button id="tg-${k}" class="${toggles[k]?'':'off'}" onclick="toggle('${k}','${code}')" style="border-color:${COLORS[k]}"><span class="sw" style="background:${COLORS[k]}"></span>${label}</button>`;
+  const poolBanner=s.pool_out?`<div class="warn">${t('pool_out_note')}</div>`:'';
+  const poolSide=s.pool_out?`<p class="muted">${t('quote_source')}：${esc((s.quote&&s.quote.source)||'—')}`
+    +((s.quote&&(s.quote.date||s.quote.time))?`｜${esc(s.quote.date||'')} ${esc(s.quote.time||'')}`:'')
+    +`<br>${t('k_source')}：${esc(s.k_source||'—')}`
+    +(s.ohlc.length&&s.ohlc.length<60?`<br>${t('ma_short_note')}`:'')+'</p>':'';
+  const chartHTML=(s.pool_out&&!s.ohlc.length)
+    ?`<p class="warn">${t('pool_out_no_k')}</p>`
+    :`<div>${['1M','3M','6M','1Y','全部'].map(p=>`<button onclick="setRange('${p}','${code}')">${p==='全部'?t('all_range'):p}</button>`).join(' ')}
+    <button onclick="setRange('全部','${code}')">${t('reset_view')}</button></div>
+    <div style="margin:6px 0">${s.pool_out?btn('ema9','EMA9'):btn('support',t('support'))+btn('resistance',t('resistance'))+btn('supply',t('supply'))+btn('trend',t('trendline'))+btn('fib','Fib')+btn('ema9','EMA9')}</div>
+    <canvas id="cv" height="520"></canvas>
+    <div class="kinfo" id="kInfo"></div>
+    <p class="muted">${t('k_click_hint')}</p>`;
   el.innerHTML=`<button onclick="back()">${detailFrom==='theme'?t('back_theme'):t('back_list')}</button>
-    <h2>${s.code} ${s.name}</h2><span class="tag">${indOf(s)}</span>
+    <h2>${s.code} ${s.name}</h2><span class="tag">${indOf(s)}</span>${poolBanner}
     <div class="detail-grid"><div>
     <div class="intrapanel"><div class="intrahead"><b id="intraTitle"></b><span class="muted" id="intraDateLab"></span></div>
     <canvas id="intraCv" height="180"></canvas>
     <div class="kinfo" id="intraInfo"></div>
     <div class="intranums" id="intraNums"></div>
     <p class="muted" id="intraNote" style="margin:4px 0 0"></p></div>
-    <div>${['1M','3M','6M','1Y','全部'].map(p=>`<button onclick="setRange('${p}','${code}')">${p==='全部'?t('all_range'):p}</button>`).join(' ')}
-    <button onclick="setRange('全部','${code}')">${t('reset_view')}</button></div>
-    <div style="margin:6px 0">${btn('support',t('support'))}${btn('resistance',t('resistance'))}${btn('supply',t('supply'))}${btn('trend',t('trendline'))}${btn('fib','Fib')}${btn('ema9','EMA9')}</div>
-    <canvas id="cv" height="520"></canvas>
-    <div class="kinfo" id="kInfo"></div>
-    <p class="muted">${t('k_click_hint')}</p>
+    ${chartHTML}
     </div><aside class="detail-side">
-    <h3>${t('company_what')}</h3><p>${descOf(s)||'—'}</p>
+    ${s.pool_out?poolSide:`<h3>${t('company_what')}</h3><p>${descOf(s)||'—'}</p>`}
     <div class="grid">
       <div>${t('data_date')}<b id="ddDate">${s.last_date}</b></div><div>${t('close')}<b id="ddClose">${fmt(s.close)}</b></div>
       <div>${t('today_gain')}<b id="ddGain" class="${cls(s.gain_pct)}">${pct(s.gain_pct)}</b></div>
       <div>EMA9<b>${fmt(s.ema9)}</b></div><div>RSI14<b>${fmt(s.rsi14,1)}</b></div>
       <div>KD<b>${fmt(s.k,1)}/${fmt(s.d,1)}</b></div></div>
-    ${foreignTag(code)?'<p>'+foreignTag(code)+` <span class="muted">${t('foreign_asof')} ${s.foreign.date}</span></p>`:''}
-    ${chipsHTML(s)}
-    <h3>${t('aux_read')}</h3>${auxTxt}
+    ${s.pool_out?'':(foreignTag(code)?'<p>'+foreignTag(code)+` <span class="muted">${t('foreign_asof')} ${s.foreign.date}</span></p>`:'')
+    +chipsHTML(s)+`<h3>${t('aux_read')}</h3>`+auxTxt}
     </aside></div>`;
-  view={start:Math.max(0,s.ohlc.length-120),end:s.ohlc.length};selectedK=s.ohlc.length-1;
-  draw(code);bindChart(code);drawIntra(code);bindIntra(code);
+  view={start:Math.max(0,s.ohlc.length-120),end:s.ohlc.length};
+  selectedK=s.ohlc.length?s.ohlc.length-1:null;
+  if(s.ohlc.length){draw(code);bindChart(code)}
+  drawIntra(code);bindIntra(code);
   // 詳情分時稀疏時頁面端回填（CNBC 1D；節流/上限見 maybeBackfillCNBCIntra）
   if(typeof maybeBackfillCNBCIntra==='function')maybeBackfillCNBCIntra(code);
 }
@@ -1227,7 +1493,7 @@ function renderIndices(){
 }
 function applyStatic(){
   document.documentElement.lang=LANG;
-  document.getElementById('q').placeholder=t('search_ph');
+  document.getElementById('q').placeholder=t(allTwRows().length?'search_ph_all':'search_ph');
   const sel=document.getElementById('lang');if(sel)sel.value=LANG;
   const title=LANG==='zh-Hant'?D.title:(note('title_'+D.market)||D.title);
   document.title=title;
@@ -1270,7 +1536,10 @@ function jumpTo(id){const e=document.getElementById(id);
   if(e)e.scrollIntoView({behavior:'smooth',block:'start'})}
 function routeHash(){
   const m=location.hash.match(/stock=([^&]+)/);
-  if(m){showDetail(decodeURIComponent(m[1]));return}
+  if(m){const c=decodeURIComponent(m[1]);
+    if(D.stocks[c])showDetail(c);
+    else if(poolOutRow(c))openPoolOut(c);
+    return}
   const t2=location.hash.match(/theme=([^&]+)/);
   if(t2){showTheme(decodeURIComponent(t2[1]));return}
 }
@@ -2282,7 +2551,7 @@ def render_page(payload):
 <select id="lang" class="langsel" aria-label="Language" onchange="setLang(this.value)">{lang_opts}</select>
 <select id="themesel" class="themesel" aria-label="深色模式" onchange="setSiteTheme(this.value)">
 <option value="auto">跟隨系統</option><option value="light">淺色</option><option value="dark">深色</option></select>
-</div><div id="qhint" class="muted"></div>
+</div><div id="qhint" class="muted"></div><div id="poolOut" class="poolout"></div>
 <nav class="anchornav" aria-label="快速跳區">
 <button id="navMarket" onclick="jumpTo('secMarket')">大盤</button>
 <button id="navHeat" onclick="jumpTo('rotationTitle')">熱力圖</button>
