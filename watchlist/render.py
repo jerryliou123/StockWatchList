@@ -549,17 +549,24 @@ function renderList(){
   const outHits=q.trim()?searchPoolOut(q):[];
   const hint=document.getElementById('qhint');
   if(hint)hint.textContent=q.trim()?('「'+q.trim()+'」· '+t('pool_in_tag')+' '+inHits.length+' '+u
-    +(allTwRows().length?' · '+t('pool_out_tag')+' '+outHits.length+' '+u:'')):'';
+    +(allRows().length?' · '+t('pool_out_tag')+' '+outHits.length+' '+u:'')):'';
   renderSearchResults(q,inHits,outHits);
 }
-// ---- 台股全部上市櫃搜尋（2026-12-31 使用者確認；美股維持120池）----
-// D.all_tw 為每日重建嵌入的上市+上櫃普通股與ETF清單（權證/ETN/特別股
-// 已排除，見 watchlist/all_tw.py）。池內股票維持完整詳情；池外結果列在
-// 搜尋框下方，點選即時抓報價（TradingView，上市備援CNBC）與K線歷史
-// （上市CNBC harmony日線、備援證交所月資料；上櫃東方財富日線，
-// 櫃買官網歷史API無CORS瀏覽器直連被擋）。池外無訊號/產業/籌碼，
-// 詳情明標延遲與來源，抓不到誠實顯示、不編造。
-function allTwRows(){return (D.market==='tw'&&D.all_tw&&D.all_tw.rows)||[]}
+// ---- 全部上市股票搜尋（台股2026-12-31、美股2027-01-01使用者要求）----
+// D.all_tw/D.all_us 為每日重建嵌入的全市場普通股與ETF清單（權證/
+// 特別股等已排除，見 watchlist/all_tw.py、all_us.py）。池內股票維持
+// 完整詳情；池外結果列在搜尋框下方，點選即時抓報價與K線歷史
+// （台股TradingView/CNBC+證交所/東方財富；美股CNBC即時、TradingView
+// 備援，K線CNBC harmony日線）。池外無訊號/產業/籌碼，詳情明標
+// 延遲與來源，抓不到誠實顯示、不編造。
+function allList(){return (D.market==='tw'?D.all_tw:D.all_us)||null}
+function allRows(){const a=allList();return (a&&a.rows)||[]}
+function mktTag(mkt){
+  if(D.market==='tw')return t(mkt==='O'?'otc_tag':'listed_tag');
+  return {Q:'Nasdaq',N:'NYSE',A:'NYSE American',P:'NYSE Arca',
+    Z:'Cboe BZX',V:'IEX',F:'TXSE',M:'MEMX'}[mkt]||mkt;
+}
+function poolOutNote(){return t(D.market==='tw'?'pool_out_note':'pool_out_note_us')}
 // 池內搜尋（台美一致）：120池全部股票，含趨勢股與今天無訊號者。
 // 舊版只篩 A/B/右下角卡片，2330/2454 這類趨勢股兩邊都找不到
 // （2027-01-01 使用者截圖實證），故搜尋結果區獨立列池內符合檔。
@@ -599,7 +606,7 @@ function searchPoolIn(q){
   return hits;
 }
 function searchPoolOut(q){
-  const rows=allTwRows();
+  const rows=allRows();
   const qq=q.trim().toLowerCase();if(!rows.length||!qq)return[];
   const hits=[];
   for(const r of rows){
@@ -638,16 +645,31 @@ function renderSearchResults(q,inHits,outHits){
       +show.map(({r})=>`<button class="porow" id="srow-${esc(r[0])}" onclick="openPoolOut('${esc(r[0])}')">`
         +`<b>${esc(r[0])} ${esc(r[1])}</b>`
         +`<span class="tag">${t('pool_out_tag')}</span>`
-        +`<span class="tag">${t(r[2]==='O'?'otc_tag':'listed_tag')}</span>`
+        +`<span class="tag">${esc(mktTag(r[2]))}</span>`
         +(r[3]?`<span class="tag">${t('etf_tag')}</span>`:'')
         +`</button>`).join('')
       +(outHits.length>show.length?`<p class="muted">${outHits.length-show.length}…</p>`:'')
-      +(D.all_tw&&D.all_tw.date?`<p class="muted">${t('list_asof')} ${esc(D.all_tw.date)}</p>`:'');
+      +(allList()&&allList().date?`<p class="muted">${t('list_asof')} ${esc(allList().date)}</p>`:'');
   }
   el.innerHTML=html;
 }
-function poolOutRow(code){return allTwRows().find(r=>r[0]===code)||null}
+function poolOutRow(code){return allRows().find(r=>r[0]===code)||null}
 async function fetchPoolOutQuote(code,mkt){
+  if(D.market!=='tw'){
+    // 美股池外：CNBC restQuote 即時為主（代號原格式，BRK.B 亦可，
+    // 與池內直連同一來源）；失敗備援 TradingView scanner（可能延遲）。
+    try{
+      const raw=await fetchLiveCNBC([code]);
+      const q=raw[code];
+      if(q&&q.price>0)return {...q,source:'CNBC'};
+    }catch(e){/* 落到備援 */}
+    try{
+      const raw=await fetchLiveTV([code]);
+      const q=raw[code];
+      if(q&&q.price>0)return {...q,source:'TradingView'};
+    }catch(e){/* 無報價 */}
+    return null;
+  }
   // TradingView scanner 單檔（CORS反射origin、text/plain免preflight；
   // 上市延遲約15分、上櫃約即時）。失敗且上市時備援CNBC（延遲約20分）。
   const ticker=(mkt==='O'?'TPEX:':'TWSE:')+code;
@@ -692,6 +714,30 @@ async function fetchPoolOutHistory(code,mkt){
     const out=Object.values(byDate).sort((a,b)=>a[0]<b[0]?-1:1);
     return out.length>=5?out.slice(-260):null;
   };
+  if(D.market!=='tw'){
+    // 美股池外：CNBC harmony 1Y 日線（還原價、CORS *，與台股上市
+    // 同一端點；代號原格式 BRK.B）。抓不到誠實無K線，不編造。
+    try{
+      const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);
+      let j;
+      try{
+        const r=await fetch('https://ts-api.cnbc.com/harmony/app/charts/1Y.json?symbol='
+          +encodeURIComponent(code),{signal:ctl.signal,cache:'no-store'});
+        if(!r.ok)throw new Error('HTTP '+r.status);
+        j=await r.json();
+      }finally{clearTimeout(to)}
+      const bars=((j||{}).barData||{}).priceBars||[];
+      const rows=bars.map(b=>{
+        const ms=+b.tradeTimeinMills;
+        const date=ms?marketDateHM(ms).date:null;
+        return [date,parseFloat(b.open),parseFloat(b.high),parseFloat(b.low),
+          parseFloat(b.close),parseFloat(b.volume)||0];
+      }).filter(r=>r[0]&&r[0]<=marketToday());
+      const out=clean(rows);
+      if(out)return {rows:out,source:'CNBC'};
+    }catch(e){/* 無K線 */}
+    return null;
+  }
   if(mkt!=='O'){
     // 上市主來源 CNBC harmony 1Y 日線（還原價、CORS *，2026-12-31實測
     // 2002-TW/0050-TW可；上櫃代號回ERROR故上櫃不走這條）
@@ -802,9 +848,11 @@ function buildPoolOutStock(row,quote,hist){
   const close=quote&&quote.price>0?quote.price:(last?last[4]:null);
   const prev=quote&&quote.prev>0?quote.prev:(prevBar?prevBar[4]:null);
   return {code,name,pool_out:true,pool_mkt:mkt,pool_etf:!!etf,
-    industry:t(mkt==='O'?'otc_tag':'listed_tag')+(etf?'｜ETF':''),
-    industry_en:(mkt==='O'?'OTC':'Listed')+(etf?' | ETF':''),
-    desc:'',desc_en:'',yahoo:code+(mkt==='O'?'.TWO':'.TW'),
+    industry:mktTag(mkt)+(etf?'｜ETF':''),
+    industry_en:(D.market==='tw'?(mkt==='O'?'OTC':'Listed'):mktTag(mkt))
+      +(etf?' | ETF':''),
+    desc:'',desc_en:'',
+    yahoo:D.market==='tw'?code+(mkt==='O'?'.TWO':'.TW'):code.replace('.','-'),
     spark:closes.slice(-30),offset:0,ohlc,
     last_date:(quote&&quote.date)||(last?last[0]:null),
     close:close!=null?r2(close):null,
@@ -824,9 +872,9 @@ function poolOutShell(row,inner){
   window.scrollTo(0,0);
   el.innerHTML=`<button onclick="back()">${t('back_list')}</button>`
     +`<h2>${esc(row[0])} ${esc(row[1])}</h2>`
-    +`<span class="tag">${t(row[2]==='O'?'otc_tag':'listed_tag')}</span>`
+    +`<span class="tag">${esc(mktTag(row[2]))}</span>`
     +(row[3]?`<span class="tag">${t('etf_tag')}</span>`:'')
-    +`<div class="warn">${t('pool_out_note')}</div>`+inner;
+    +`<div class="warn">${poolOutNote()}</div>`+inner;
 }
 async function openPoolOut(code){
   const row=poolOutRow(code);if(!row)return;
@@ -1074,7 +1122,7 @@ function showDetail(code){
     Object.entries(a.fib.levels).map(([k,v])=>k+'% '+fmt(v)).join('｜')+'</p>';
   auxTxt+=`<p class="muted">${t('aux_disclaimer')}</p>`;
   const btn=(k,label)=>`<button id="tg-${k}" class="${toggles[k]?'':'off'}" onclick="toggle('${k}','${code}')" style="border-color:${COLORS[k]}"><span class="sw" style="background:${COLORS[k]}"></span>${label}</button>`;
-  const poolBanner=s.pool_out?`<div class="warn">${t('pool_out_note')}</div>`:'';
+  const poolBanner=s.pool_out?`<div class="warn">${poolOutNote()}</div>`:'';
   const poolSide=s.pool_out?`<p class="muted">${t('quote_source')}：${esc((s.quote&&s.quote.source)||'—')}`
     +((s.quote&&(s.quote.date||s.quote.time))?`｜${esc(s.quote.date||'')} ${esc(s.quote.time||'')}`:'')
     +`<br>${t('k_source')}：${esc(s.k_source||'—')}`
@@ -1558,7 +1606,8 @@ function renderIndices(){
 }
 function applyStatic(){
   document.documentElement.lang=LANG;
-  document.getElementById('q').placeholder=t(allTwRows().length?'search_ph_all':'search_ph');
+  document.getElementById('q').placeholder=t(allRows().length
+    ?(D.market==='tw'?'search_ph_all':'search_ph_all_us'):'search_ph');
   const sel=document.getElementById('lang');if(sel)sel.value=LANG;
   const title=LANG==='zh-Hant'?D.title:(note('title_'+D.market)||D.title);
   document.title=title;

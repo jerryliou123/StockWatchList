@@ -23,6 +23,7 @@ TAIPEI = timezone(timedelta(hours=8))
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from watchlist.all_tw import fetch_all_tw
+from watchlist.all_us import fetch_all_us
 from watchlist.aux import aux_levels
 from watchlist.chips import fetch_chips
 from watchlist.data import fetch_foreign_map, fetch_yahoo
@@ -577,9 +578,11 @@ def build(market, refresh=True):
             "趨勢分看均線排列／斜率、價格相對均線、RSI/MACD、量能、"
             "相對大盤強弱（滿分100），只是大型股趨勢強弱參考，不是進場訊號。"),
         "stocks": stocks,
-        # 台股全部上市櫃搜尋清單（普通股+ETF；美股維持120池，不帶此欄）。
-        # 抓取失敗自動退快取/種子，永遠不擋每日重建（見 watchlist/all_tw.py）
+        # 全部上市股票搜尋清單（普通股+ETF；台股上市櫃、美股各交易所，
+        # 2027-01-01 起台美都全市場可搜）。抓取失敗自動退快取/種子，
+        # 永遠不擋每日重建（見 watchlist/all_tw.py、all_us.py）
         "all_tw": fetch_all_tw(refresh=refresh) if market == "tw" else None,
+        "all_us": fetch_all_us(refresh=refresh) if market == "us" else None,
         "candidate_note": (
 "A級 TW-GAP15：跳空上漲>5%收黑（歷史勝率62.8%、樣本外64.6%），隔日開盤進場，+15%止盈、ATR止損、最長20日；指標分數僅參考、不設門檻。" + paper_note
             if market == "tw" else
