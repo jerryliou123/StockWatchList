@@ -63,7 +63,6 @@ details.paperfold>summary::-webkit-details-marker{display:none}
 details.paperfold>summary::after{content:'▸';float:right;color:var(--muted)}
 details.paperfold[open]>summary::after{content:'▾'}
 details.paperfold .paperbody{padding:0 12px 12px}
-.card{content-visibility:auto;contain-intrinsic-size:auto 150px}
 .ftag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:12px;margin:2px 2px 0 0;font-weight:700}
 .ftag.buy{background:rgba(211,47,47,.14);color:#d32f2f}
 .ftag.sell{background:rgba(30,142,62,.14);color:#1e8e3e}
@@ -119,8 +118,10 @@ details.paperfold .paperbody{padding:0 12px 12px}
 .intranums b{color:var(--ink)}
 .poolout{margin:6px 0 2px}
 .poolout h3{margin:8px 0 4px;font-size:14px}
-.poolout .porow{display:flex;gap:8px;align-items:center;width:100%;text-align:left;padding:8px 10px;margin:4px 0;background:var(--card)}
+.poolout .porow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;text-align:left;padding:8px 10px;margin:4px 0;background:var(--card)}
 .poolout .porow b{font-size:15px}
+.poolout .porow .grow{flex:1}
+body.searching #secMarket,body.searching #mainSections,body.searching #methodBox{display:none}
 """
 
 JS = r"""
@@ -541,9 +542,15 @@ function renderList(){
   // 趨勢股在產業篩選上方：只受搜尋框影響，不受產業下拉影響（下拉只篩下方清單）
   const matchTrend=s=>!q||(s.code+' '+s.name+' '+s.industry+' '+(s.industry_en||'')).toLowerCase().includes(q);
   if(D.trend16.length)document.getElementById('trend').innerHTML=cardWall(D.trend16.filter(matchTrend),'trend',t('empty_trend'));
+  // 搜尋時只顯示搜尋結果區（池內＋池外），下方大盤/趨勢/A/B/右下角
+  // 整段隱藏，避免篩選後留半張卡或孤兒數字列；清除搜尋即還原。
+  document.body.classList.toggle('searching',!!q.trim());
+  const inHits=q.trim()?searchPoolIn(q):[];
+  const outHits=q.trim()?searchPoolOut(q):[];
   const hint=document.getElementById('qhint');
-  if(hint)hint.textContent=q?('「'+q+'」· '+t('stats_a')+' '+cand.length+' · '+t('stats_b')+' '+candB.length+' · '+t('stats_rev')+' '+rev.length+' · '+t('search_hint')):'';
-  renderPoolOut(q);
+  if(hint)hint.textContent=q.trim()?('「'+q.trim()+'」· '+t('pool_in_tag')+' '+inHits.length+' '+u
+    +(allTwRows().length?' · '+t('pool_out_tag')+' '+outHits.length+' '+u:'')):'';
+  renderSearchResults(q,inHits,outHits);
 }
 // ---- 台股全部上市櫃搜尋（2026-12-31 使用者確認；美股維持120池）----
 // D.all_tw 為每日重建嵌入的上市+上櫃普通股與ETF清單（權證/ETN/特別股
@@ -553,34 +560,91 @@ function renderList(){
 // 櫃買官網歷史API無CORS瀏覽器直連被擋）。池外無訊號/產業/籌碼，
 // 詳情明標延遲與來源，抓不到誠實顯示、不編造。
 function allTwRows(){return (D.market==='tw'&&D.all_tw&&D.all_tw.rows)||[]}
-function renderPoolOut(q){
-  const el=document.getElementById('poolOut');if(!el)return;
+// 池內搜尋（台美一致）：120池全部股票，含趨勢股與今天無訊號者。
+// 舊版只篩 A/B/右下角卡片，2330/2454 這類趨勢股兩邊都找不到
+// （2027-01-01 使用者截圖實證），故搜尋結果區獨立列池內符合檔。
+function poolInStocks(){
+  return Object.values(D.stocks).filter(s=>s&&!s.pool_out&&s.industry!=='指數');
+}
+function stockSearchTags(code){
+  const tags=[];
+  if((D.trend16||[]).some(s=>s.code===code))tags.push(t('nav_trend'));
+  if((D.candidates||[]).some(s=>s.code===code))tags.push(t('stats_a'));
+  if((D.candidates_b||[]).some(s=>s.code===code))tags.push(t('stats_b'));
+  const rev=(D.reversal||[]).find(s=>s.code===code);
+  if(rev&&rev.status==='符合條件')tags.push(t('stats_rev'));
+  else if(rev&&rev.held_back)tags.push(t('stats_shelved'));
+  if([...(D.recent||[]),...(D.recent_b||[]),...(D.recent_rev||[])]
+      .some(s=>s.code===code))tags.push(t('tag_paper'));
+  return tags;
+}
+function searchRank(code,name,extra,qq){
+  const cl=String(code).toLowerCase(),nl=String(name||'').toLowerCase();
+  if(cl===qq)return 0;
+  if(cl.startsWith(qq))return 1;
+  if(nl.startsWith(qq))return 2;
+  if(nl.includes(qq))return 3;
+  if(extra&&extra.toLowerCase().includes(qq))return 4;
+  return null;
+}
+function searchPoolIn(q){
+  const qq=q.trim().toLowerCase();if(!qq)return[];
+  const hits=[];
+  for(const s of poolInStocks()){
+    const rank=searchRank(s.code,s.name,
+      (s.industry||'')+' '+(s.industry_en||'')+' '+(s.desc||'')+' '+(s.desc_en||''),qq);
+    if(rank!=null)hits.push({s,rank});
+  }
+  hits.sort((a,b)=>a.rank-b.rank||(a.s.code<b.s.code?-1:1));
+  return hits;
+}
+function searchPoolOut(q){
   const rows=allTwRows();
-  if(!rows.length||!q){el.innerHTML='';return}
-  const qq=q.trim().toLowerCase();if(!qq){el.innerHTML='';return}
+  const qq=q.trim().toLowerCase();if(!rows.length||!qq)return[];
   const hits=[];
   for(const r of rows){
     const code=r[0],name=r[1];
-    if(D.stocks[code]&&!D.stocks[code].pool_out)continue; // 池內已在下方卡片
-    const cl=code.toLowerCase();
-    let rank=null;
-    if(cl===qq)rank=0;
-    else if(cl.startsWith(qq))rank=1;
-    else if(name.toLowerCase().startsWith(qq))rank=2;
-    else if(name.toLowerCase().includes(qq))rank=3;
-    if(rank!=null)hits.push({r,rank});
+    if(D.stocks[code]&&!D.stocks[code].pool_out)continue; // 池內列在上方區，不重複
+    const rank=searchRank(code,name,'',qq);
+    if(rank!=null&&rank<4)hits.push({r,rank});
   }
   hits.sort((a,b)=>a.rank-b.rank||(a.r[0]<b.r[0]?-1:1));
-  if(!hits.length){el.innerHTML='';return}
-  const show=hits.slice(0,30);
-  el.innerHTML=`<h3>${t('pool_out_h')}（${hits.length} ${t('unit_stock')}）</h3>`
-    +show.map(({r})=>`<button class="porow" onclick="openPoolOut('${esc(r[0])}')">`
-      +`<b>${esc(r[0])} ${esc(r[1])}</b>`
-      +`<span class="tag">${t(r[2]==='O'?'otc_tag':'listed_tag')}</span>`
-      +(r[3]?`<span class="tag">${t('etf_tag')}</span>`:'')
-      +`</button>`).join('')
-    +(hits.length>show.length?`<p class="muted">${hits.length-show.length}…</p>`:'')
-    +(D.all_tw.date?`<p class="muted">${t('list_asof')} ${esc(D.all_tw.date)}</p>`:'');
+  return hits;
+}
+function renderSearchResults(q,inHits,outHits){
+  const el=document.getElementById('searchResults');if(!el)return;
+  if(!q.trim()){el.innerHTML='';return}
+  const u=t('unit_stock');
+  if(!inHits.length&&!outHits.length){
+    el.innerHTML=`<p class="warn">${t('search_none')}</p>`;return;
+  }
+  let html='';
+  if(inHits.length){
+    const show=inHits.slice(0,30);
+    html+=`<h3>${t('pool_in_h')}（${inHits.length} ${u}）</h3>`
+      +show.map(({s})=>`<button class="porow" id="srow-${esc(s.code)}" onclick="openStock('${esc(s.code)}')">`
+        +`<b>${esc(s.code)} ${esc(s.name)}</b>`
+        +`<span class="tag">${t('pool_in_tag')}</span>`
+        +`<span class="tag">${esc(indOf(s))}</span>`
+        +stockSearchTags(s.code).map(x=>`<span class="tag">${esc(x)}</span>`).join('')
+        +`<span class="grow"></span>`
+        +`<span class="muted">${fmt(s.close)} <span class="${cls(s.gain_pct)}">${pct(s.gain_pct)}</span></span>`
+        +`</button>`).join('')
+      +(inHits.length>show.length?`<p class="muted">${inHits.length-show.length}…</p>`:'');
+  }
+  if(outHits.length){
+    const show=outHits.slice(0,30);
+    html+=`<h3>${t('pool_out_h')}（${outHits.length} ${u}）</h3>`
+      +show.map(({r})=>`<button class="porow" id="srow-${esc(r[0])}" onclick="openPoolOut('${esc(r[0])}')">`
+        +`<b>${esc(r[0])} ${esc(r[1])}</b>`
+        +`<span class="tag">${t('pool_out_tag')}</span>`
+        +`<span class="tag">${t(r[2]==='O'?'otc_tag':'listed_tag')}</span>`
+        +(r[3]?`<span class="tag">${t('etf_tag')}</span>`:'')
+        +`</button>`).join('')
+      +(outHits.length>show.length?`<p class="muted">${outHits.length-show.length}…</p>`:'')
+      +(D.all_tw&&D.all_tw.date?`<p class="muted">${t('list_asof')} ${esc(D.all_tw.date)}</p>`:'');
+  }
+  el.innerHTML=html;
 }
 function poolOutRow(code){return allTwRows().find(r=>r[0]===code)||null}
 async function fetchPoolOutQuote(code,mkt){
@@ -954,7 +1018,8 @@ function back(){
   }
   location.hash='';document.getElementById('list').style.display='block';
   const y=+sessionStorage.getItem('scrollY')||0;window.scrollTo(0,y);
-  const el=document.getElementById('card-'+sessionStorage.getItem('lastCode'));
+  const code=sessionStorage.getItem('lastCode');
+  const el=document.getElementById('srow-'+code)||document.getElementById('card-'+code);
   if(el){el.classList.add('hl');setTimeout(()=>el.classList.remove('hl'),1600)}
 }
 
@@ -1532,7 +1597,11 @@ function setLang(l){
   if(currentCode)showDetail(currentCode);
   else if(currentTheme&&document.getElementById('theme').style.display!=='none')showTheme(currentTheme);
 }
-function jumpTo(id){const e=document.getElementById(id);
+function jumpTo(id){
+  // 搜尋中下方區塊整段隱藏，點錨點先清搜尋還原再跳
+  const q=document.getElementById('q');
+  if(q&&q.value.trim()){q.value='';renderList()}
+  const e=document.getElementById(id);
   if(e)e.scrollIntoView({behavior:'smooth',block:'start'})}
 function routeHash(){
   const m=location.hash.match(/stock=([^&]+)/);
@@ -2547,11 +2616,11 @@ def render_page(payload):
 <body><div class="wrap">
 <div id="list">
 <div class="searchbar"><div class="searchrow">
-<input id="q" placeholder="搜尋代號／名稱／產業（觀察池內）" oninput="renderList()" onkeydown="if(event.key==='Enter')document.getElementById('stats').scrollIntoView({{behavior:'smooth'}})">
+<input id="q" placeholder="搜尋代號／名稱／產業（觀察池內）" oninput="renderList()" onkeydown="if(event.key==='Enter')document.getElementById('searchResults').scrollIntoView({{behavior:'smooth'}})">
 <select id="lang" class="langsel" aria-label="Language" onchange="setLang(this.value)">{lang_opts}</select>
 <select id="themesel" class="themesel" aria-label="深色模式" onchange="setSiteTheme(this.value)">
 <option value="auto">跟隨系統</option><option value="light">淺色</option><option value="dark">深色</option></select>
-</div><div id="qhint" class="muted"></div><div id="poolOut" class="poolout"></div>
+</div><div id="qhint" class="muted"></div>
 <nav class="anchornav" aria-label="快速跳區">
 <button id="navMarket" onclick="jumpTo('secMarket')">大盤</button>
 <button id="navHeat" onclick="jumpTo('rotationTitle')">熱力圖</button>
@@ -2560,6 +2629,7 @@ def render_page(payload):
 <button id="navB" onclick="jumpTo('gradeBTitle')">B級</button>
 <button id="navRev" onclick="jumpTo('revTitle')">右下角</button>
 </nav></div>
+<div id="searchResults" class="poolout"></div>
 <section class="hero" id="secMarket" aria-label="大盤狀態">
 <h1 id="pageTitle">{payload['title']}</h1>
 <div class="sub" id="pageSub">資料日期 {payload['data_date']}｜產生時間 {payload['generated_at']}</div>
@@ -2575,8 +2645,8 @@ def render_page(payload):
 <span class="muted" id="liveNote"></span></div>
 <div class="warn" id="warnBox">紙上觀察，不是買進推薦，也不預測漲跌。右下角策略回測勝率未達 50% 標準；候選策略證據不足以投入真實資金。參考進場價是判斷基準線，不是保證買得到的價格；開盤遠高於基準就不要追。</div>
 </section>
-{sections}
-<details><summary id="methodSummary">說明：策略與風險</summary><p id="methodNote">{payload['method_note']}</p></details>
+<div id="mainSections">{sections}</div>
+<details id="methodBox"><summary id="methodSummary">說明：策略與風險</summary><p id="methodNote">{payload['method_note']}</p></details>
 </div>
 <div id="theme" style="display:none"></div>
 <div id="detail" style="display:none"></div>
